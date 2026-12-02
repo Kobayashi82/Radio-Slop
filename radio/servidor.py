@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from . import ajustes, audio
+from . import ajustes, audio, ogg
 from .almacen import Almacen, slug
 from .config import Config
 from .emisor import Emisor
@@ -50,27 +50,45 @@ def crear(cfg: Config) -> FastAPI:
     app = FastAPI(title="Radio Slop", lifespan=vida, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.emisor, app.state.almacen, app.state.peticiones = emisor, almacen, peticiones
 
-    @app.get("/stream.mp3")
-    async def stream(c: str = ""):
+    def emitir(c: str, formato: str):
         c = c[:40]
 
-        async def mp3():
+        async def flujo():
             # Se entra al empezar a enviar: si el cliente se va antes, no queda un oyente fantasma.
-            cola = emisor.entrar(c)
+            cola = emisor.entrar(c, formato)
             if cola is None:
                 return
+            base, numero = None, 0
             try:
                 while (trozo := await cola.get()) is not None:
-                    if c and c not in emisor.conexiones:
-                        emisor.conexiones[c] = trozo[0]
-                    yield trozo[1]
+                    ini, fin, datos = trozo
+                    if base is None:
+                        base = ini
+                        if c:
+                            emisor.conexiones[c] = ini
+                        if formato == "opus":
+                            for numero, cab in enumerate(emisor.canales["opus"].cabeceras):
+                                yield ogg.rehacer(cab, numero, 0)
+                    if formato == "opus":
+                        # Para cada oyente, su emisión empieza en el segundo cero.
+                        numero += 1
+                        datos = ogg.rehacer(datos, numero, round((fin - base) * audio.SR))
+                    yield datos
             finally:
                 emisor.salir(cola)
 
         if emisor.oyentes >= cfg.max_oyentes:
             return Response("Aforo completo", status_code=503, headers={"Retry-After": "30"})
-        return StreamingResponse(mp3(), media_type="audio/mpeg", headers={
+        return StreamingResponse(flujo(), media_type="audio/ogg" if formato == "opus" else "audio/mpeg", headers={
             "Cache-Control": "no-store", "X-Accel-Buffering": "no", "icy-name": "Radio Slop"})
+
+    @app.get("/stream.mp3")
+    async def stream_mp3(c: str = ""):
+        return emitir(c, "mp3")
+
+    @app.get("/stream.opus")
+    async def stream_opus(c: str = ""):
+        return emitir(c, "opus")
 
     @app.get("/api/estado")
     def estado(c: str = ""):

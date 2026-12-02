@@ -48,9 +48,10 @@ def recortar(a: np.ndarray, umbral: float = 0.003) -> tuple[np.ndarray, float]:
     return a[ini:(suenan[-1] + 5) * n], ini / SR
 
 
-def codificador(bitrate: int) -> subprocess.Popen:
+def codificador(formato: str, bitrate: int) -> subprocess.Popen:
+    salida = (["-c:a", "libopus", "-b:a", f"{bitrate}k", "-vbr", "on", "-application", "audio", "-page_duration", "200000", "-f", "ogg"]
+              if formato == "opus" else
+              ["-c:a", "libmp3lame", "-b:a", f"{bitrate}k", "-reservoir", "0", "-write_xing", "0", "-id3v2_version", "0", "-f", "mp3"])
     return subprocess.Popen(
-        ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "libmp3lame",
-         "-b:a", f"{bitrate}k", "-reservoir", "0", "-write_xing", "0", "-id3v2_version", "0", "-flush_packets", "1",
-         "-f", "mp3", "-"],
+        ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-", *salida, "-flush_packets", "1", "-"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=SIN_VENTANA, bufsize=0)

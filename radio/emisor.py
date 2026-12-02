@@ -1,4 +1,4 @@
-"""La emisión: encadena piezas con fundidos, a tiempo real, y reparte el MP3 entre los oyentes."""
+"""La emisión: encadena piezas con fundidos, a tiempo real, y reparte el audio (Opus o MP3) entre los oyentes."""
 import asyncio
 import collections
 import json
@@ -8,7 +8,7 @@ import time
 
 import numpy as np
 
-from . import audio
+from . import audio, ogg
 from .almacen import Almacen
 from .config import Config
 
@@ -51,17 +51,55 @@ class Pista:
         return trozo
 
 
+class Canal:
+    """Un formato de salida: su codificador, lo último enviado y, en Opus, las cabeceras que necesita quien entra."""
+
+    def __init__(self, formato: str, bitrate: int):
+        self.formato, self.bitrate = formato, bitrate
+        self.reciente: collections.deque[tuple[float, float, bytes]] = collections.deque(maxlen=24)
+        self.cabeceras: list[bytes] = []
+        self.cod, self.base = None, 0.0  # base: instante de la emisión en que arrancó este codificador
+
+    def abrir(self, base: float = 0.0):
+        if self.cod:
+            self.cod.kill()
+        self.base, self.cod = base, audio.codificador(self.formato, self.bitrate)
+
+    def trozos(self, parar):
+        """(instante en que empieza, instante en que acaba, bytes)."""
+        cod, leidos, antes, lector, cab = None, 0, 0.0, ogg.Lector(), []
+        while not parar.is_set():
+            if cod is not self.cod:
+                cod, leidos, antes, lector, cab = self.cod, 0, self.base, ogg.Lector(), []
+            datos = cod.stdout.read(4096)
+            if not datos:
+                time.sleep(0.1)  # el codificador ha muerto; _escribir lo repone
+                continue
+            if self.formato == "mp3":
+                ini = self.base + leidos * 8 / (self.bitrate * 1000)
+                leidos += len(datos)
+                yield ini, ini + len(datos) * 8 / (self.bitrate * 1000), datos
+                continue
+            for es_cab, granulo, pag in lector.mete(datos):
+                if es_cab:
+                    cab.append(pag)
+                    self.cabeceras = list(cab)
+                    continue
+                fin = self.base + max(0, granulo) / audio.SR
+                yield antes, fin, pag
+                antes = fin
+
+
 class Emisor:
     def __init__(self, almacen: Almacen, cfg: Config):
         self.almacen, self.cfg = almacen, cfg
         self.actual: Pista | None = None
         self.pausada = True
         self._oyentes: set[asyncio.Queue] = set()
-        self._reciente: collections.deque[tuple[float, bytes]] = collections.deque(maxlen=20)
-        # Reloj de la emisión: segundos de audio escritos. Como el MP3 es de tasa fija, cada trozo tiene su instante,
+        self.canales = {f: Canal(f, b) for f, b in (("opus", cfg.bitrate_opus), ("mp3", cfg.bitrate))}
+        # Reloj de la emisión: segundos de audio escritos. Cada trozo codificado tiene su instante,
         # y la web sabe qué oye: el instante de su primer trozo más lo que lleva reproducido.
         self.escritas = 0
-        self._base_mp3 = 0.0
         self.linea: collections.deque[dict] = collections.deque(maxlen=8)
         self.conexiones: dict[str, float] = {}
         self._lock = threading.Lock()
@@ -69,7 +107,6 @@ class Emisor:
         self._hay_oyentes = threading.Event()
         # Recién arrancada y sin nadie, espera ya en pausa.
         self._sin_oyentes_desde = time.monotonic() - cfg.pausa_sin_oyentes - 1
-        self._cod = None
         self._hilos: list[threading.Thread] = []
         self._bucle: asyncio.AbstractEventLoop | None = None
 
@@ -78,14 +115,14 @@ class Emisor:
     def oyentes(self) -> int:
         return len(self._oyentes)
 
-    def entrar(self, cliente: str = "") -> asyncio.Queue | None:
+    def entrar(self, cliente: str = "", formato: str = "mp3") -> asyncio.Queue | None:
         cola: asyncio.Queue = asyncio.Queue(maxsize=400)
         with self._lock:
             if len(self._oyentes) >= self.cfg.max_oyentes:
                 return None
-            for t in self._reciente:
+            for t in self.canales[formato].reciente:
                 cola.put_nowait(t)
-            cola.cliente = cliente
+            cola.cliente, cola.formato = cliente, formato
             self._oyentes.add(cola)
             self._hay_oyentes.set()
         return cola
@@ -101,13 +138,15 @@ class Emisor:
             self._sin_oyentes_desde = time.monotonic()
             self._hay_oyentes.clear()
 
-    def _repartir(self, datos: tuple[float, bytes]):
+    def _repartir(self, formato: str, datos: tuple[float, float, bytes]):
         with self._lock:
             if self.pausada:
                 return
-            self._reciente.append(datos)
+            self.canales[formato].reciente.append(datos)
             lentos = []
             for c in self._oyentes:
+                if c.formato != formato:
+                    continue
                 try:
                     c.put_nowait(datos)
                 except asyncio.QueueFull:
@@ -123,52 +162,49 @@ class Emisor:
     # -- Vida
     def arrancar(self, bucle: asyncio.AbstractEventLoop):
         self._bucle = bucle
-        self._cod = audio.codificador(self.cfg.bitrate)
-        for f in (self._leer_mp3, self._emitir):
-            h = threading.Thread(target=f, name=f.__name__, daemon=True)
-            h.start()
-            self._hilos.append(h)
+        for c in self.canales.values():
+            c.abrir()
+            threading.Thread(target=self._leer, args=(c,), name=f"leer {c.formato}", daemon=True).start()
+        h = threading.Thread(target=self._emitir, name="emitir", daemon=True)
+        h.start()
+        self._hilos.append(h)
 
     def detener(self):
         self._parar.set()
         self._hay_oyentes.set()
-        if len(self._hilos) > 1:
-            self._hilos[1].join(timeout=5)
+        for h in self._hilos:
+            h.join(timeout=5)
         self._guardar()
-        if self._cod:
-            self._cod.kill()
+        for c in self.canales.values():
+            if c.cod:
+                c.cod.kill()
 
     def _guardar(self):
         if p := self.actual:
             self.almacen.posicion(p.emision, p.pos / audio.SR)
 
-    def _leer_mp3(self):
-        cod, leidos = None, 0
+    def _leer(self, canal: Canal):
         while not self._parar.is_set():
-            if cod is not self._cod:
-                cod, leidos = self._cod, 0
-            datos = cod.stdout.read(4096)
-            if datos:
-                instante = self._base_mp3 + leidos * 8 / (self.cfg.bitrate * 1000)
-                leidos += len(datos)
-                try:
-                    self._bucle.call_soon_threadsafe(self._repartir, (instante, datos))
-                except RuntimeError:  # el bucle ya se ha cerrado
-                    return
-            else:
-                time.sleep(0.1)  # el codificador ha muerto; _escribir lo repone
+            try:
+                for t in canal.trozos(self._parar):
+                    try:
+                        self._bucle.call_soon_threadsafe(self._repartir, canal.formato, t)
+                    except RuntimeError:  # el bucle ya se ha cerrado
+                        return
+            except ValueError as e:
+                log.error("%s: %s; arranco otro codificador", canal.formato, e)
+                canal.abrir(self.escritas / audio.SR)
 
     def _escribir(self, pcm: bytes):
-        try:
-            self._cod.stdin.write(pcm)
-            self.escritas += len(pcm) // 4
-        except OSError:
-            if self._parar.is_set():
-                return
-            log.error("El codificador se ha cerrado; arranco otro")
-            self._cod.kill()
-            self._base_mp3 = self.escritas / audio.SR
-            self._cod = audio.codificador(self.cfg.bitrate)
+        for c in self.canales.values():
+            try:
+                c.cod.stdin.write(pcm)
+            except OSError:
+                if self._parar.is_set():
+                    return
+                log.error("El codificador %s se ha cerrado; arranco otro", c.formato)
+                c.abrir((self.escritas + len(pcm) // 4) / audio.SR)
+        self.escritas += len(pcm) // 4
 
     # -- Emisión
     def _cargar(self) -> Pista | None:
@@ -237,7 +273,8 @@ class Emisor:
         self._guardar()
         with self._lock:
             self.pausada = True
-            self._reciente.clear()
+            for c in self.canales.values():
+                c.reciente.clear()
         self._hay_oyentes.wait()
         self.pausada = False
         return True

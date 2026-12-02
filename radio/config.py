@@ -11,7 +11,8 @@ class Config:
     host: str = "127.0.0.1"
     puerto: int = 8088
     datos: Path = RAIZ / "data"
-    bitrate: int = 192  # kbps, constante: con él se calcula qué está oyendo cada uno
+    bitrate: int = 128  # kbps del MP3, constante: con él se calcula qué está oyendo cada uno
+    bitrate_opus: int = 80  # kbps del Opus, que es lo que usan casi todos los navegadores
     max_oyentes: int = 50
     # Página para aprobar peticiones. Va en otro puerto, para no publicarla por descuido con la radio.
     host_admin: str = "127.0.0.1"

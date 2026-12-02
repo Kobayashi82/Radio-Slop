@@ -135,6 +135,8 @@ const MUDO = 'M4 9v6h4l5 4V5L8 9zM15.4 9.8l1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.4-2.1 2
 const audio = new Audio();
 const guarda = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 let cliente = '', reintento = 0, analizador = null, ctx = null, linea = [], base = null, reloj = 0, recibido = 0, pausada = true, actual = null, ultimo = -1, quieto0 = 0, dormida = false, muda0 = 0;
+// Opus gasta menos de la mitad; si el navegador no puede con él, MP3.
+let sono = false, opus = /probably|maybe/.test(audio.canPlayType('audio/ogg; codecs=opus'));
 const MUTE_MAX = 10 * 60e3;
 
 audio.volume = 0.9;
@@ -153,7 +155,7 @@ async function conecta() {
   clearTimeout(reintento); dormida = false;
   cliente = Math.random().toString(36).slice(2) + Date.now().toString(36);
   base = null; ultimo = -1; quieto0 = performance.now();
-  audio.src = '/stream.mp3?c=' + cliente;
+  audio.src = (opus ? '/stream.opus?c=' : '/stream.mp3?c=') + cliente;
   $('estado').textContent = 'Conectando…';
   try { await audio.play(); }
   catch (e) {
@@ -164,9 +166,10 @@ async function conecta() {
   pinta();
 }
 function otraVez() { if (dormida) return; clearTimeout(reintento); $('estado').textContent = 'Se ha cortado. Reconectando…'; reintento = setTimeout(conecta, 2500); }
-audio.onplaying = () => { $('estado').textContent = ''; pinta(); estado(); if (!audio.muted) ondas(); };
+audio.onplaying = () => { sono = true; $('estado').textContent = ''; pinta(); estado(); if (!audio.muted) ondas(); };
 audio.onwaiting = () => { $('estado').textContent = 'Cargando…'; };
-audio.onerror = audio.onended = otraVez;
+audio.onended = otraVez;
+audio.onerror = () => { const e = audio.error?.code; if (e === 3 || (e === 4 && !sono)) opus = false; otraVez(); };
 // Auriculares, teclas o el sistema pueden pausarla: se vuelve al directo.
 audio.onpause = () => { if (!audio.ended && !audio.error) otraVez(); };
 // Mucho rato en silencio: se suelta la conexión, para no tener la emisora trabajando para nadie.

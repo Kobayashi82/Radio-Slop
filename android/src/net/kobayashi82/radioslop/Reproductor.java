@@ -33,7 +33,12 @@ final class Reproductor {
     private volatile float volumen = 1;
     private long cabezaAntes;
     private long vueltas;
-    private final short[] ultimo = new short[512];
+    // Lo escrito en los últimos segundos, para pintar las barras de lo que suena y no de lo que acaba de llegar.
+    private static final int ANILLO = 1 << 18;
+    private final short[] anillo = new short[ANILLO];
+    private volatile long escritos;
+    private long cabeza, cabezaHora;
+    private final double[] suave = new double[128];
 
     Reproductor(HttpURLConnection conexion) {
         this.conexion = conexion;
@@ -117,12 +122,12 @@ final class Reproductor {
                     if (pcm.length < info.size) pcm = new byte[info.size];
                     b.get(pcm, 0, info.size);
                     cod.releaseOutputBuffer(o, false);
+                    guarda(pcm, info.size);
                     for (int w = 0; w < info.size && !fin; ) {
                         int n = p.write(pcm, w, info.size - w);
                         if (n < 0) throw new IOException("AudioTrack " + n);
                         w += n;
                     }
-                    guarda(pcm, info.size);
                     if (!avisado && info.size > 0) {
                         avisado = true;
                         aviso.empieza();
@@ -189,19 +194,30 @@ final class Reproductor {
 
     // -- Barras
     private void guarda(byte[] pcm, int n) {
-        int m = Math.min(512, n / 4);
-        synchronized (ultimo) {
-            for (int i = 0; i < m; i++) ultimo[i] = (short) ((pcm[4 * i] & 255) | pcm[4 * i + 1] << 8);
+        long e = escritos;
+        for (int i = 0; i + 3 < n; i += 4) anillo[(int) (e++ & ANILLO - 1)] = (short) ((pcm[i] & 255) | pcm[i + 1] << 8);
+        escritos = e;
+    }
+
+    /** Muestra que suena ahora. El sistema la cuenta a saltos: entre salto y salto se sigue con el reloj. */
+    private long sonando() {
+        long c = (long) (sonado() * SR), ahora = System.nanoTime();
+        if (c != cabeza) {
+            long iba = cabeza + (ahora - cabezaHora) * SR / 1_000_000_000L;
+            // Los saltos pequeños no se corrigen de golpe, para que no tiemble.
+            cabeza = Math.abs(iba - c) < SR / 5 ? iba + (c - iba) / 8 : c;
+            cabezaHora = ahora;
         }
+        return Math.min(escritos, cabeza + Math.min(SR / 2, (ahora - cabezaHora) * SR / 1_000_000_000L));
     }
 
     /** 128 alturas de 0 a 255, como las del analizador del navegador. */
-    String bandas() {
+    synchronized String bandas() {
         final int N = 256;
         double[] re = new double[N], im = new double[N];
-        synchronized (ultimo) {
-            for (int i = 0; i < N; i++) re[i] = ultimo[i] / 32768.0 * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
-        }
+        long fin = sonando();
+        if (fin < N || escritos - fin > ANILLO - N) return "";
+        for (int i = 0; i < N; i++) re[i] = anillo[(int) (fin - N + i & ANILLO - 1)] / 32768.0 * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
         for (int i = 1, j = 0; i < N; i++) {
             int k = N >> 1;
             for (; (j & k) != 0; k >>= 1) j ^= k;
@@ -222,7 +238,8 @@ final class Reproductor {
         }
         StringBuilder b = new StringBuilder(128);
         for (int i = 0; i < 128; i++) {
-            double db = 20 * Math.log10(Math.hypot(re[i], im[i]) / N + 1e-9);
+            suave[i] = 0.7 * suave[i] + 0.3 * Math.hypot(re[i], im[i]) / N;
+            double db = 20 * Math.log10(suave[i] + 1e-9);
             b.append((char) Math.max(1, Math.min(255, (int) ((db + 95) / 70 * 255))));
         }
         return b.toString();

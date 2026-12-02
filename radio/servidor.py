@@ -160,6 +160,13 @@ def crear(cfg: Config) -> FastAPI:
             return {"radio": "Radio Slop", "clave": casa.secreto(cfg.datos), "casa": casa.direcciones(cfg.puerto, cfg.direcciones_casa)}
         return {"radio": "Radio Slop", "prueba": casa.prueba(cfg.datos, reto[:64]) if len(reto) >= 16 else ""}
 
+    @app.get("/api/app")
+    def version_app():
+        try:
+            return json.loads((cfg.datos / "app/RadioSlop.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise HTTPException(404) from None
+
     @app.get("/app.apk")
     def apk():
         f = cfg.datos / "app/RadioSlop.apk"

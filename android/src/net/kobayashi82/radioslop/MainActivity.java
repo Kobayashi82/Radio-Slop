@@ -165,7 +165,11 @@ public class MainActivity extends Activity {
                 if (!suya(url, "/")) return;
                 v.clearHistory();
                 CookieManager.getInstance().flush();
-                if (!red.esDeCasa(base)) new Thread(red::aprende).start();
+                final String b = base;
+                new Thread(() -> {
+                    if (!red.esDeCasa(b)) red.aprende();
+                    Version.mira(MainActivity.this, red, b);
+                }).start();
                 if (!arrancado || RadioService.estado.equals("entrar")) {
                     arrancado = true;
                     RadioService.orden(MainActivity.this, RadioService.SUENA);

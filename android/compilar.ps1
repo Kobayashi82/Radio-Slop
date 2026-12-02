@@ -38,4 +38,5 @@ $apk = "$raiz\data\app\RadioSlop.apk"
 Lanza "$bt\apksigner.bat" @('sign', '--ks', $ks, '--ks-key-alias', 'radio', '--ks-pass', "file:$pf", '--out', $apk, "$b\alineada.apk")
 Lanza "$bt\apksigner.bat" @('verify', $apk)
 Remove-Item "$apk.idsig" -ErrorAction SilentlyContinue
+[IO.File]::WriteAllText("$raiz\data\app\RadioSlop.json", "{`"version`": `"$version`", `"codigo`": $codigo}")
 "Radio Slop $version -> $apk ($([Math]::Round((Get-Item $apk).Length / 1KB)) KB)"

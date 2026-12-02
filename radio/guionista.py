@@ -113,7 +113,7 @@ def defectos(turnos: list[dict], material: str) -> list[tuple[int, str]]:
         d.append((2 * rep, "turnos que empiezan igual"))
     cuartos = [x for t in turnos for x in set(zip(*(re.findall(r"\w+", t["texto"].lower())[i:] for i in range(4))))]
     if rep := len(cuartos) - len(set(cuartos)):
-        d.append((min(rep, 6), "frases repetidas"))
+        d.append((min(rep // 2, 4), "frases repetidas"))
     return d
 
 
@@ -279,7 +279,7 @@ def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, v
             log.info("charla, versión %d fuera: %s", i + 1, motivos[-1])
             continue
         t = pintar(turnos)
-        puntos = nota(m, t) - total - (4 * inventado(m, t, hechos) if hechos else 0)
+        puntos = nota(m, t) - total - (min(9, 3 * inventado(m, t, hechos)) if hechos else 0)
         log.info("charla, versión %d: %d (%s)", i + 1, puntos, motivos[-1])
         buenos.append((puntos, turnos))
     buenos = [x for x in buenos if x[0] >= 10]
@@ -295,6 +295,8 @@ def linea(m: Modelo, encargo: str, conocido: str, obligado: str = "", maximo: in
                              "directions. No greetings, no time of day. Understated, concrete, never poetic clichés.", encargo,
                              maximo=220).split())
         t = re.sub(r"^nina:\s*", "", t, flags=re.I).replace("*", "").strip()
+        if t[:1] in "\"“" and t[-1:] in "\"”":
+            t = t[1:-1]
         d = defectos([{"texto": t}], conocido + " " + encargo)
         if minimo <= len(t.split()) <= maximo and sum(x for x, _ in d) < 5 and obligado.lower() in t.lower():
             return t
@@ -424,7 +426,7 @@ def cancion(m: Modelo, genero: dict, tema: str, evitar: list[str], azar: random.
             x = m.texto(LETRISTA, f"Write a {genero['estilo'].split(',')[0]} song about: {tema}. First line: the title only, 1 to 5 words"
                         + (f", different from: {', '.join(evitar[:30])}" if evitar else "") + ". Then the lyrics with these tags on their own lines: "
                         "[Verse 1] 4 lines, [Chorus] 4 lines, [Verse 2] 4 lines, [Chorus] same, [Bridge] 2 lines, [Outro] 2 lines. Lines of 4 to 9 "
-                        "words. Loose rhymes. " + ("Title and lyrics in Spanish from Spain, natural and correct; tags in English. " if idioma == "es" else "")
+                        "words. Loose rhymes. " + ("Title and lyrics in Spanish from Spain, natural and correct; tags in English. " if idioma == "es" else "Title and lyrics in English. ")
                         + "If the topic involves real companies or people, do not name them. Nothing else.", maximo=500)
             titulo, _, letra = x.replace("*", "").replace("’", "'").partition("\n")
             letra = "\n".join(v.strip() for v in letra.strip().splitlines())

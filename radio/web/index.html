@@ -433,7 +433,7 @@ async function comoVa() {
 }
 comoVa();
 $('forma').onsubmit = async (e) => {
-  e.preventDefault(); $('f-dice').textContent = 'Sending…';
+  e.preventDefault(); $('f-dice').textContent = '';
   try {
     const r = await fetch('/api/peticion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tema: $('f-tema').value, genero: $('f-genero').value, apodo: $('f-apodo').value }) });
     const d = await r.json();

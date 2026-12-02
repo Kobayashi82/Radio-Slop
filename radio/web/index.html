@@ -18,7 +18,7 @@
   .lema { color: var(--suave); margin: 8px 0 28px; }
   .radio { background: var(--panel); border: 1px solid var(--linea); border-radius: 18px; overflow: hidden; }
   canvas { display: block; width: 100%; height: 120px; }
-  .mando { display: flex; gap: 18px; align-items: center; padding: 20px; }
+  .mando { position: relative; display: flex; gap: 18px; align-items: center; padding: 20px; }
   #play { flex: none; width: 72px; height: 72px; border: 0; border-radius: 50%; background: var(--acento); color: var(--fondo); cursor: pointer; display: grid; place-items: center; }
   #play:hover { filter: brightness(1.1); }
   :focus-visible { outline: 3px solid var(--texto); outline-offset: 3px; }
@@ -30,7 +30,7 @@
   .barra { height: 4px; background: var(--linea); }
   .barra i { display: block; height: 100%; width: 0; background: var(--acento); }
   .boton { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--linea); background: none; color: var(--suave); cursor: pointer; display: grid; place-items: center; }
-  .boton:hover, .boton[aria-expanded=true], .boton[aria-pressed=true] { color: var(--acento); border-color: var(--acento); }
+  .boton:hover, .boton[aria-expanded=true] { color: var(--acento); border-color: var(--acento); }
   .boton svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
   .boton[hidden] { display: none; }
   #completo { max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
@@ -43,10 +43,16 @@
   @media (hover: none) { #vol { display: none; } }
   @media (prefers-reduced-motion: reduce) { #vol { transition: none; } }
   .mando { flex-wrap: wrap; row-gap: 14px; }
-  .boton[aria-pressed=true] svg { fill: currentColor; }
+  #votos { position: absolute; right: 10px; bottom: 3px; display: flex; gap: 2px; }
+  @media (max-width: 560px) { .mando { padding-bottom: 28px; } }
+  #votos[hidden] { display: none; }
+  #votos button { width: 20px; height: 20px; padding: 3px; border: 0; background: none; color: var(--suave); opacity: .5; cursor: pointer; }
+  #votos button:hover, #votos button[aria-pressed=true] { opacity: 1; color: var(--acento); }
+  #votos button:focus-visible { outline-width: 1px; outline-offset: 0; }
+  #votos svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+  #votos button[aria-pressed=true] svg { fill: currentColor; }
   .botones { display: flex; gap: 8px; }
-  .botones[hidden] { display: none; }
-  .botones:last-child { margin-left: auto; }
+  .botones { margin-left: auto; }
   .suena { flex: 1 1 200px; }
   section { margin-top: 36px; }
   h2 { font-size: 1.05rem; margin: 0 0 10px; }
@@ -101,12 +107,12 @@
         <div class="titulo" id="titulo">Radio Slop</div>
         <div class="estado" id="estado" role="status"></div>
       </div>
-      <div class="botones" id="votos" hidden><button id="si" class="boton" aria-label="Me gusta" title="Me gusta" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 10.5v9H4v-9zM7 10.5l4-7c1.6 0 2.4 1.1 2.1 2.6l-.6 3.4h5.4c1.4 0 2.3 1.2 2 2.5l-1.3 5.8c-.2 1-1.1 1.7-2.1 1.7H7"/></svg></button>
-      <button id="no" class="boton" aria-label="No me gusta" title="No me gusta" aria-pressed="false"><svg viewBox="0 0 24 24"><g transform="rotate(180 12 12)"><path d="M7 10.5v9H4v-9zM7 10.5l4-7c1.6 0 2.4 1.1 2.1 2.6l-.6 3.4h5.4c1.4 0 2.3 1.2 2 2.5l-1.3 5.8c-.2 1-1.1 1.7-2.1 1.7H7"/></g></svg></button></div>
       <div class="botones"><button id="ver" class="boton" aria-label="Ver el texto completo" title="Texto completo" aria-expanded="false" aria-controls="completo" hidden><svg viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h10"/></svg></button>
       <button id="pedir" class="boton" aria-label="Haz una petición" title="Haz una petición" aria-expanded="false" aria-controls="forma"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4zM12 8v5M9.5 10.5h5"/></svg></button>
       <button id="historia" class="boton" aria-label="Ya ha sonado" title="Ya ha sonado" aria-expanded="false" aria-controls="hist"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4 4v4h4M12 8v4.5l3 2"/></svg></button>
       <button id="ajustar" class="boton" aria-label="Ajustes" title="Ajustes" aria-expanded="false" aria-controls="gustos" hidden><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button></div>
+      <div id="votos" hidden><button id="si" aria-label="Me gusta" title="Me gusta" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 10.5v9H4v-9zM7 10.5l4-7c1.6 0 2.4 1.1 2.1 2.6l-.6 3.4h5.4c1.4 0 2.3 1.2 2 2.5l-1.3 5.8c-.2 1-1.1 1.7-2.1 1.7H7"/></svg></button>
+      <button id="no" aria-label="No me gusta" title="No me gusta" aria-pressed="false"><svg viewBox="0 0 24 24"><g transform="rotate(180 12 12)"><path d="M7 10.5v9H4v-9zM7 10.5l4-7c1.6 0 2.4 1.1 2.1 2.6l-.6 3.4h5.4c1.4 0 2.3 1.2 2 2.5l-1.3 5.8c-.2 1-1.1 1.7-2.1 1.7H7"/></g></svg></button></div>
     </div>
     <p id="mi-peticion" role="status"></p>
     <form id="forma" class="panel" hidden>

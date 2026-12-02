@@ -281,3 +281,37 @@ def test_recoge_las_copias_de_trabajo(pro, monkeypatch):
     sigue(pro)
     assert not (pro.taller / b["id"]).exists() and (pro.taller / "ajena").exists()
     assert all(pro.alm.ruta_audio(p).exists() for p in pro.alm.cola())
+
+
+def test_wikipedia(monkeypatch):
+    from radio import enciclopedia as w
+    pedidos = []
+
+    class R:
+        status_code = 200
+
+        def __init__(self, d):
+            self.d = d
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise w.httpx.HTTPError("no")
+
+        def json(self):
+            return self.d
+
+    def get(url, params, timeout, headers):
+        pedidos.append(headers["User-Agent"])
+        if params.get("list"):
+            return R({"query": {"search": [{"title": "Ocarina of Time", "snippet": "a <b>game</b>"}]}})
+        return R({"query": {"pages": [{"extract": "A game. " * 60 + "\nSee also\nnothing"}]}})
+    monkeypatch.setattr(w.httpx, "get", get)
+    assert w.buscar("ocarina", "") == [] and not pedidos  # sin contacto no se llama
+    x = w.buscar("ocarina", "a@b.c")[0]
+    assert x["texto"] == "a game" and x["url"].endswith("/Ocarina_of_Time") and pedidos == ["RadioSlop/0.1 (a@b.c)"]
+    assert "nothing" not in w.leer(x, "a@b.c")["texto"]
+    R.status_code = 403
+    assert w.buscar("ocarina", "a@b.c") == []
+    n = len(pedidos)
+    assert w.buscar("ocarina", "a@b.c") == [] and len(pedidos) == n  # rechazados: no se insiste
+    monkeypatch.setattr(w, "_hasta", 0.0)

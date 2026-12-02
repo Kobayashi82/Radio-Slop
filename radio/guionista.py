@@ -161,7 +161,7 @@ def peticion(m: Modelo, p: dict) -> dict | None:
             "charla": r["kind"] == "talk", "estilo": re.sub(r"[^\w ,'&-]", "", r["style"]).strip()} if r["ok"] else None
 
 
-def escoger(m: Modelo, tema: str, noticias: list[dict]) -> dict | None:
+def escoger(m: Modelo, tema: str, noticias: list[dict], juntar: bool = True) -> dict | None:
     """Cuál de estas es la noticia que piden, si es alguna; con otra del mismo asunto, se juntan."""
     if not noticias:
         return None
@@ -172,7 +172,7 @@ def escoger(m: Modelo, tema: str, noticias: list[dict]) -> dict | None:
     if r["best"] < 0:
         return None
     n = dict(noticias[r["best"]])
-    if r["also"] >= 0 and r["also"] != r["best"]:
+    if juntar and r["also"] >= 0 and r["also"] != r["best"]:
         n["texto"] = (n["texto"][:2600] + "\n" + noticias[r["also"]]["titulo"] + "\n" + noticias[r["also"]]["texto"][:1800])
     return n
 
@@ -181,11 +181,11 @@ def resumen(m: Modelo, noticia: dict) -> str:
     r = m.json("You are a researcher. You only say what the text says.",
                "Extract 4 or 5 concrete facts, the funniest and most telling ones, one short sentence each. The first must say who did what, for "
                "someone who knows nothing. Make clear who says it when it is an opinion or an accusation. Figures in digits.\n\n"
-               f"{noticia['titulo']}\n{noticia['texto']}",
+               f"{noticia['titulo']}\n{noticia['texto'][:6000]}",
                objeto({"facts": {"type": "array", "minItems": 3, "maxItems": 5, "items": {"type": "string", "maxLength": 220}}}),
                maximo=800, temperatura=0.2)
     base = numeros(noticia["titulo"] + " " + noticia["texto"])
-    return "\n".join(f"- {h}" for h in r["facts"] if numeros(h) <= base) + f"\n- Reported by {noticia['medio']}."
+    return "\n".join(f"- {h}" for h in r["facts"] if numeros(h) <= base) + ("\n- According to Wikipedia." if noticia["medio"] == "Wikipedia" else f"\n- Reported by {noticia['medio']}.")
 
 
 def ocurrencias(m: Modelo, que: str, ejemplos: list[str], evitar: list[str]) -> list[str]:
@@ -287,7 +287,7 @@ def nota(m: Modelo, dialogo: str) -> int:
     return sum(min(10, max(0, v)) for v in r.values())
 
 
-def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, versiones: int = VERSIONES) -> list[dict]:
+def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, versiones: int = VERSIONES, libre: bool = False) -> list[dict]:
     """El mejor de varios: [{voz, texto}]."""
     material = f"{tema} {hechos}"
     muestras = [x for par in azar.sample(MUESTRAS, len(MUESTRAS)) for x in par]
@@ -308,6 +308,8 @@ def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, v
             fin = next((k for k in range(15, 9, -1) if not turnos[k]["texto"].endswith(("?", "...", ","))), 15)
             turnos = turnos[:fin + 1]
         d = defectos(turnos, material)
+        if libre:  # sin fuente: puede nombrar lo que todo el mundo conoce
+            d = [x for x in d if not x[1].startswith(("nombres", "palabras raras"))]
         if not 8 <= len(turnos) <= 16 or len({t["voz"] for t in turnos}) < 2:
             d.append((10, f"{len(turnos)} turnos"))
         if copias & {t["texto"].lower() for t in turnos}:
@@ -318,7 +320,7 @@ def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, v
             log.info("charla, versión %d fuera: %s", i + 1, motivos[-1])
             continue
         t = pintar(turnos)
-        puntos = nota(m, t) - total - (min(9, 3 * inventado(m, t, hechos)) if hechos else 0)
+        puntos = nota(m, t) - total - (min(9, 3 * inventado(m, t, hechos)) if hechos and not libre else 0)
         log.info("charla, versión %d: %d (%s)", i + 1, puntos, motivos[-1])
         buenos.append((puntos, turnos))
     buenos = [x for x in buenos if x[0] >= 10]
@@ -423,8 +425,10 @@ def charla(m: Modelo, plan: dict, material: str, anterior: dict | None, cancione
             if p["estilo"] and cancion:
                 hechos += f"\n- They want this kind of music: {p['estilo']}."
             elif not cancion:
-                hechos += "\n- They know nothing else about it, so they only give opinions and admit it."
-            cuerpo = dialogo(m, f"a listener's request, from {quien}", hechos, plan["giro"], azar)
+                hechos += ("\n- They know the subject the way any curious person does: they may use well-known facts they are sure of (what it is, who is in "
+                           "it, why people care), with no figures, dates or news. They talk about the subject itself, not about the request. If they truly do "
+                           "not know it, one of them admits it once and guesses wildly.")
+            cuerpo = dialogo(m, f"a listener's request, from {quien}" if cancion else p["tema_en"], hechos, plan["giro"], azar, libre=not cancion)
     elif molde == "pensamiento":
         t = linea(m, f"It is a quiet moment on the radio. NINA speaks softly to one person about this: {plan['temas'][0]}. 70 to 100 words: a small "
                      "concrete thought, a dry joke, something sincere. She is an AI and may admit what she cannot know about it. She asks nothing.",

@@ -12,7 +12,7 @@ import threading
 import time
 import uuid
 
-from . import ajustes, audio, guionista, noticias, programador
+from . import ajustes, audio, enciclopedia, guionista, noticias, programador
 from .almacen import Almacen
 from .config import Config
 from .peticiones import Peticiones
@@ -173,6 +173,9 @@ class Productor:
                         {**{m: u for m, (u, _) in noticias.FUENTES.items()}, **ajustes.medios(self.cfg.datos), **noticias.MAS_FUENTES},
                         horas=24 * 14, por_medio=200)
                     nota = guionista.escoger(m, f"{x['tema']} ({pet['tema']})", noticias.buscar(x["tema"], todas))
+                    quien = self.cfg.contacto_wikipedia
+                    if not nota and (x := guionista.escoger(m, f"{x['tema']} ({pet['tema']})", enciclopedia.buscar(x["tema"], quien), False)):
+                        nota = enciclopedia.leer(x, quien)
                     if nota:
                         log.info("petición: encaja «%s»", nota["titulo"])
                         plan["noticia"], material = nota, guionista.resumen(m, nota)

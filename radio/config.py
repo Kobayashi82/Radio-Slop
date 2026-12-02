@@ -21,6 +21,8 @@ class Config:
     proxies: tuple = ("127.0.0.1", "10.0.0.1")
     # Lo que llega por esos proxies ya ha pasado por un control de acceso (Authelia): se le deja votar y ajustar.
     proxy_con_acceso: bool = False
+    # Correo o web con la que identificarse ante Wikipedia, que lo exige. Vacío: no se usa.
+    contacto_wikipedia: str = ""
     # Direcciones de la red de casa que se le dicen a la app; vacío, se averiguan.
     direcciones_casa: tuple = ()
     # Sin oyentes durante estos segundos, la emisión se queda en pausa donde está.

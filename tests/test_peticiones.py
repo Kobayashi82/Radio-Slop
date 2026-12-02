@@ -58,7 +58,7 @@ def test_plan_de_peticion_con_su_genero():
 def test_idioma_de_la_peticion(texto, dice, espera):
     class M:
         def json(self, *a, **k):
-            return {"ok": True, "topic": "x", "language": dice}
+            return {"ok": True, "topic": "x", "style": "", "language": dice}
     assert guionista.peticion(M(), {"tema": texto, "apodo": ""})["idioma"] == espera
 
 

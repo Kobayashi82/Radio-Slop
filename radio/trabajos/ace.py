@@ -58,7 +58,8 @@ def hacer(t, dit, lm, GenerationParams, GenerationConfig, generate_music):
     salida, dur = Path(t["salida"]), float(t["duracion"])
     p = GenerationParams(caption=t["estilo"], lyrics=t["letra"], vocal_language=t.get("idioma", "es"), duration=dur,
                          thinking=True, use_cot_caption=False, use_cot_language=False, inference_steps=8,
-                         shift=float(t.get("shift", 1.0)), seed=int(t.get("semilla", -1)))
+                         shift=float(t.get("shift", 1.0)), seed=int(t.get("semilla", -1)),
+                         reference_audio=t.get("referencia"))
     c = GenerationConfig(batch_size=1, audio_format="mp3", mp3_bitrate="192k", use_random_seed=p.seed < 0,
                          seeds=None if p.seed < 0 else [p.seed])
     with tempfile.TemporaryDirectory() as tmp:

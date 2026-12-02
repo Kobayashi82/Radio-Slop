@@ -104,6 +104,23 @@ class Almacen:
         return [f["titulo"] for f in self._filas(
             "SELECT titulo FROM piezas WHERE tipo='cancion' ORDER BY orden DESC LIMIT ?", n)]
 
+    def adelantar(self, ids: list[str]) -> bool:
+        """Cuela unas piezas lo antes posible entre dos canciones seguidas, donde no rompen ninguna presentación.
+
+        La primera de la cola no se toca: puede estar ya cargada para sonar.
+        """
+        with self._lock:
+            cola = [p for p in self.cola() if p["id"] not in ids]
+            sitio = next((b for a, b in zip(cola, cola[1:]) if a["tipo"] == b["tipo"] == "cancion"), None)
+            if not sitio:
+                return False
+            self._db.execute("BEGIN")
+            self._db.execute("UPDATE piezas SET orden=orden+? WHERE orden>=?", (len(ids), sitio["orden"]))
+            for k, i in enumerate(ids):
+                self._db.execute("UPDATE piezas SET orden=? WHERE id=?", (sitio["orden"] + k, i))
+            self._db.execute("COMMIT")
+            return True
+
     def descartar(self, pid: str):
         with self._lock:
             self._db.execute("UPDATE piezas SET estado='descartada' WHERE id=?", (pid,))

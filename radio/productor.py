@@ -59,8 +59,7 @@ class Productor:
 
     def _planear(self, candidatas, molde=None) -> dict:
         pasado = [b["plan"] for b in self._bloques("WHERE estado<>'fallido' ORDER BY n DESC LIMIT 30")]
-        # Las peticiones, en bloques alternos, para que no se coman la programación.
-        pet = None if molde or (pasado and pasado[0]["molde"] == "peticion") else self.peticiones.siguiente()
+        pet = None if molde else self.peticiones.siguiente()
         if pet:
             self.peticiones.poner(pet["id"], "usada")
             pet = {k: pet[k] for k in ("id", "tema", "genero", "apodo")}
@@ -85,7 +84,8 @@ class Productor:
                "--spec-draft-n-min", "0", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0", "--jinja", "-fa", "on",
                "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--parallel", "1", "-ngl", "99", "-c", "16384",
                "--host", "127.0.0.1", "--port", c.puerto_llm]
-        frescas = noticias.descargar() if cuantos else []
+        con_noticias = cuantos and not self.peticiones.siguiente()
+        frescas = noticias.descargar() if con_noticias else []
         viejas = [(f["url"], f["titulo"]) for f in self.db.execute("SELECT * FROM noticias ORDER BY usada DESC LIMIT 300")]
         urls = {u for u, _ in viejas}
 
@@ -97,7 +97,7 @@ class Productor:
                       self.parar):
             m = guionista.Modelo(c.puerto_llm, self.parar)
             candidatas = []
-            if cuantos:
+            if con_noticias:
                 try:
                     candidatas = guionista.clasificar(m, sin_usar(frescas)[:40])
                 except InterruptedError:
@@ -128,7 +128,8 @@ class Productor:
 
     def _cancion_anterior(self, b: dict) -> dict | None:
         """La última canción antes de este bloque: la del bloque anterior o, si no hay, la de la cola o la emisión."""
-        previos = self._bloques("WHERE n<? AND estado IN ('escrito','musicado','locutado') ORDER BY n DESC LIMIT 1", b["n"])
+        previos = self._bloques("WHERE n<? AND estado IN ('escrito','musicado','locutado') "
+                                "AND json_extract(plan,'$.molde')<>'peticion' ORDER BY n DESC LIMIT 1", b["n"])
         if previos:
             x = previos[0]["guion"]["canciones"][-1]
             return {"titulo": x["titulo"], "letra": x["letra"]}
@@ -147,7 +148,7 @@ class Productor:
             if not x:
                 self.peticiones.poner(pet["id"], "rechazada")
                 raise ValueError("la petición no es apta")
-            pet |= {"tema_en": x["tema"], "idioma": x["idioma"]}
+            pet |= {"tema_en": x["tema"], "idioma": x["idioma"], "estilo": x["estilo"]}
         titulos = self.alm.titulos(60) + [c["titulo"] for x in self._en("escrito", "musicado", "locutado")
                                          for c in x["guion"]["canciones"]]
         generos = {g["nombre"]: g for g in programador.GENEROS}
@@ -157,10 +158,14 @@ class Productor:
             if propio:
                 tema = pet["tema_en"] if pet else ("someone ordinary living something inspired by this, with tenderness and a bit of irony: "
                                                 + (plan["asunto"] or nota["titulo"]))
-            x = guionista.cancion(m, generos[nombre], tema, titulos, self.azar, pet["idioma"] if pet and propio else "en")
+            genero = generos[nombre]
+            if pet and pet["estilo"] and not pet["genero"]:
+                genero = {**genero, "nombre": "a petición", "estilo": pet["estilo"], "instrumental": False}
+            x = guionista.cancion(m, genero, tema, titulos, self.azar, pet["idioma"] if pet and propio else "en")
             titulos.insert(0, x["titulo"])
             canciones.append({**x, "duracion": dur, "actual": propio and bool(nota)})
-        ant = self._cancion_anterior(b)
+        # Las peticiones se cuelan en la cola: no se sabe detrás de qué.
+        ant = None if pet else self._cancion_anterior(b)
         turnos = guionista.charla(m, plan, material, ant, canciones[0], self.azar)
         b["guion"] = {"canciones": canciones, "turnos": turnos, "material": material, "anterior": ant and ant["titulo"]}
 
@@ -222,14 +227,15 @@ class Productor:
         for b in bloques:
             g = b["guion"]
             # Si lo que suena antes ya no es lo que se comentaba, fuera el comentario.
-            if g["anterior"] != anterior:
+            if b["plan"]["molde"] != "peticion" and g["anterior"] != anterior:
                 resto = [t for t in g["turnos"] if t["parte"] != "salida"]
                 if len(resto) != len(g["turnos"]):
                     log.info("Bloque %s: sin comentar la canción anterior, que ya no es «%s»", b["id"], g["anterior"])
                     g["turnos"], g["anterior"] = resto, anterior
                     self._guarda(b, "musicado")
                     self._ruta(b, "charla.json").unlink(missing_ok=True)
-            anterior = g["canciones"][-1]["titulo"]
+            if b["plan"]["molde"] != "peticion":
+                anterior = g["canciones"][-1]["titulo"]
             if not self._ruta(b, "charla.json").exists():
                 trabajos.append({"salida": str(self._ruta(b, "charla.wav")), "turnos": g["turnos"],
                                  "idioma": "en", "tomas": 3, "rango": 1.08})
@@ -276,6 +282,8 @@ class Productor:
                     info["repetible_hasta"] = time.time() + 5 * 86400
                 self.alm.anadir(f, "cancion", x["titulo"], x["duracion_real"], x["ganancia"], info,
                                 pid=f"{b['id']}-c{i}")
+            if b["plan"]["molde"] == "peticion":
+                self.alm.adelantar([f"{b['id']}-charla"] + [f"{b['id']}-c{i}" for i in range(len(g["canciones"]))])
             self._guarda(b, "publicado")
             log.info("Bloque %s en la cola", b["id"])
 
@@ -299,6 +307,9 @@ class Productor:
                 if self.a_medias():
                     log.info("Sigo con lo que quedó a medias")
                     self.lote(0)
+                elif self.peticiones.siguiente():
+                    log.info("Hay una petición aprobada")
+                    self.lote(1)
                 elif self.minutos() < self.cfg.cola_minima:
                     t = time.perf_counter()
                     log.info("Quedan %.0f minutos en cola: preparo un lote", self.minutos())

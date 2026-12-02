@@ -39,13 +39,13 @@ GENEROS = [
     _g("soul lento", "slow soul, hammond organ, gentle horns, intimate female vocal, vinyl warmth", 1),
     _g("ska alegre", "third wave ska, horns, offbeat guitar, walking bass, gravelly male vocal, joyful", 1),
     _g("instrumental de campo", "instrumental, calm ambient orchestral video game music, solo soft piano with long pauses, distant flute, "
-       "warm string pad, harp, sparse, tender, wide open field at dawn, no drums, 60 bpm", 2, True),
+       "warm string pad, harp, sparse, tender, wide open field at dawn, no drums, 60 bpm", 0.5, True),
     _g("instrumental de cuna", "instrumental, gentle lullaby, ocarina melody, music box, soft harp arpeggios, felt piano, reverb, nostalgic "
-       "fantasy adventure, peaceful, slow waltz, no drums, 66 bpm", 2, True),
+       "fantasy adventure, peaceful, slow waltz, no drums, 66 bpm", 0.5, True),
     _g("instrumental ambiental", "instrumental, ambient post-rock, slow swelling guitars, soft synth pads, distant piano, floating, snow, "
-       "no vocals, 70 bpm", 2, True),
+       "no vocals, 70 bpm", 0.5, True),
     _g("instrumental electrónica", "instrumental, melodic downtempo electronica, warm analog arpeggios, soft kick, dreamy, travelling by "
-       "train at night, no vocals, 98 bpm", 2, True),
+       "train at night, no vocals, 98 bpm", 0.5, True),
 ]
 TEMAS = [
     "driving home alone after a party, the city asleep", "carrying something heavy across an empty country for someone far away",
@@ -84,7 +84,7 @@ GIROS = [
     ("NINA defends the indefensible with total calm and JON is slowly convinced", 2),
     ("JON takes it personally, as an AI, and NINA enjoys it", 2),
 ]
-MOLDES = {"noticia": 7, "debate": 3, "pensamiento": 3, "enlace": 3}
+MOLDES = {"noticia": 7, "debate": 4, "pensamiento": 3, "enlace": 1}
 
 
 def elegir(opciones: list, usados: list, azar: random.Random, ventana: int):
@@ -119,7 +119,7 @@ def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, for
     elif molde == "debate":
         plan["asunto"] = elegir(DEBATES, [p["asunto"] for p in pasado], azar, 14)
     con_tema = bool(peticion) or molde == "pensamiento" or molde in ("noticia", "debate") and azar.random() < 0.45
-    for i in range(2 if molde == "enlace" else 3):
+    for i in range(1 if peticion else 2):
         # Como mucho una instrumental por bloque, y nunca la que se presenta.
         inst = any(g["instrumental"] for g in GENEROS if g["nombre"] in plan["generos"])
         g = elegir([x for x in GENEROS if not x["instrumental"] or (i and not inst)], generos, azar, 12)

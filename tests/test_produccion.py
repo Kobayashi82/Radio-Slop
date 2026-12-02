@@ -64,7 +64,7 @@ def test_planes_variados(semilla):
     inst = {x["nombre"] for x in programador.GENEROS if x["instrumental"]}
     for i in range(12):
         plan = programador.planear(pasado, [NOTA] if i % 3 else [], azar)
-        assert len(plan["generos"]) == len(plan["temas"]) == len(plan["duraciones"]) >= 2
+        assert len(plan["generos"]) == len(plan["temas"]) == len(plan["duraciones"]) == 2
         assert plan["generos"][0] not in inst and sum(x in inst for x in plan["generos"]) <= 1
         assert not set(plan["generos"]) & {x for p in pasado[:3] for x in p["generos"]}
         assert (plan["noticia"] is not None) == (plan["molde"] == "noticia")
@@ -168,3 +168,12 @@ def test_parar_y_seguir_por_donde_iba(pro, monkeypatch):
     assert not otro.a_medias() and len(otro.alm.cola()) == 2
     otro.alm.cerrar()
     otro.db.close()
+
+
+def test_la_peticion_se_cuela_entre_dos_canciones(pro, tmp_path):
+    f = tmp_path / "x.mp3"
+    f.write_bytes(b"x")
+    for t, n in (("cancion", "a"), ("locucion", "b"), ("cancion", "c"), ("cancion", "d"), ("locucion", "e"), ("locucion", "p1"), ("cancion", "p2")):
+        pro.alm.anadir(f, t, n, 10, pid=n)
+    assert pro.alm.adelantar(["p1", "p2"])
+    assert [p["id"] for p in pro.alm.cola()] == ["a", "b", "c", "p1", "p2", "d", "e"]

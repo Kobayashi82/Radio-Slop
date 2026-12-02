@@ -4,12 +4,15 @@ import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import threading
 import time
 import unicodedata
 import uuid
 from datetime import datetime
 from pathlib import Path
+
+from . import audio
 
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS piezas (
@@ -108,17 +111,16 @@ class Almacen:
             "SELECT titulo FROM piezas WHERE tipo='cancion' ORDER BY orden DESC LIMIT ?", n)]
 
     def hueco(self, menos: list[str] = ()) -> tuple[int, dict | None]:
-        """Cuántas piezas sonarán antes y delante de cuál se puede colar algo sin romper ninguna presentación.
+        """Cuántas piezas sonarán antes y delante de cuál se puede colar algo: siempre detrás de una canción.
 
-        La primera de la cola no se toca: puede estar ya cargada para sonar.
+        Detrás de la que suena, si aún no puede estar cargada la siguiente; si no, detrás de la próxima.
         """
         cola = [p for p in self.cola() if p["id"] not in menos]
-        for i, (a, b) in enumerate(zip(cola, cola[1:]), 1):
-            suelta = b["tipo"] == "cancion" or not any(
-                t.get("parte") == "salida" for t in json.loads(b["info"]).get("turnos", []))
-            if a["tipo"] == "cancion" and suelta:
-                return i, b
-        return len(cola), None
+        ahora = self._una("SELECT p.tipo, p.duracion-e.posicion queda FROM emisiones e JOIN piezas p ON p.id=e.pieza "
+                          "WHERE e.fin IS NULL ORDER BY e.id DESC LIMIT 1")
+        if cola and ahora and ahora["tipo"] == "cancion" and ahora["queda"] > 45:
+            return 0, cola[0]
+        return next(((i, b) for i, (a, b) in enumerate(zip(cola, cola[1:]), 1) if a["tipo"] == "cancion"), (len(cola), None))
 
     def adelantar(self, ids: list[str]) -> bool:
         """Cuela unas piezas lo antes posible."""
@@ -126,12 +128,46 @@ class Almacen:
             _, sitio = self.hueco(ids)
             if not sitio:
                 return False
+            # La charla de detrás ya no puede comentar la canción que tenía delante.
+            if sitio["tipo"] != "cancion":
+                self._sin_comentario(sitio)
             self._db.execute("BEGIN")
             self._db.execute("UPDATE piezas SET orden=orden+? WHERE orden>=?", (len(ids), sitio["orden"]))
             for k, i in enumerate(ids):
                 self._db.execute("UPDATE piezas SET orden=? WHERE id=?", (sitio["orden"] + k, i))
             self._db.execute("COMMIT")
             return True
+
+    def _sin_comentario(self, p: dict):
+        """Quita del principio de una charla lo que dice de la canción anterior."""
+        info = json.loads(p["info"])
+        turnos, lineas = info.get("turnos", []), info.get("subtitulos", [])
+        resto = [t for t in turnos if t.get("parte") != "salida"]
+        if not resto or len(resto) == len(turnos):
+            return
+
+        def letras(t):
+            return len(re.sub(r"<[^<>]+>|\s", "", t))
+        fuera = sum(letras(t["texto"]) for t in turnos if t.get("parte") == "salida")
+        k = 0
+        while k < len(lineas) and fuera > 0:
+            fuera -= letras(lineas[k][2])
+            k += 1
+        if fuera or k >= len(lineas):  # no cuadra con los subtítulos: mejor dejarla como está
+            return
+        corte = max(0.0, lineas[k][0] - 0.1)
+        ruta = self.ruta_audio(p)
+        corto = ruta.with_name("corto" + ruta.suffix)
+        try:
+            audio.desde(ruta, corte, corto)
+            corto.replace(ruta)
+        except (OSError, subprocess.CalledProcessError):
+            corto.unlink(missing_ok=True)
+            return
+        info["turnos"] = resto
+        info["subtitulos"] = [[round(x - corte, 2), round(y - corte, 2), *z] for x, y, *z in lineas[k:]]
+        self._db.execute("UPDATE piezas SET info=?, duracion=? WHERE id=?",
+                         (json.dumps(info, ensure_ascii=False), max(1.0, p["duracion"] - corte), p["id"]))
 
     def bloque_de_peticion(self, pid: int) -> str | None:
         try:

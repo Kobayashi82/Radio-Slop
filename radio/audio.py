@@ -56,6 +56,13 @@ def a_mp3(origen: Path) -> Path:
     return destino
 
 
+def desde(origen: Path, segundo: float, destino: Path):
+    """Copia sin el principio, con una entrada suave."""
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(origen), "-af", f"atrim=start={segundo:.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.05",
+                    *(["-c:a", "libmp3lame", "-b:a", "128k"] if destino.suffix == ".mp3" else []), str(destino)],
+                   check=True, capture_output=True, creationflags=SIN_VENTANA)
+
+
 def codificador(formato: str, bitrate: int) -> subprocess.Popen:
     salida = (["-c:a", "libopus", "-b:a", f"{bitrate}k", "-vbr", "on", "-application", "audio", "-page_duration", "200000", "-f", "ogg"]
               if formato == "opus" else

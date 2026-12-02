@@ -172,19 +172,26 @@ def test_parar_y_seguir_por_donde_iba(pro, monkeypatch):
     otro.db.close()
 
 
-def test_la_peticion_se_cuela_donde_no_estorba(pro, tmp_path):
+def test_la_peticion_se_cuela_detras_de_una_cancion(pro, tmp_path):
+    import subprocess
     f = tmp_path / "x.mp3"
-    f.write_bytes(b"x")
-    for t, n in (("cancion", "a"), ("locucion", "b"), ("cancion", "c"), ("cancion", "d"), ("locucion", "e"), ("locucion", "p1"), ("cancion", "p2")):
-        pro.alm.anadir(f, t, n, 10, pid=n)
-    assert pro.alm.adelantar(["p1", "p2"])
-    assert [p["id"] for p in pro.alm.cola()] == ["a", "p1", "p2", "b", "c", "d", "e"]
-    # Delante de una charla que comenta la canción anterior, no.
-    pro.alm._db.execute("DELETE FROM piezas")
-    for k, (tipo, n) in enumerate((("cancion", "a"), ("locucion", "b"), ("cancion", "c"), ("cancion", "d"), ("locucion", "p1"))):
-        pro.alm.anadir(f, tipo, n, 10, info={"turnos": [{"parte": "salida"}]} if n == "b" else {}, pid=n)
-    assert pro.alm.hueco(["p1"])[0] == 3 and pro.alm.adelantar(["p1"])
-    assert [p["id"] for p in pro.alm.cola()] == ["a", "b", "c", "p1", "d"]
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=10", str(f)], check=True)
+    info = {"turnos": [{"parte": "salida", "texto": "<laugh> That was a."}, {"parte": "cuerpo", "texto": "Anyway."}],
+            "subtitulos": [[0, 3, "That was", "nina"], [3, 4, "a.", "nina"], [4, 9, "Anyway.", "jon"]]}
+    for tipo, n in (("cancion", "a"), ("locucion", "b"), ("cancion", "c"), ("locucion", "p1"), ("cancion", "p2")):
+        pro.alm.anadir(f, tipo, n, 100 if tipo == "cancion" else 10, info=info if n == "b" else {}, pid=n)
+    ids = lambda: [p["id"] for p in pro.alm.cola()]  # noqa: E731
+    assert pro.alm.hueco(["p1", "p2"])[0] == 1  # nada sonando: detrás de la primera
+    e = pro.alm.empezar(pro.alm.cola()[0], False)
+    pro.alm.posicion(e, 80)
+    assert pro.alm.hueco(["p1", "p2"])[0] == 2  # la de ahora se acaba ya: detrás de la próxima canción
+    pro.alm.posicion(e, 20)
+    assert pro.alm.hueco(["p1", "p2"])[0] == 0 and pro.alm.adelantar(["p1", "p2"])
+    assert ids() == ["p1", "p2", "b", "c"]
+    import json
+    b = pro.alm.cola()[2]
+    i = json.loads(b["info"])
+    assert i["subtitulos"] == [[0.1, 5.1, "Anyway.", "jon"]] and len(i["turnos"]) == 1 and abs(b["duracion"] - 6.1) < 0.01
 
 
 def test_buscar_noticia_pedida():

@@ -222,6 +222,10 @@ def crear(cfg: Config) -> FastAPI:
         ya_emitida(pid)
         return FileResponse(WEB / "pieza.html", headers={"Cache-Control": "no-cache"})
 
+    @app.get("/icono.png")
+    def icono():
+        return FileResponse(WEB / "icono.png", headers={"Cache-Control": "max-age=86400"})
+
     @app.get("/")
     def portada():
         return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})

@@ -259,7 +259,7 @@ function ficha(x) {
     const li = document.createElement('li'), a = document.createElement('a');
     a.href = f.url; a.rel = 'noopener nofollow'; a.target = '_blank'; a.textContent = f.medio + ': ' + f.titulo; li.append(a); return li;
   }));
-  if ('mediaSession' in navigator && x) navigator.mediaSession.metadata = new MediaMetadata({ title: x.titulo, artist: 'Radio Slop' });
+  if ('mediaSession' in navigator && x) navigator.mediaSession.metadata = new MediaMetadata({ title: x.titulo, artist: 'Radio Slop', artwork: [{ src: '/icono.png', sizes: '512x512', type: 'image/png' }] });
 }
 function pon(id, t) { if ($(id).textContent !== t) $(id).textContent = t; }
 function sigue() {

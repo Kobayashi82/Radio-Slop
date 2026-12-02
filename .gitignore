@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+/data/
+*.log
+sync.ffs_db
+desktop.ini

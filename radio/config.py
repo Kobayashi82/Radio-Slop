@@ -17,6 +17,16 @@ class Config:
     pausa_sin_oyentes: float = 30
     # Al repetir piezas por falta de cola, no se repite ninguna de las últimas N.
     sin_repetir: int = 8
+    # Producción: con menos minutos en cola que estos, se prepara otro lote.
+    cola_minima: float = 15
+    bloques_por_lote: int = 3
+    bonsai: Path = Path(r"E:\ProjectAI\LLM\Llama-CPP (Bonsai)")
+    bonsai_modelo: str = "models/Bonsai 2.5 27B/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf"
+    puerto_llm: int = 8190
+    ace: Path = Path(r"E:\ProjectAI\ACE Step\ACE Step")
+    libra_python: Path = RAIZ / "data/tts/env-libra/Scripts/python.exe"
+    libra_modelo: Path = RAIZ / "data/tts/models/libra"
+    trabajos: Path = RAIZ / "radio/trabajos"
 
 
 def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
@@ -24,6 +34,7 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
     validos = {f.name for f in fields(Config)}
     if sobran := set(datos) - validos:
         raise ValueError(f"config.toml: claves desconocidas: {', '.join(sorted(sobran))}")
-    if "datos" in datos:
-        datos["datos"] = Path(datos["datos"])
+    for f in fields(Config):
+        if f.type is Path and f.name in datos:
+            datos[f.name] = Path(datos[f.name])
     return Config(**datos)

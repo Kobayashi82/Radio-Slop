@@ -6,3 +6,4 @@ __pycache__/
 *.log
 sync.ffs_db
 desktop.ini
+/config.toml

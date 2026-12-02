@@ -1,6 +1,7 @@
 """La emisión: encadena piezas con fundidos, a tiempo real, y reparte el MP3 entre los oyentes."""
 import asyncio
 import collections
+import json
 import logging
 import threading
 import time
@@ -30,6 +31,7 @@ class Pista:
         self.pieza, self.datos, self.emision, self.pos = pieza, datos, emision, desde
         self.recorte = recorte  # segundos de silencio quitados por delante
         self.fundido = 0  # muestras de la cola que se desvanecen
+        self.entrada = 0  # muestras del principio que suben de volumen, por debajo de una voz
 
     @property
     def quedan(self) -> int:
@@ -40,6 +42,9 @@ class Pista:
         if self.fundido and len(trozo):
             resto = len(self.datos) - np.arange(self.pos, self.pos + len(trozo))
             trozo *= np.clip(resto / self.fundido, 0, 1).astype(np.float32)[:, None]
+        if self.pos < self.entrada and len(trozo):
+            x = np.arange(self.pos, self.pos + len(trozo)) / self.entrada
+            trozo *= np.clip(0.25 + 0.75 * x, 0, 1).astype(np.float32)[:, None]
         self.pos += len(trozo)
         if len(trozo) < n:
             trozo = np.concatenate([trozo, np.zeros((n - len(trozo), 2), np.float32)])
@@ -223,7 +228,10 @@ class Emisor:
 
     def _esperar_oyentes(self) -> bool:
         """Con nadie escuchando, se queda quieta donde está. Dice si ha estado en pausa."""
-        if self.oyentes or time.monotonic() - self._sin_oyentes_desde <= self.cfg.pausa_sin_oyentes:
+        # Si alguien está hablando, se le deja acabar.
+        p = self.actual
+        hablando = p is not None and not self.pausada and familia(p.pieza["tipo"]) == "voz" and p.quedan > 0
+        if self.oyentes or hablando or time.monotonic() - self._sin_oyentes_desde <= self.cfg.pausa_sin_oyentes:
             self.pausada = False
             return False
         self._guardar()
@@ -233,6 +241,16 @@ class Emisor:
         self._hay_oyentes.wait()
         self.pausada = False
         return True
+
+    @staticmethod
+    def _cruce(a: Pista, b: Pista) -> float:
+        cruce = CRUCE[familia(a.pieza["tipo"]), familia(b.pieza["tipo"])]
+        if familia(a.pieza["tipo"]) == "voz" and b.pieza["tipo"] == "cancion":
+            # La voz acaba sobre la introducción, si hay sitio antes del primer verso.
+            subs = json.loads(b.pieza.get("info") or "{}").get("subtitulos") or []
+            if subs:
+                cruce = max(cruce, min(3.0, subs[0][0] - b.recorte - 2))
+        return cruce
 
     def _bucle_emision(self):
         saliente: Pista | None = None
@@ -272,13 +290,15 @@ class Emisor:
                     self._estrenar(proxima)
                     act, proxima = proxima, None
             elif proxima is not None:
-                cruce = CRUCE[familia(act.pieza["tipo"]), familia(proxima.pieza["tipo"])]
+                cruce = self._cruce(act, proxima)
                 if cruce < 0:
                     if act.quedan <= BLOQUE:
                         pausa = int(-cruce * audio.SR)
                 elif act.quedan <= int(cruce * audio.SR):
                     if familia(act.pieza["tipo"]) == "cancion":
                         act.fundido = act.quedan
+                    elif familia(proxima.pieza["tipo"]) == "cancion":
+                        proxima.entrada = act.quedan
                     saliente = act
                     self._estrenar(proxima)  # da por terminada la anterior
                     act, proxima = proxima, None

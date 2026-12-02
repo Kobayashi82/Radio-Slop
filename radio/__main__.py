@@ -1,4 +1,4 @@
-"""uv run python -m radio emitir | importar <audio> --tipo ... --titulo ... | cola"""
+"""uv run python -m radio emitir | producir | importar <audio> --tipo ... --titulo ... | cola"""
 import argparse
 import json
 import logging
@@ -15,6 +15,8 @@ def main():
     sub = ap.add_subparsers(dest="orden", required=True)
     sub.add_parser("emitir", help="arranca la emisora y la web")
     sub.add_parser("cola", help="enseña lo pendiente")
+    pro = sub.add_parser("producir", help="llena la cola mientras esté en marcha")
+    pro.add_argument("--bloques", type=int, help="prepara solo estos bloques y acaba")
     imp = sub.add_parser("importar", help="mete un audio en la cola")
     imp.add_argument("audio", type=Path)
     imp.add_argument("--tipo", choices=TIPOS, required=True)
@@ -30,6 +32,19 @@ def main():
         from .servidor import crear
         # Los oyentes tienen la conexión abierta siempre: al parar, no se les espera.
         uvicorn.run(crear(cfg), host=cfg.host, port=cfg.puerto, access_log=False, timeout_graceful_shutdown=2)
+        return
+    if a.orden == "producir":
+        import signal
+
+        from .productor import Productor
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        p = Productor(cfg)
+        for s in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(s, lambda *_: p.parar.set())
+        try:
+            p.lote(a.bloques) if a.bloques is not None else p.producir()
+        except InterruptedError:
+            pass
         return
     alm = Almacen(cfg.datos)
     if a.orden == "importar":

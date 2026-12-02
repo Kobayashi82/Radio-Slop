@@ -10,9 +10,9 @@ está terminado en disco.
 | Emisor | Encadena piezas con fundidos y las reparte en MP3 a todos los oyentes a la vez | Hecho |
 | Web | Directo siempre en marcha con mute, subtítulos a tiempo, fuentes e historial | Hecho |
 | Trabajos de voz y canciones | Generan audio y tiempos de cada frase o verso (`radio/trabajos/`) | Hecho |
-| Programador | Rellena la parrilla: géneros, secciones, voces y duraciones | Pendiente |
-| Productor | Usa la GPU por turnos: textos, voces y canciones | Pendiente |
-| Noticias | Lee RSS, filtra por tema y descarta lo repetido | Pendiente |
+| Programador | Rellena la parrilla: géneros, secciones, voces y duraciones | En pruebas |
+| Productor | Usa la GPU por turnos: textos, voces y canciones | En pruebas |
+| Noticias | Lee RSS, filtra por tema y descarta lo repetido | En pruebas |
 
 ## Producción
 

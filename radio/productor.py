@@ -1,0 +1,305 @@
+"""Llena la cola: escribe, pone música y locuta bloques, por turnos en la GPU.
+
+Cada bloque avanza por estados (planeado → escrito → musicado → locutado → publicado) y cada paso queda en disco: si se
+para, al volver sigue por donde iba.
+"""
+import json
+import logging
+import random
+import sqlite3
+import threading
+import time
+import uuid
+
+from . import audio, guionista, noticias, programador
+from .almacen import Almacen
+from .config import Config
+from .procesos import ejecutar, servidor
+
+log = logging.getLogger("radio.productor")
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS bloques (
+  n INTEGER PRIMARY KEY, id TEXT NOT NULL, estado TEXT NOT NULL, plan TEXT NOT NULL, guion TEXT NOT NULL DEFAULT '{}',
+  creado REAL NOT NULL, fallo TEXT);
+CREATE TABLE IF NOT EXISTS noticias (
+  url TEXT PRIMARY KEY, titulo TEXT NOT NULL, usada REAL NOT NULL);
+"""
+
+
+class Productor:
+    def __init__(self, cfg: Config, parar: threading.Event | None = None):
+        self.cfg, self.parar = cfg, parar or threading.Event()
+        self.alm = Almacen(cfg.datos)
+        self.db = sqlite3.connect(cfg.datos / "radio.db", timeout=15, isolation_level=None)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(ESQUEMA)
+        self.azar = random.Random()
+        self.taller = cfg.datos / "taller"
+
+    # -- Bloques en la base de datos
+    def _bloques(self, sql: str, *args) -> list[dict]:
+        return [{**dict(f), "plan": json.loads(f["plan"]), "guion": json.loads(f["guion"])}
+                for f in self.db.execute(f"SELECT * FROM bloques {sql}", args)]
+
+    def _en(self, *estados) -> list[dict]:
+        return self._bloques(f"WHERE estado IN ({','.join('?' * len(estados))}) ORDER BY n", *estados)
+
+    def _guarda(self, b: dict, estado: str, fallo: str | None = None):
+        b["estado"] = estado
+        self.db.execute("UPDATE bloques SET estado=?, plan=?, guion=?, fallo=? WHERE n=?", (
+            estado, json.dumps(b["plan"], ensure_ascii=False), json.dumps(b["guion"], ensure_ascii=False), fallo, b["n"]))
+
+    def _falla(self, b: dict, motivo: str):
+        log.warning("Bloque %s descartado: %s", b["id"], motivo)
+        self._guarda(b, "fallido", motivo)
+
+    def _planear(self, candidatas, efemerides) -> dict:
+        pasado = [b["plan"] for b in self._bloques("WHERE estado<>'fallido' ORDER BY n DESC LIMIT 30")]
+        plan = programador.planear(pasado, candidatas, efemerides, self.azar)
+        bid = uuid.uuid4().hex[:8]
+        n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
+                            (bid, json.dumps(plan, ensure_ascii=False), time.time())).lastrowid
+        if plan["noticia"]:
+            self.db.execute("INSERT OR REPLACE INTO noticias VALUES (?,?,?)",
+                            (plan["noticia"]["url"], plan["noticia"]["titulo"], time.time()))
+        log.info("Bloque %s: %s, %s%s", bid, plan["molde"], ", ".join(plan["generos"]),
+                 f", «{plan['noticia']['titulo'][:70]}»" if plan["noticia"] else "")
+        return self._bloques("WHERE n=?", n)[0]
+
+    # -- Fases
+    def escribir(self, cuantos: int):
+        pendientes = self._en("planeado")
+        if not pendientes and cuantos <= 0:
+            return
+        c = self.cfg
+        cmd = [c.bonsai / "bin/cuda/llama-server.exe", "-m", c.bonsai / c.bonsai_modelo, "--spec-type", "draft-mtp",
+               "--spec-draft-n-min", "0", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0", "--jinja", "-fa", "on",
+               "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--parallel", "1", "-ngl", "99", "-c", "16384",
+               "--host", "127.0.0.1", "--port", c.puerto_llm]
+        frescas = noticias.descargar() if cuantos else []
+        viejas = [(f["url"], f["titulo"]) for f in self.db.execute("SELECT * FROM noticias ORDER BY usada DESC LIMIT 300")]
+        urls = {u for u, _ in viejas}
+
+        def sin_usar(lista):
+            return [x for x in lista if x["url"] not in urls
+                    and not any(noticias.parecidas(x["titulo"], t) for _, t in viejas[:80])]
+
+        with servidor(cmd, c.bonsai, self.cfg.datos / "logs/bonsai.log", f"http://127.0.0.1:{c.puerto_llm}/health",
+                      self.parar):
+            m = guionista.Modelo(c.puerto_llm, self.parar)
+            candidatas, efem = [], []
+            if cuantos:
+                for lista, destino in ((frescas[:24], candidatas), (noticias.efemerides()[:24], efem)):
+                    try:
+                        destino += guionista.clasificar(m, sin_usar(lista))
+                    except InterruptedError:
+                        raise
+                    except Exception as e:
+                        log.warning("No se pueden clasificar las noticias: %r", e)
+                log.info("%d noticias y %d efemérides aptas", len(candidatas), len(efem))
+            hechos = 0
+            for intento in range(cuantos * 2 + len(pendientes)):
+                if pendientes:
+                    b = pendientes.pop(0)
+                elif hechos < cuantos:
+                    b = self._planear(candidatas, efem)
+                    u = b["plan"]["noticia"] and b["plan"]["noticia"]["url"]
+                    candidatas = [x for x in candidatas if x["url"] != u]
+                    efem = [x for x in efem if x["url"] != u]
+                else:
+                    break
+                try:
+                    t = time.perf_counter()
+                    self._escribir_bloque(m, b)
+                    self._guarda(b, "escrito")
+                    hechos += 1
+                    log.info("Bloque %s escrito en %.0f s", b["id"], time.perf_counter() - t)
+                except InterruptedError:
+                    raise
+                except Exception as e:
+                    self._falla(b, f"texto: {e!r}")
+
+    def _cancion_anterior(self, b: dict) -> dict | None:
+        """La última canción antes de este bloque: la del bloque anterior o, si no hay, la de la cola o la emisión."""
+        previos = self._bloques("WHERE n<? AND estado IN ('escrito','musicado','locutado') ORDER BY n DESC LIMIT 1", b["n"])
+        if previos:
+            x = previos[0]["guion"]["canciones"][-1]
+            return {"titulo": x["titulo"], "letra": x["letra"]}
+        # Con la cola vacía suenan repeticiones al azar: no se sabe qué habrá justo antes.
+        p = self.alm.ultima_cancion() if self.alm.cola() else None
+        return p and {"titulo": p["titulo"], "letra": json.loads(p["info"]).get("letra", "")}
+
+    def _escribir_bloque(self, m: guionista.Modelo, b: dict):
+        plan = b["plan"]
+        nota = plan["noticia"]
+        material = ""
+        if nota:
+            material = f"[{nota['medio']}] {nota['titulo']}\n{guionista.resumen(m, nota)}"
+        titulos = self.alm.titulos(60) + [c["titulo"] for x in self._en("escrito", "musicado", "locutado")
+                                         for c in x["guion"]["canciones"]]
+        generos = {g["nombre"]: g for g in programador.GENEROS}
+        canciones = []
+        for nombre, tema, dur in zip(plan["generos"], plan["temas"], plan["duraciones"]):
+            propio = tema == "del bloque"
+            if propio:
+                tema = (f"con humor y sin dar datos, algo inspirado en esto: {plan['asunto'] or material}")
+            x = guionista.cancion(m, generos[nombre], tema, titulos)
+            titulos.append(x["titulo"])
+            canciones.append({**x, "duracion": dur, "actual": propio and bool(nota)})
+        ant = self._cancion_anterior(b)
+        escaleta = programador.escaleta(plan, ant and ant["titulo"], canciones[0]["titulo"], self.azar)
+        sueltas = [f"Siguiente: «{canciones[0]['titulo']}» ({canciones[0]['genero']})"]
+        if ant:
+            sueltas.insert(0, f"Acaba de sonar «{ant['titulo']}». Letra:\n{ant['letra']}")
+        evitar = [t for x in self._bloques("WHERE estado<>'fallido' AND n<? ORDER BY n DESC LIMIT 4", b["n"])
+                  for t in x["guion"].get("remates", [])]
+        turnos = guionista.charla(m, escaleta, material, "\n\n".join(sueltas), evitar, plan["voces"], self.azar)
+        b["guion"] = {"canciones": canciones, "turnos": turnos, "material": material, "anterior": ant and ant["titulo"],
+                      "remates": [t["texto"][:90] for t in turnos if t["parte"] != "entrada"][:1] + [turnos[-1]["texto"][:90]]}
+
+    def _ruta(self, b: dict, nombre: str):
+        return self.taller / b["id"] / nombre
+
+    def musicar(self):
+        bloques = self._en("escrito")
+        if not bloques:
+            return
+        c = self.cfg
+
+        def faltan():
+            return [{"salida": str(self._ruta(b, f"cancion{i}.mp3")), "estilo": x["estilo"], "letra": x["letra"],
+                     "duracion": x["duracion"]} for b in bloques for i, x in enumerate(b["guion"]["canciones"])
+                    if not self._ruta(b, f"cancion{i}.json").exists()]
+
+        for intento in range(2):
+            trabajos = faltan()
+            if not trabajos:
+                break
+            f = self.taller / "ace.json"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(trabajos, ensure_ascii=False), encoding="utf-8")
+            t = time.perf_counter()
+            try:
+                ejecutar([c.ace / ".venv/Scripts/python.exe", c.trabajos / "ace.py", f], c.ace,
+                         c.datos / "logs/ace.log", 150 + 90 * len(trabajos), self.parar)
+            except TimeoutError as e:
+                log.warning("%s", e)
+            log.info("Música: %d de %d canciones en %.0f s", len(trabajos) - len(faltan()), len(trabajos),
+                     time.perf_counter() - t)
+        for b in bloques:
+            buenas = []
+            for i, x in enumerate(b["guion"]["canciones"]):
+                try:
+                    f = self._ruta(b, f"cancion{i}.mp3")
+                    x["duracion_real"], x["ganancia"] = audio.medir(f, "cancion")
+                    if x["duracion_real"] < 40:
+                        raise ValueError("demasiado corta")
+                    x["archivo"] = f.name
+                    buenas.append(x)
+                except Exception as e:
+                    log.warning("Canción «%s»: %r", x["titulo"], e)
+            # La charla presenta la primera: sin ella no hay bloque.
+            if not b["guion"]["canciones"] or "archivo" not in b["guion"]["canciones"][0]:
+                self._falla(b, "sin la primera canción")
+                continue
+            b["guion"]["canciones"] = buenas
+            self._guarda(b, "musicado")
+
+    def locutar(self):
+        bloques = self._en("musicado")
+        if not bloques:
+            return
+        c, trabajos = self.cfg, []
+        anterior = self.alm.ultima_cancion()
+        anterior = anterior and anterior["titulo"]
+        for b in bloques:
+            g = b["guion"]
+            # Si lo que suena antes ya no es lo que se comentaba, fuera el comentario.
+            if g["anterior"] != anterior:
+                resto = [t for t in g["turnos"] if t["parte"] != "salida"]
+                if len(resto) != len(g["turnos"]):
+                    log.info("Bloque %s: sin comentar la canción anterior, que ya no es «%s»", b["id"], g["anterior"])
+                    g["turnos"], g["anterior"] = resto, anterior
+                    self._guarda(b, "musicado")
+                    self._ruta(b, "charla.json").unlink(missing_ok=True)
+            anterior = g["canciones"][-1]["titulo"]
+            if not self._ruta(b, "charla.json").exists():
+                trabajos.append({"salida": str(self._ruta(b, "charla.wav")), "turnos": g["turnos"]})
+        if trabajos:
+            f = self.taller / "libra.json"
+            f.write_text(json.dumps(trabajos, ensure_ascii=False), encoding="utf-8")
+            t = time.perf_counter()
+            try:
+                ejecutar([c.libra_python, c.trabajos / "libra.py", c.libra_modelo, f], c.datos,
+                         c.datos / "logs/libra.log", 90 + 90 * len(trabajos), self.parar, {"HF_HUB_OFFLINE": "1"})
+            except TimeoutError as e:
+                log.warning("%s", e)
+            log.info("Voz: %d charlas en %.0f s", len(trabajos), time.perf_counter() - t)
+        for b in bloques:
+            try:
+                b["guion"]["charla_medida"] = audio.medir(self._ruta(b, "charla.wav"), "locucion")
+                if not self._ruta(b, "charla.json").exists():
+                    raise ValueError("incompleta")
+                self._guarda(b, "locutado")
+            except Exception as e:
+                self._falla(b, f"voz: {e!r}")
+
+    def publicar(self):
+        for b in self._en("locutado"):
+            g, nota = b["guion"], b["plan"]["noticia"]
+            subs = lambda f: json.loads(f.read_text(encoding="utf-8")).get("subtitulos", [])  # noqa: E731
+            fuentes = [{"medio": nota["medio"], "titulo": nota["titulo"], "url": nota["url"]}] if nota else []
+            caduca = nota["fecha"] + 60 * 3600 if nota else None
+            dur, gan = g["charla_medida"]
+            voces = list(dict.fromkeys(t["voz"] for t in g["turnos"]))
+            nombres = [v.title() for v in voces]
+            quien = nombres[0] if len(nombres) == 1 else f"{', '.join(nombres[:-1])} y {nombres[-1]}"
+            titulo = f"{quien}: {nota['titulo']}" if nota else (
+                f"{quien}: {b['plan']['asunto']}" if b["plan"]["asunto"] else f"{quien} al micrófono")
+            f = self._ruta(b, "charla.wav")
+            self.alm.anadir(f, "locucion", titulo, dur, gan, {
+                "subtitulos": subs(f.with_suffix(".json")), "voces": voces, "fuentes": fuentes, "bloque": b["id"],
+                "turnos": g["turnos"], "material": g["material"]}, caduca, pid=f"{b['id']}-charla")
+            for i, x in enumerate(g["canciones"]):
+                f = self._ruta(b, x["archivo"])
+                info = {"subtitulos": subs(f.with_suffix(".json")), "letra": x["letra"], "estilo": x["estilo"],
+                        "genero": x["genero"], "bloque": b["id"]}
+                if x["actual"]:  # muy pegada a la actualidad: solo se repite unos días
+                    info["repetible_hasta"] = time.time() + 5 * 86400
+                self.alm.anadir(f, "cancion", x["titulo"], x["duracion_real"], x["ganancia"], info,
+                                pid=f"{b['id']}-c{i}")
+            self._guarda(b, "publicado")
+            log.info("Bloque %s en la cola", b["id"])
+
+    # -- Bucle
+    def minutos(self) -> float:
+        return sum(p["duracion"] for p in self.alm.cola()) / 60
+
+    def lote(self, cuantos: int):
+        self.escribir(cuantos)
+        self.musicar()
+        self.locutar()
+        self.publicar()
+
+    def a_medias(self) -> bool:
+        return bool(self._en("planeado", "escrito", "musicado", "locutado"))
+
+    def producir(self):
+        espera = 15
+        while not self.parar.is_set():
+            try:
+                if self.a_medias():
+                    log.info("Sigo con lo que quedó a medias")
+                    self.lote(0)
+                elif self.minutos() < self.cfg.cola_minima:
+                    t = time.perf_counter()
+                    log.info("Quedan %.0f minutos en cola: preparo un lote", self.minutos())
+                    self.lote(self.cfg.bloques_por_lote)
+                    log.info("Lote listo en %.1f minutos; %.0f en cola", (time.perf_counter() - t) / 60, self.minutos())
+                espera = 15
+            except InterruptedError:
+                break
+            except Exception:
+                espera = min(espera * 2, 600)
+                log.exception("Fallo al producir; vuelvo a probar en %d s", espera)
+            self.parar.wait(espera)

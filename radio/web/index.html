@@ -74,7 +74,8 @@ const TIPOS = { cancion: 'Canción', locucion: 'Al micrófono', cuna: 'Sintonía
 const SUENA = 'M4 9v6h4l5 4V5L8 9zM16 8.5a4.5 4.5 0 0 1 0 7v-2.2a2.5 2.5 0 0 0 0-2.6zM16 4.6a8 8 0 0 1 0 14.8v-2.1a6 6 0 0 0 0-10.6z';
 const MUDO = 'M4 9v6h4l5 4V5L8 9zM15.4 9.8l1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.4-2.1 2.1 2.1 2.1-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.1z';
 const audio = new Audio();
-let cliente = '', reintento = 0, analizador = null, ctx = null, linea = [], base = null, reloj = 0, recibido = 0, pausada = true, actual = null, ultimo = -1, quieto0 = 0;
+let cliente = '', reintento = 0, analizador = null, ctx = null, linea = [], base = null, reloj = 0, recibido = 0, pausada = true, actual = null, ultimo = -1, quieto0 = 0, dormida = false, muda0 = 0;
+const MUTE_MAX = 10 * 60e3;
 
 audio.volume = 0.9;
 try { audio.volume = $('vol').value = localStorage.getItem('vol') ?? 0.9; } catch {}
@@ -83,12 +84,13 @@ $('vol').oninput = () => { audio.volume = +$('vol').value; try { localStorage.se
 function pinta() {
   $('icono').setAttribute('d', audio.muted ? MUDO : SUENA);
   $('play').setAttribute('aria-label', audio.muted ? 'Activar el sonido' : 'Silenciar');
+  if (dormida) return;
   if (audio.muted && audio.paused === false) $('estado').textContent = 'Sin sonido. Pulsa el altavoz para oír.';
   else if ($('estado').textContent.startsWith('Sin sonido')) $('estado').textContent = '';
 }
 // La radio va siempre en marcha: cada conexión entra en el directo.
 async function conecta() {
-  clearTimeout(reintento);
+  clearTimeout(reintento); dormida = false;
   cliente = Math.random().toString(36).slice(2) + Date.now().toString(36);
   base = null; ultimo = -1; quieto0 = performance.now();
   audio.src = '/stream.mp3?c=' + cliente;
@@ -101,12 +103,18 @@ async function conecta() {
   }
   pinta();
 }
-function otraVez() { clearTimeout(reintento); $('estado').textContent = 'Se ha cortado. Reconectando…'; reintento = setTimeout(conecta, 2500); }
+function otraVez() { if (dormida) return; clearTimeout(reintento); $('estado').textContent = 'Se ha cortado. Reconectando…'; reintento = setTimeout(conecta, 2500); }
 audio.onplaying = () => { $('estado').textContent = ''; pinta(); estado(); };
 audio.onwaiting = () => { $('estado').textContent = 'Cargando…'; };
 audio.onerror = audio.onended = otraVez;
 // Auriculares, teclas o el sistema pueden pausarla: se vuelve al directo.
 audio.onpause = () => { if (!audio.ended && !audio.error) otraVez(); };
+// Mucho rato en silencio: se suelta la conexión, para no tener la emisora trabajando para nadie.
+function duerme() {
+  dormida = true; clearTimeout(reintento); base = null;
+  audio.pause(); audio.removeAttribute('src'); audio.load();
+  $('estado').textContent = 'Desconectada por llevar un rato en silencio. Pulsa el altavoz.';
+}
 function ondas() {
   if (ctx) return ctx.resume();
   try {
@@ -116,7 +124,7 @@ function ondas() {
 }
 $('play').onclick = () => {
   ondas();
-  if (audio.paused) { audio.muted = false; conecta(); } else audio.muted = !audio.muted;
+  if (dormida || audio.paused) { audio.muted = false; conecta(); } else audio.muted = !audio.muted;
   pinta();
 };
 addEventListener('pointerdown', ondas, { once: true });
@@ -155,6 +163,9 @@ function sigue() {
 async function estado() {
   try {
     const mio = cliente, e = await (await fetch('/api/estado?c=' + mio)).json();
+    if (!audio.muted || dormida) muda0 = 0;
+    else if (!muda0) muda0 = performance.now();
+    else if (performance.now() - muda0 > MUTE_MAX) duerme();
     recibido = performance.now(); reloj = e.reloj; linea = e.linea; pausada = e.pausada;
     if (mio === cliente) base = e.base;
     $('oyentes').textContent = e.oyentes ? e.oyentes + (e.oyentes === 1 ? ' oyente' : ' oyentes') : '';

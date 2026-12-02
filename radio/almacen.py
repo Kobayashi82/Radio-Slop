@@ -52,13 +52,16 @@ class Almacen:
 
     # -- Cola
     def anadir(self, audio: Path, tipo: str, titulo: str, duracion: float, ganancia: float = 0.0,
-               info: dict | None = None, caduca: float | None = None) -> str:
+               info: dict | None = None, caduca: float | None = None, pid: str | None = None) -> str:
         if tipo not in TIPOS:
             raise ValueError(f"tipo desconocido: {tipo}")
-        pid = uuid.uuid4().hex[:12]
+        # Con un id propio se puede repetir la llamada sin duplicar la pieza.
+        if pid and self._una("SELECT id FROM piezas WHERE id=?", pid):
+            return pid
+        pid = pid or uuid.uuid4().hex[:12]
         ahora = time.time()
         carpeta = self.datos / "cola" / f"{datetime.fromtimestamp(ahora):%Y%m%d-%H%M%S}_{tipo}_{slug(titulo)}_{pid}"
-        carpeta.mkdir(parents=True)
+        carpeta.mkdir(parents=True, exist_ok=True)
         nombre = "audio" + Path(audio).suffix.lower()
         shutil.copy2(audio, carpeta / nombre)
         ficha = {"id": pid, "tipo": tipo, "titulo": titulo, "duracion": duracion,
@@ -81,13 +84,25 @@ class Almacen:
         if cola:
             return cola[0], False
         # Con pocas canciones, se afloja la regla antes que quedarse en silencio.
-        total = self._una("SELECT COUNT(*) n FROM piezas WHERE estado='emitida' AND tipo='cancion'")["n"]
+        vale = ("estado='emitida' AND tipo='cancion' AND COALESCE(json_extract(info,'$.repetible_hasta'),9e12)>"
+                f"{time.time():.0f}")
+        total = self._una(f"SELECT COUNT(*) n FROM piezas WHERE {vale}")["n"]
         n = min(sin_repetir, max(total - 1, 0))
         p = self._una(
-            "SELECT * FROM piezas WHERE estado='emitida' AND tipo='cancion' AND id NOT IN ("
+            f"SELECT * FROM piezas WHERE {vale} AND id NOT IN ("
             "  SELECT e.pieza FROM emisiones e JOIN piezas q ON q.id=e.pieza WHERE q.tipo='cancion'"
             "  GROUP BY e.pieza ORDER BY MAX(e.id) DESC LIMIT ?) ORDER BY RANDOM() LIMIT 1", n)
         return (p, True) if p else None
+
+    def ultima_cancion(self) -> dict | None:
+        """La última que sonará: la del final de la cola o, si no hay, la última emitida."""
+        cola = [p for p in self.cola() if p["tipo"] == "cancion"]
+        return cola[-1] if cola else self._una(
+            "SELECT p.* FROM emisiones e JOIN piezas p ON p.id=e.pieza WHERE p.tipo='cancion' ORDER BY e.id DESC LIMIT 1")
+
+    def titulos(self, n: int) -> list[str]:
+        return [f["titulo"] for f in self._filas(
+            "SELECT titulo FROM piezas WHERE tipo='cancion' ORDER BY orden DESC LIMIT ?", n)]
 
     def descartar(self, pid: str):
         with self._lock:

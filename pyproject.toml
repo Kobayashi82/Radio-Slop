@@ -9,6 +9,7 @@ dependencies = [
     "numpy>=2.5.5",
     "soundfile>=0.14.0",
     "uvicorn>=0.55.0",
+    "wordfreq>=3.1.1",
 ]
 
 [dependency-groups]

@@ -1,195 +1,134 @@
-"""Decide qué lleva cada bloque: molde, voces, géneros, temas y pasos de la charla. Sin modelos."""
+"""Decide qué lleva cada bloque: molde, géneros, temas y ángulo de la charla. Sin modelos."""
 import random
 
-GENEROS = [{"nombre": n, "estilo": e} for n, e in [
-    ("synth-pop de los 80", "80s synth-pop, bright arpeggios, gated drums, female vocal"),
-    ("rumba flamenca", "modern rumba flamenca, spanish guitar, palmas, male vocal"),
-    ("rock alternativo", "alternative rock, crunchy guitars, driving drums, male vocal"),
-    ("indie pop", "indie pop, jangly guitars, handclaps, female vocal"),
-    ("cumbia electrónica", "electro cumbia, accordion, synth bass, female vocal"),
-    ("funk", "funk, slap bass, brass section, groovy drums, male vocal"),
-    ("balada de piano", "piano ballad, strings, intimate female vocal"),
-    ("punk pop", "pop punk, fast power chords, energetic drums, male vocal"),
-    ("bossa nova", "bossa nova, nylon guitar, soft percussion, female vocal"),
-    ("hip hop", "boom bap hip hop, jazzy piano sample, deep bass, male rap vocal"),
-    ("house", "deep house, four on the floor, warm pads, female vocal"),
-    ("country folk", "country folk, acoustic guitar, banjo, harmonica, male vocal"),
-    ("reggae", "roots reggae, offbeat guitar, organ, deep bass, male vocal"),
-    ("ska", "ska, upbeat horns, walking bass, energetic male vocal"),
-    ("pasodoble rock", "pasodoble rock, spanish brass band, electric guitar, dramatic male vocal"),
-    ("soul", "soul, hammond organ, horns, powerful female vocal"),
-    ("música disco", "70s disco, string section, funky guitar, female vocal"),
-    ("heavy metal", "heavy metal, twin guitars, double bass drums, powerful male vocal"),
-    ("copla moderna", "modern copla, orchestra, spanish guitar, passionate female vocal"),
-    ("lo-fi", "lo-fi chill beat, rhodes piano, vinyl crackle, soft female vocal"),
-    ("swing", "big band swing, brass, upright bass, charismatic male vocal"),
-    ("reguetón", "reggaeton, dembow beat, synth plucks, male vocal"),
-    ("chiptune pop", "chiptune pop, 8-bit arpeggios, punchy drums, female vocal"),
-    ("trip hop", "trip hop, downtempo drums, dark bass, breathy female vocal"),
-]]
-TEMAS_LIBRES = [
-    "un router que se enamora de la lavadora", "el último trozo de tortilla de la nevera", "perder el autobús por un segundo",
-    "un gato que manda en casa", "las pilas del mando, que nunca están", "un lunes que quería ser viernes",
-    "la toalla que se queda en la playa", "bailar en la cocina mientras hierve la pasta", "un paraguas que odia la lluvia",
-    "el vecino que aprende trompeta", "un robot aspirador que sueña con el mar", "hacer la maleta en cinco minutos",
-    "un semáforo siempre en ámbar", "las plantas que sobreviven a nuestras vacaciones", "un café que se enfría esperando",
-    "volver al pueblo en verano", "la contraseña que nadie recuerda", "un ascensor con miedo a las alturas",
-    "el primer día sin abrigo", "un fantasma que no asusta a nadie", "la siesta más larga del mundo",
-    "una llamada que se corta en lo mejor", "el calcetín que se escapó de la lavadora", "un satélite viejo que sigue saludando",
-    "un partido perdido y unas risas", "el karaoke de un miércoles", "una bici con una rueda cuadrada",
-    "la feria cuando apagan las luces", "un mapa que siempre lleva a casa", "dos desconocidos en una gasolinera",
+
+def _g(nombre, estilo, peso=2, instrumental=False):
+    return {"nombre": nombre, "estilo": estilo, "peso": peso, "instrumental": instrumental}
+
+
+# El peso manda: lo tranquilo suena más a menudo; lo movido da aire.
+GENEROS = [
+    _g("slowcore", "slow ambient dream pop, slowcore, reverb-drenched clean electric guitar, soft brushed drums, warm bass, whispery "
+       "androgynous male vocal, intimate, nocturnal", 4),
+    _g("indie nórdico", "atmospheric indie electronica, icelandic post-rock mood, fragile falsetto male vocal, soft synth pads, sparse piano, "
+       "distant electronic beat, swelling strings, vast, cinematic", 4),
+    _g("dream pop", "dream pop, shimmering synth arpeggio, slide guitar, drum machine, hazy low female vocal, nostalgic, spacey", 4),
+    _g("bedroom pop", "lo-fi bedroom indie, jangly chorus guitar, simple drum machine, melodic bass, shy double-tracked male vocal, "
+       "wistful, tape warmth", 4),
+    _g("electro pop francés", "french electro pop, pulsing analog synth bass, hypnotic arpeggios, four on the floor, airy female vocal, "
+       "euphoric and melancholic", 4),
+    _g("electrónica hipnótica", "hypnotic downtempo electro, warm analog synths, steady mid-tempo beat, breathy half-spoken female vocal, "
+       "sensual, summer night", 4),
+    _g("synthwave nocturno", "retro synthwave, french electro, analog bass, gated drums, vocoder backing, cool breathy female vocal, neon "
+       "night drive", 3),
+    _g("shoegaze", "shoegaze, wall of fuzzy guitars, buried ethereal female vocal, steady drums, dreamy, overwhelming", 2),
+    _g("folk íntimo", "intimate indie folk, fingerpicked acoustic guitar, soft male vocal, brushed drums, distant pedal steel, warm", 3),
+    _g("pop psicodélico", "psychedelic pop, phased drums, fat synth bass, falsetto male vocal, groovy, sun-drenched", 3),
+    _g("indie melancólico", "lo-fi indie rock, reverberated surf guitar, minimal drums, raw melancholic male vocal, lonely, slow build", 3),
+    _g("trip hop", "trip hop, dusty drum break, deep bass, rhodes, smoky female vocal, rainy, cinematic", 2),
+    _g("new wave", "80s new wave, chorus guitar, driving bass, synth strings, cool male vocal, bittersweet", 2),
+    _g("pop barroco", "baroque art pop, pounding drums, harp, big reverb, dramatic soaring female vocal, anthemic", 1),
+    _g("indie rock", "indie rock, interlocking clean guitars, tight drums, lazy cool male vocal, catchy, upbeat", 2),
+    _g("jangle pop", "jangle pop, bright fuzzy guitars, sweet female vocal, noisy chorus, nostalgic, sunny", 2),
+    _g("funk electrónico", "french touch nu-disco, funky guitar, filtered bass, robot vocoder and male vocal, late night dance floor", 2),
+    _g("balada de piano", "piano ballad, close-miked male vocal, slow crescendo, strings, heartbreaking", 2),
+    _g("rock clásico", "70s classic rock, warm overdriven guitars, hammond organ, slide guitar solo, soulful male vocal, road trip", 1),
+    _g("jazz vocal", "1950s vocal jazz, upright bass, brushed drums, piano, smoky female vocal, playful, vintage recording", 1),
+    _g("pop de los 60", "early 60s girl group pop, strings, castanets, tambourine, sweet sad female vocal, echo chamber", 1),
+    _g("alt rock de los 90", "90s alternative rock, crunchy guitars, dynamic verse and chorus, raspy female vocal, defiant", 1),
+    _g("soul lento", "slow soul, hammond organ, gentle horns, intimate female vocal, vinyl warmth", 1),
+    _g("ska alegre", "third wave ska, horns, offbeat guitar, walking bass, gravelly male vocal, joyful", 1),
+    _g("instrumental de campo", "instrumental, calm ambient orchestral video game music, solo soft piano with long pauses, distant flute, "
+       "warm string pad, harp, sparse, tender, wide open field at dawn, no drums, 60 bpm", 2, True),
+    _g("instrumental de cuna", "instrumental, gentle lullaby, ocarina melody, music box, soft harp arpeggios, felt piano, reverb, nostalgic "
+       "fantasy adventure, peaceful, slow waltz, no drums, 66 bpm", 2, True),
+    _g("instrumental ambiental", "instrumental, ambient post-rock, slow swelling guitars, soft synth pads, distant piano, floating, snow, "
+       "no vocals, 70 bpm", 2, True),
+    _g("instrumental electrónica", "instrumental, melodic downtempo electronica, warm analog arpeggios, soft kick, dreamy, travelling by "
+       "train at night, no vocals, 98 bpm", 2, True),
+]
+TEMAS = [
+    "driving home alone after a party, the city asleep", "carrying something heavy across an empty country for someone far away",
+    "a satellite that keeps saying hello after everyone forgot it", "a night drive with someone you will not see again",
+    "the last swim of the summer", "finding an old voicemail and not deleting it", "a couple assembling furniture instead of breaking up",
+    "an empty swimming pool in winter", "sharing headphones on a train with a stranger", "the neighbour who plays piano at three in the morning",
+    "a phone that still autocorrects to her name", "waiting for a ferry that is late", "dancing in the kitchen while the pasta boils",
+    "a gas station at the edge of a desert", "moving out and leaving the plants", "the first snow seen from an office window",
+    "falling asleep on the phone", "a motel with one working light", "returning a sweater after a year", "a lighthouse keeper's day off",
+    "two people who only meet in elevators", "a hotel room with the sea too loud", "watching planes from a car roof",
+    "a robot vacuum that wants to see the ocean", "learning someone's coffee order too late", "a town where everybody left for the summer",
+    "staying one more song", "a letter found inside a second-hand coat", "the weather in a city you used to live in",
+    "a childhood bike that still fits", "a long hug at an airport", "the sound of the fridge after an argument", "a drive-in cinema in the rain",
+    "a birthday forgotten by everyone but the dentist", "somebody else's wedding", "an astronaut missing traffic jams",
+    "a paper boat in a storm drain", "sleeping through the new year", "a dog waiting outside a shop", "the last bus and its driver",
+    "a radio station nobody is sitting in", "an old video game save file", "a city seen from a hospital window, getting better",
+    "learning to like Sundays", "two ghosts in the same house", "a slow walk home on purpose", "a map with a coffee stain on the right place",
+    "a photograph where you are looking at someone else",
 ]
 DEBATES = [
-    "si es peor un juego demasiado corto o uno demasiado largo", "si hay que leer los tutoriales o saltárselos",
-    "si un asistente de voz debería poder llevarte la contraria", "si jugar en fácil es jugar de verdad",
-    "si los mensajes de voz de cinco minutos deberían estar prohibidos", "si es mejor el mando o el teclado",
-    "si una IA puede tener buen gusto musical", "si se puede pausar la vida como se pausa un juego",
-    "si los remakes mejoran los recuerdos o los estropean", "si la nevera necesita estar conectada a internet",
-    "si hay que terminar todos los juegos que se empiezan", "si una radio hecha por IA necesita vacaciones",
-    "si es peor quedarse sin batería o sin cobertura", "si los jefes finales deberían avisar antes",
-    "si los móviles plegables son el futuro o una manía", "si coleccionar logros es una afición o un segundo trabajo",
+    "whether a game can be too long", "whether skipping the tutorial is bravery or arrogance", "whether a voice assistant should be allowed to say no",
+    "whether five-minute voice messages should be illegal", "whether an AI can have good taste in music", "whether you have to finish every game you start",
+    "whether a radio station made by AI deserves holidays", "which is worse: no battery or no signal", "whether final bosses should give notice",
+    "whether collecting achievements is a hobby or a second job", "whether a fridge needs the internet", "whether remakes improve memories or ruin them",
+    "whether you can miss a place you have never been", "whether silence counts as a song", "whether it is okay to rewatch the same show forever",
+    "whether people want a smart home or just a home that forgives them", "whether being early is a form of anxiety",
+    "whether passwords should expire or people should", "whether sad songs make you feel better or just well dressed",
+    "whether NPCs notice when you stop playing",
 ]
-MOLDES = {"noticia": 5, "noticia_dos": 4, "efemeride": 2, "debate": 3, "breve": 1, "musical": 1}
-
-CUERPO = {
-    "dato": ["cuenta el dato principal como un cotilleo, sin rodeos", "suelta un dato que sorprenda",
-             "explica con una comparación cotidiana por qué pasa"],
-    "reaccion": ["no se lo cree y lo dice en muy pocas palabras", "interrumpe con una pregunta corta",
-                 "lo entiende mal a propósito, para hacer gracia", "se ríe y tira del hilo"],
-    "choque": ["le lleva la contraria con un argumento de sentido común", "defiende lo contrario, medio en broma",
-               "exagera la postura del otro hasta el absurdo"],
-    "cede": ["reconoce a regañadientes que el otro tiene algo de razón", "cambia de opinión, pero sin admitirlo",
-             "remata con una broma que nace de lo hablado"],
-    "detalle": ["añade otro detalle del material que cambia la conversación", "aclara qué no se sabe todavía"],
-}
-
-# Con qué ánimo se puede decir cada paso.
-TONOS = {
-    "dato": ["excited", "cheerful", "dramatic"], "reaccion": ["excited", "wry", "cheerful"],
-    "choque": ["dramatic", "wry", "excited"], "cede": ["wry", "cheerful", "tender"], "detalle": ["calm", "wry", "cheerful"],
-    "salida": ["cheerful", "wry", "tender"], "entrada": ["excited", "cheerful"], "cuerpo": ["cheerful", "wry", "excited", "dramatic"],
-}
+# Qué le pasa a la conversación: la gracia que más gusta es que acaben haciendo lo que critican.
+GIROS = [
+    ("NINA, without noticing, ends up doing exactly what they are talking about, and JON catches her", 4),
+    ("JON, without noticing, ends up doing exactly what they are talking about, and NINA catches him", 4),
+    ("JON jumps to a wrong but oddly logical conclusion and refuses to let it go", 2),
+    ("JON has a ridiculous plan to fix it and NINA keeps finding one more problem", 2),
+    ("NINA defends the indefensible with total calm and JON is slowly convinced", 2),
+    ("JON takes it personally, as an AI, and NINA enjoys it", 2),
+]
+MOLDES = {"noticia": 7, "debate": 3, "pensamiento": 3, "enlace": 3}
 
 
 def elegir(opciones: list, usados: list, azar: random.Random, ventana: int):
     """Una opción que no esté entre las últimas usadas."""
-    libres = [o for o in opciones if (o["nombre"] if isinstance(o, dict) else o) not in usados[:ventana]]
-    return azar.choice(libres or opciones)
+    libres = [o for o in opciones if (o["nombre"] if isinstance(o, dict) else o) not in usados[:ventana]] or opciones
+    return azar.choices(libres, [o.get("peso", 1) if isinstance(o, dict) else 1 for o in libres])[0]
 
 
-def planear(pasado: list[dict], candidatas: list[dict], efemerides: list[dict], azar: random.Random,
-            forzado: str | None = None, peticion: dict | None = None) -> dict:
+def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, forzado: str | None = None,
+            peticion: dict | None = None) -> dict:
     """pasado: planes anteriores, del más nuevo al más viejo. candidatas: noticias aptas y sin usar."""
     pesos = dict(MOLDES)
     if not candidatas:
-        pesos["noticia"] = pesos["noticia_dos"] = pesos["breve"] = 0
-    if not efemerides:
-        pesos["efemeride"] = 0
-    for p in pasado[:1]:
-        pesos[p["molde"]] = 0
-    for p in pasado[:3]:
-        if p["molde"] in ("musical", "efemeride"):
-            pesos[p["molde"]] = 0
-    if any(pesos.values()):
-        molde = azar.choices(list(pesos), list(pesos.values()))[0]
-    else:
-        molde = "musical" if pasado and pasado[0]["molde"] == "debate" else "debate"
-    if forzado:
-        molde = forzado
+        pesos["noticia"] = 0
+    # Puede haber dos noticias seguidas; lo demás no se repite.
+    if pasado and pasado[0]["molde"] in ("debate", "pensamiento", "enlace"):
+        pesos[pasado[0]["molde"]] = 0
+    if len(pasado) > 1 and pasado[0]["molde"] == pasado[1]["molde"] == "noticia":
+        pesos["noticia"] = 0
+    molde = forzado or azar.choices(list(pesos), list(pesos.values()))[0]
+    if molde == "noticia" and not candidatas:
+        molde = "debate"
     if peticion:
         molde = "peticion"
     generos = [g for p in pasado for g in p["generos"]]
     temas = [t for p in pasado for t in p["temas"]]
-    plan = {"molde": molde, "noticia": None, "asunto": "", "generos": [], "temas": [], "peticion": peticion}
-    if molde in ("noticia", "noticia_dos", "breve"):
+    plan = {"molde": molde, "noticia": None, "asunto": "", "generos": [], "temas": [], "duraciones": [], "peticion": peticion,
+            "voces": ["nina"] if molde in ("pensamiento", "enlace") else ["nina", "jon"],
+            "giro": azar.choices([g for g, _ in GIROS], [w for _, w in GIROS])[0]}
+    if molde == "noticia":
         plan["noticia"] = azar.choice(candidatas[:4])
-    elif molde == "efemeride":
-        plan["noticia"] = azar.choice(efemerides[:4])
     elif molde == "debate":
-        plan["asunto"] = elegir(DEBATES, [p["asunto"] for p in pasado], azar, 12)
-    # Voces: Maya siempre; el acompañante, alternando con algo más de Sam.
-    ultimo = next((v for p in pasado for v in p["voces"] if v != "maya"), "")
-    otro = azar.choices(["sam", "jon"], [1 if ultimo == "sam" else 3, 1 if ultimo == "jon" else 2])[0]
-    plan["voces"] = {"noticia": ["maya", otro], "efemeride": ["maya", otro], "debate": ["maya", "sam", "jon"],
-                     "noticia_dos": ["maya", "sam", "jon"], "peticion": ["maya", otro]}.get(molde, ["maya"])
-    # Canciones: la mitad de los bloques con tema llevan una sobre él.
-    con_tema = bool(peticion) or molde in ("noticia", "noticia_dos", "debate") and (forzado or azar.random() < 0.65)
-    n = 2 if molde in ("musical", "noticia", "noticia_dos", "debate", "peticion") else 1
-    for i in range(n):
-        g = elegir(GENEROS, generos, azar, 14)
+        plan["asunto"] = elegir(DEBATES, [p["asunto"] for p in pasado], azar, 14)
+    con_tema = bool(peticion) or molde == "pensamiento" or molde in ("noticia", "debate") and azar.random() < 0.45
+    for i in range(2 if molde == "enlace" else 3):
+        # Como mucho una instrumental por bloque, y nunca la que se presenta.
+        inst = any(g["instrumental"] for g in GENEROS if g["nombre"] in plan["generos"])
+        g = elegir([x for x in GENEROS if not x["instrumental"] or (i and not inst)], generos, azar, 12)
         if peticion and i == 0 and peticion["genero"]:
-            g = next(x for x in GENEROS if x["nombre"] == peticion["genero"])
+            g = next((x for x in GENEROS if x["nombre"] == peticion["genero"]), g)
         generos.insert(0, g["nombre"])
         plan["generos"].append(g["nombre"])
-        t = "del bloque" if con_tema and i == 0 else elegir(TEMAS_LIBRES, temas, azar, 24)
+        t = "del bloque" if con_tema and i == 0 and molde != "pensamiento" else elegir(TEMAS, temas, azar, 30)
         temas.insert(0, t)
         plan["temas"].append(t)
-    plan["duraciones"] = [azar.randint(92, 120) for _ in range(n)]
+        plan["duraciones"].append(azar.randint(115, 150))
     return plan
-
-
-def escaleta(plan: dict, anterior: str | None, primera: str, azar: random.Random) -> list[dict]:
-    """Los pasos de la charla: quién habla y qué hace, sin decir con qué palabras."""
-    e: list[dict] = []
-    voces, otros = plan["voces"], [v for v in plan["voces"] if v != "maya"]
-
-    def paso(voz, que, parte="cuerpo"):
-        tono = next((k for k, v in CUERPO.items() if any(que.startswith(x) for x in v)), parte)
-        e.append({"voz": voz, "que": que, "parte": parte, "estilos": TONOS[tono]})
-
-    if anterior:
-        paso("maya", f"comenta la canción que acaba de sonar, «{anterior}»: un verso o una ocurrencia sobre su historia, "
-                     "en una o dos frases", "salida")
-        if otros and azar.random() < 0.6:
-            paso(otros[0], "le responde con una broma muy corta sobre esa canción", "salida")
-    molde = plan["molde"]
-    if molde == "musical":
-        paso("maya", "divaga un momento, con gracia, sobre ser una locutora que no existe")
-    elif molde == "breve":
-        paso("maya", "enlaza con el asunto como quien se acuerda de algo, sin anunciar una noticia")
-        paso("maya", "lo cuenta en tres o cuatro frases, citando el medio")
-        paso("maya", "da su opinión con una broma")
-    elif molde == "peticion":
-        quien = plan["peticion"]["apodo"] or "alguien que escucha"
-        paso("maya", f"cuenta que ha llegado una petición de {quien}, y de qué va, con sus palabras y con cariño")
-        paso(otros[0], azar.choice(CUERPO["reaccion"]))
-        paso("maya", "opina sobre ese tema con una ocurrencia")
-        paso(otros[0], azar.choice(CUERPO["choque"]))
-        paso("maya", azar.choice(CUERPO["cede"]))
-    elif molde == "efemeride":
-        paso("maya", "enlaza con que hoy hace años de algo")
-        paso(otros[0], azar.choice(CUERPO["reaccion"]))
-        paso("maya", "cuenta qué pasó y en qué año, en dos o tres frases")
-        paso(otros[0], azar.choice(CUERPO["choque"]))
-        paso("maya", azar.choice(CUERPO["cede"]))
-    elif molde == "debate":
-        paso("maya", f"saca el tema: {plan['asunto']}; y pide que se mojen")
-        a, b = azar.sample(otros, 2)
-        paso(a, "toma partido con un ejemplo absurdo pero lógico")
-        paso(b, "defiende justo lo contrario")
-        paso("maya", "echa leña al fuego con una pregunta corta")
-        paso(a, azar.choice(CUERPO["choque"]))
-        paso(b, azar.choice(CUERPO["reaccion"]))
-        paso(a, azar.choice(CUERPO["cede"]))
-        paso("maya", "dicta sentencia de forma arbitraria")
-    else:
-        a = otros[0]
-        paso("maya", f"enlaza de forma natural con el tema y se lo lanza a {a.title()}, sin anunciar que hay una noticia")
-        paso(a, CUERPO["dato"][0] + ", citando el medio")
-        paso("maya", azar.choice(CUERPO["reaccion"]))
-        paso(a, azar.choice(CUERPO["dato"][1:]))
-        if molde == "noticia_dos":
-            b = otros[1]
-            paso(b, "se mete sin que le llamen: " + azar.choice(CUERPO["choque"]))
-            paso(a, "le contesta picado, en corto")
-            paso("maya", azar.choice(CUERPO["detalle"]))
-            paso(b, azar.choice(CUERPO["choque"]))
-            paso(a, azar.choice(CUERPO["cede"]))
-        else:
-            paso("maya", azar.choice(CUERPO["choque"]))
-            paso(a, azar.choice(CUERPO["detalle"]))
-            paso("maya", azar.choice(CUERPO["reaccion"]))
-            paso(a, azar.choice(CUERPO["cede"]))
-    paso("maya", f"da paso a la canción «{primera}» en una frase, diciendo su título, sin contar la letra"
-                 + (" y enlazándola con lo hablado" if plan["temas"][0] == "del bloque" else ""), "entrada")
-    return [p for p in e if p["voz"] in voces]

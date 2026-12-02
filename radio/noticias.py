@@ -1,44 +1,42 @@
-"""Noticias por RSS y efemérides de Wikipedia."""
+"""Noticias por RSS."""
 import html
 import logging
 import re
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime
 from email.utils import parsedate_to_datetime
 
 import httpx
 
 log = logging.getLogger("radio.noticias")
 FUENTES = {
-    "Xataka": "https://www.xataka.com/feedburner.xml",
-    "Vida Extra": "https://www.vidaextra.com/feedburner.xml",
-    "3DJuegos": "https://www.3djuegos.com/feedburner.xml",
-    "Eurogamer": "https://www.eurogamer.es/feed",
-    "Hipertextual": "https://hipertextual.com/feed",
-    "WWWhat's new": "https://wwwhatsnew.com/feed/",
+    "PC Gamer": "https://www.pcgamer.com/rss/",
+    "The Register": "https://www.theregister.com/headlines.atom",
+    "Futurism": "https://futurism.com/feed",
+    "GamesRadar": "https://www.gamesradar.com/rss/",
+    "Tom's Hardware": "https://www.tomshardware.com/feeds/all",
+    "Ars Technica": "https://feeds.arstechnica.com/arstechnica/index",
+    "404 Media": "https://www.404media.co/rss/",
+    "Rock Paper Shotgun": "https://www.rockpapershotgun.com/feed",
+    "Eurogamer": "https://www.eurogamer.net/feed",
 }
+POR_MEDIO = 9  # los que publican mucho no se comen a los demás
 CONTENIDO = "{http://purl.org/rss/1.0/modules/content/}encoded"
 HORAS = 36
 # Fuera antes de llegar al modelo: compras y tragedias. Las polémicas de empresas y personajes públicos sí valen.
 VETO = re.compile(
-    r"\b(ofertas?|rebaj\w+|descuento\w*|chollo\w*|black friday|cyber \w+|regalazo|barat[oa]s?|por menos de|\d+ euros|lidl|"
-    r"muert[oea]s?|mueren?|fallec\w+|asesin\w+|suicid\w+|violaci[oó]n\w*|abus[oa]s? sexual\w*|acos\w+|guerra|atentado|"
-    r"incendio|horóscopo)\b", re.I)
+    r"\b(deals?|sale|discount\w*|off at|black friday|cyber (?:monday|week)|cheap\w*|save \$|\$\d+ off|best \w+ (?:for|of|in)|review|hints?|"
+    r"wordle|walkthrough|how to|quote of the day|codes|"
+    r"dead|deaths?|dies|died|kill\w*|murder\w*|suicid\w+|rap(?:e|ed|ist)|sexual\w*|assault\w*|child(?:ren)? abuse|csam|war|missiles?|iran|"
+    r"israel\w*|gaza|ukrain\w+|russia\w*|shooting|terror\w*|bomb\w*|horoscope)\b", re.I)
 # Y aunque el titular sea inocente: el texto va de una desgracia.
-GRAVE = re.compile(r"\b(v[ií]ctimas?|asesin\w+|fallec\w+|suicid\w+|agresi[oó]n sexual|abusos? sexual\w*)\b", re.I)
-SOBRA = [
-    re.compile(r"\{\"videoId.*?\}", re.S), re.compile(r"\bEn (?:Xataka|Vida ?Extra|3DJuegos)\s*\|.*", re.S),
-    re.compile(r"- La noticia\b.*", re.S), re.compile(r"The post\b.*", re.S), re.compile(r"Imagen(?:es)? \|[^.]*"),
-]
-VACIAS = set("de la el los las un una y o a en que se con por para del al su sus es ha han lo más como sobre ya no".split())
+GRAVE = re.compile(r"\b(victims?|murder\w*|suicid\w+|sexual(?:ly)? (?:assault|abus)\w*|overdos\w+|killed)\b", re.I)
+SOBRA = [re.compile(r"The post\b.*", re.S), re.compile(r"(?:Follow|Sign up|Subscribe to) .*", re.S), re.compile(r"More on .*", re.S)]
+VACIAS = set("the a an of to in on for and or is are was be it its with by from at as that this but not has have will new says".split())
 
 
 def limpiar(t: str) -> str:
-    # Los enlaces a otros artículos, en su propio párrafo, meten temas que no son de la noticia.
-    t = re.sub(r"<p[^>]*>\s*(?:<strong>)?\s*En (?:Xataka|Vida ?Extra|3DJuegos)\b.*?</p>", " ", t, flags=re.S | re.I)
     t = re.sub(r"<(script|style|figure|aside).*?</\1>", " ", t, flags=re.S | re.I)
-    t = re.sub(r"<div class=\"article-asset-(?:normal|summary|video|related).*?</div>", " ", t, flags=re.S)
     t = html.unescape(re.sub(r"<[^>]+>", " ", t))
     for s in SOBRA:
         t = s.sub(" ", t)
@@ -77,7 +75,7 @@ def descargar() -> list[dict]:
             try:
                 r = c.get(url)
                 r.raise_for_status()
-                todas += leer(r.content, medio)
+                todas += sorted(leer(r.content, medio), key=lambda n: -n["fecha"])[:POR_MEDIO]
             except (httpx.HTTPError, ET.ParseError) as e:
                 log.warning("%s: %r", medio, e)
     ahora = time.time()
@@ -87,24 +85,3 @@ def descargar() -> list[dict]:
         if not any(parecidas(n["titulo"], u["titulo"]) for u in unicas):
             unicas.append(n)
     return unicas
-
-
-def efemerides() -> list[dict]:
-    hoy = datetime.now()
-    url = f"https://es.wikipedia.org/api/rest_v1/feed/onthisday/events/{hoy:%m}/{hoy:%d}"
-    try:
-        r = httpx.get(url, timeout=20, follow_redirects=True, headers={"User-Agent": "RadioSlop/0.1"})
-        r.raise_for_status()
-        eventos = r.json()["events"]
-    except (httpx.HTTPError, ValueError, KeyError) as e:
-        log.warning("efemérides: %r", e)
-        return []
-    salida = []
-    for e in eventos:
-        pag = (e.get("pages") or [{}])[0]
-        texto = " ".join(p.get("extract", "") for p in e.get("pages", [])[:2])
-        enlace = pag.get("content_urls", {}).get("desktop", {}).get("page", "")
-        if e.get("text") and texto and enlace and not VETO.search(e["text"]):
-            salida.append({"url": f"{enlace}#{e['year']}", "medio": "Wikipedia", "fecha": time.time(),
-                           "titulo": f"Tal día como hoy, en {e['year']}: {e['text']}", "texto": texto[:2500]})
-    return salida

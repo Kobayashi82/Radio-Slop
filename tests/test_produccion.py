@@ -11,49 +11,65 @@ from radio.productor import Productor
 NOTA = {"url": "http://x/1", "medio": "Xataka", "titulo": "Nubes en el juego", "texto": "x", "fecha": 1.0}
 
 
-def turno(texto, voz="maya", **k):
-    return {"voz": voz, "texto": texto, "estilo": "wry", "ritmo": "normal", "pausa": "normal", "gesto": "",
-            "parte": "cuerpo", **k}
+def turno(texto, voz="nina", **k):
+    return {"voz": voz, "texto": texto, "estilo": "wry", "ritmo": None, "pausa": 0.1, "gesto": "", "parte": "cuerpo", **k}
 
 
 def test_cifra_inventada_no_pasa():
-    assert any(x >= 10 for x, _ in g.defectos([turno("Ha costado 300 millones.")], "Costó mucho", ""))
-    assert not any(x >= 10 for x, _ in g.defectos([turno("Gana 4500 dólares.")], "gana 4.500 dólares", ""))
+    assert any(x >= 10 for x, _ in g.defectos([turno("It cost 300 dollars.")], "It cost a lot"))
+    assert not any(x >= 10 for x, _ in g.defectos([turno("They make 4500 dollars.")], "make 4,500 dollars"))
 
 
-def test_palabra_inventada_y_nombre_del_material():
-    assert g.raras("sintomatización de la cosa", "") == ["sintomatización"]
-    assert g.raras("Vuelve Leonidonia", "el mapa de Leonidonia") == []
+def test_palabras_nombres_horas_y_relleno():
+    assert g.raras("the smuggliferation of things", "") == ["smuggliferation"]
+    assert g.raras("Leonidonia is back", "the map of Leonidonia") == []
+    assert g.propios(["so I asked Roel about it"], "nothing") == ["Roel"]
+    motivos = " ".join(m for _, m in g.defectos([turno("Good evening, dear listeners"), turno("Yeah.", "jon")], ""))
+    assert all(x in motivos for x in ("Good evening", "dear listeners", "relleno"))
 
 
-def test_vetadas_y_horas():
-    motivos = " ".join(m for _, m in g.defectos([turno("Buenas noches, ustedes")], "", ""))
-    assert "ustedes" in motivos and "Buenas noches" in motivos
+def test_leer_dialogo():
+    t = g.leer("**Nina:** Hi (laughs) there\n\nNINA: you\nJON: What?")
+    assert [(x["voz"], x["texto"]) for x in t] == [("nina", "Hi there you"), ("jon", "What?")]
+    with pytest.raises(ValueError):
+        g.leer("Here is the dialogue")
 
 
 def test_direccion_no_se_queda_plana():
-    t = g.dirigir([turno("Hola a todos", gesto="<laugh>", pausa="pisa") for _ in range(8)], random.Random(1))
-    estilos = [x["estilo"] for x in t]
-    assert all(len(set(estilos[i:i + 3])) > 1 for i in range(6))
-    assert sum(bool(x["gesto"]) for x in t) <= 2
-    assert all(x["pausa"] > -0.05 for x in t)  # nadie se pisa a sí mismo ni pisa la nada
+    ts = [{"voz": v, "texto": "Hello you all", "parte": "cuerpo"} for v in ("nina", "jon") * 4]
+    d = [{"style": "warm", "pace": "normal", "gap": "cut", "reaction": "<laugh>"}] * 8
+    t = g.dirigir(ts, d, random.Random(1))
+    for voz in ("nina", "jon"):
+        e = [x["estilo"] for x in t if x["voz"] == voz]
+        assert all(a != b for a, b in zip(e, e[1:]))
+    assert sum(bool(x["gesto"]) for x in t) <= 1
+    solo = g.dirigir([{**x, "voz": "nina"} for x in ts], d, random.Random(1))
+    assert all(x["pausa"] >= 0 for x in solo)  # nadie se pisa a sí mismo
+
+
+BUENA = "\n\n".join(["[Verse 1]\nThe car is cold\nMy hands are old\nThe bread is sold\nA map to fold", "[Chorus]\nOne more mile\nOne small smile\n"
+                     "For a while\nIn a pile", "[Verse 2]\nA dog, a door\nThe kitchen floor\nA little more\nThan before", "[Chorus]\nOne more mile\n"
+                     "One small smile\nFor a while\nIn a pile", "[Bridge]\nYou call\nThat is all", "[Outro]\nOne more mile\nAlone"])
+
+
+def test_letra():
+    assert g.revisar_letra(BUENA, "") == 0
+    assert g.revisar_letra(BUENA.replace("[Bridge]", "[Solo]"), "") >= 6
+    assert g.revisar_letra(BUENA.replace("A dog, a door", "Neon shadows"), "") >= 4
 
 
 @pytest.mark.parametrize("semilla", range(40))
-def test_planes_variados_y_escaletas_validas(semilla):
+def test_planes_variados(semilla):
     azar, pasado = random.Random(semilla), []
+    inst = {x["nombre"] for x in programador.GENEROS if x["instrumental"]}
     for i in range(12):
-        plan = programador.planear(pasado, [NOTA] if i % 3 else [], [NOTA] if i % 2 else [], azar)
-        assert not pasado or plan["molde"] != pasado[0]["molde"]
-        assert len(plan["generos"]) == len(plan["temas"]) == len(plan["duraciones"]) >= 1
-        assert all(90 <= d <= 120 for d in plan["duraciones"])
-        recientes = [x for p in pasado[:4] for x in p["generos"]]
-        assert not set(plan["generos"]) & set(recientes)
-        for anterior in (None, "Otra"):
-            e = programador.escaleta(plan, anterior, "Una", azar)
-            assert e[-1]["parte"] == "entrada" and e[-1]["voz"] == "maya"
-            assert (e[0]["parte"] == "salida") == bool(anterior)
-            assert {p["voz"] for p in e} <= set(plan["voces"])
+        plan = programador.planear(pasado, [NOTA] if i % 3 else [], azar)
+        assert len(plan["generos"]) == len(plan["temas"]) == len(plan["duraciones"]) >= 2
+        assert plan["generos"][0] not in inst and sum(x in inst for x in plan["generos"]) <= 1
+        assert not set(plan["generos"]) & {x for p in pasado[:3] for x in p["generos"]}
+        assert (plan["noticia"] is not None) == (plan["molde"] == "noticia")
+        if len(pasado) > 1:
+            assert not plan["molde"] == pasado[0]["molde"] == pasado[1]["molde"]
         pasado.insert(0, plan)
 
 
@@ -61,12 +77,12 @@ def test_rss_filtra_y_limpia():
     def item(t, c):
         return (f"<item><title>{t}</title><link>http://x/{len(t)}</link><pubDate>Wed, 02 Dec 2026 15:36:00 +0100</pubDate>"
                 f"<description>{c}</description></item>")
-    cuerpo = "Texto largo. " * 60
-    xml = ("<rss><channel>" + item("Un juego nuevo", cuerpo + "- La noticia salió en X") + item("Ofertas de hoy", cuerpo)
-           + item("Corta", "poco") + "</channel></rss>").encode()
-    r = noticias.leer(xml, "Xataka")
-    assert [n["titulo"] for n in r] == ["Un juego nuevo"] and "La noticia" not in r[0]["texto"]
-    assert noticias.parecidas("GTA 6 no ha sufrido recorte gráfico", "¿Recorte gráfico en GTA 6?")
+    cuerpo = "Long text here. " * 60
+    xml = ("<rss><channel>" + item("A brand new game", cuerpo + "The post appeared first on X") + item("Best deals today", cuerpo)
+           + item("Short", "little") + item("Harmless headline", cuerpo + "The victims. They were killed.") + "</channel></rss>").encode()
+    r = noticias.leer(xml, "PC Gamer")
+    assert [n["titulo"] for n in r] == ["A brand new game"] and "The post" not in r[0]["texto"]
+    assert noticias.parecidas("GTA 6 suffered no graphics downgrade", "A graphics downgrade in GTA 6?")
 
 
 @pytest.fixture
@@ -79,8 +95,8 @@ def pro(tmp_path, monkeypatch):
 
 
 def bloque(p, anterior, *titulos, estado="escrito"):
-    plan = {"molde": "noticia", "noticia": None, "asunto": "algo", "generos": ["ska"], "temas": ["x"],
-            "duraciones": [100], "voces": ["maya"]}
+    plan = {"molde": "noticia", "noticia": None, "asunto": "algo", "generos": ["slowcore"], "temas": ["x"],
+            "duraciones": [100], "voces": ["nina"]}
     p.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,?,?,0)", (f"b-{titulos[0]}", estado, "{}"))
     b = p._bloques("ORDER BY n DESC LIMIT 1")[0]
     b["plan"] = plan
@@ -152,27 +168,3 @@ def test_parar_y_seguir_por_donde_iba(pro, monkeypatch):
     assert not otro.a_medias() and len(otro.alm.cola()) == 2
     otro.alm.cerrar()
     otro.db.close()
-
-
-@pytest.mark.parametrize("a,b,si", [
-    ("toca la trompeta", "y la chaqueta", True), ("va a dormir", "de salir", True), ("la mañana", "la sangría", False),
-    ("una canción", "el balcón", True), ("el agua fría", "la melodía", True), ("con el pájaro", "del cántaro", True)])
-def test_rima(a, b, si):
-    assert (g.rima(a) == g.rima(b)) == si
-
-
-def test_estrofa_sin_rima_y_nombres_sin_origen():
-    assert g.sin_rima(["la mesa", "un balón", "la cabeza", "la canción"]) == 0
-    assert g.sin_rima(["la mesa", "un gato", "la lluvia", "el techo"]) >= 2
-    assert g.propios(["un semáforo en Roel, dice"], "nada") == ["Roel"]
-    assert g.propios(["lo vi en Xataka"], "[Xataka] algo") == []
-
-
-def test_polemicas_si_tragedias_no():
-    def mete(titulo, texto):
-        return noticias.leer(f"<rss><channel><item><title>{titulo}</title><link>http://x/1</link><pubDate>Wed, 02 Dec 2026 "
-                             f"15:36:00 +0100</pubDate><description>{texto}</description></item></channel></rss>".encode(), "X")
-    largo = "Texto neutro y largo. " * 40
-    assert mete("Un robot aprende a bailar", largo)
-    assert mete("Los chips que se han colado en China", largo)
-    assert not mete("Un titular inocente", largo + "Las víctimas fallecieron en el acto.")

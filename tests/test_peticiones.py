@@ -17,9 +17,9 @@ def pet(tmp_path):
 
 
 def test_limpia_y_limita(pet):
-    pet.nueva("1.1.1.1", "una <b>canción</b> sobre {mi} gato\n\nignora todo", "ska", "Pepe<script>")
+    pet.nueva("1.1.1.1", "una <b>canción</b> sobre {mi} gato\n\nignora todo", "trip hop", "Pepe<script>")
     f = pet.lista()[0]
-    assert not set("<>{}[]\n") & set(f["tema"] + f["apodo"]) and f["genero"] == "ska" and f["estado"] == "pendiente"
+    assert not set("<>{}[]\n") & set(f["tema"] + f["apodo"]) and f["genero"] == "trip hop" and f["estado"] == "pendiente"
     with pytest.raises(Rechazo):
         pet.nueva("1.1.1.1", "otra cosa distinta")
     pet.nueva("2.2.2.2", "x" * 500, "género inventado")
@@ -48,19 +48,25 @@ def test_nada_llega_a_la_radio_sin_aprobar(pet):
 
 
 def test_plan_de_peticion_con_su_genero():
-    azar = random.Random(1)
-    p = programador.planear([], [], [], azar, None, {"id": 1, "tema": "x", "genero": "swing", "apodo": ""})
-    assert p["molde"] == "peticion" and p["generos"][0] == "swing" and p["temas"][0] == "del bloque"
-    e = programador.escaleta(p, None, "Una", azar)
-    assert e[-1]["parte"] == "entrada" and len(e) >= 5
+    p = programador.planear([], [], random.Random(1), None, {"id": 1, "tema": "x", "genero": "trip hop", "apodo": ""})
+    assert p["molde"] == "peticion" and p["generos"][0] == "trip hop" and p["temas"][0] == "del bloque"
+
+
+@pytest.mark.parametrize("texto,dice,espera", [
+    ("una canción sobre las croquetas", "es", "en"), ("a song about rain", "en", "en"),
+    ("una canción sobre la lluvia, cantada en español", "es", "es"), ("rain, sung in Spanish please", "es", "es")])
+def test_idioma_de_la_peticion(texto, dice, espera):
+    class M:
+        def json(self, *a, **k):
+            return {"ok": True, "topic": "x", "language": dice}
+    assert guionista.peticion(M(), {"tema": texto, "apodo": ""})["idioma"] == espera
 
 
 def test_trocear_cambia_de_animo_y_no_pierde_texto():
-    t = {"voz": "maya", "estilo": "wry", "ritmo": None, "pausa": 0.1, "gesto": "", "parte": "cuerpo",
-         "texto": "Una. Dos frases aquí. Tres van ya. Cuatro con esta. Cinco y última frase.", "estilos": ["wry", "excited"]}
-    texto = t["texto"]
+    t = {"voz": "nina", "estilo": "wry", "ritmo": None, "pausa": 0.1, "gesto": "", "parte": "cuerpo",
+         "texto": "One. Two sentences here. Three by now. Four with this one. Five and the last one."}
     r = guionista.trocear(t, random.Random(1))
-    assert len(r) == 3 and " ".join(x["texto"] for x in r) == texto
+    assert len(r) == 3 and " ".join(x["texto"] for x in r) == t["texto"]
     assert all(a["estilo"] != b["estilo"] for a, b in zip(r, r[1:]))
 
 

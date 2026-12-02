@@ -105,3 +105,20 @@ def test_admin_solo_desde_aqui(tmp_path):
     assert c.post(f"/api/peticiones/{i}", json={"estado": "rechazada"}, headers={"x-radio": "1"}).status_code == 200
     assert p.siguiente() is None
     p.cerrar()
+
+
+def test_la_app_reconoce_su_radio(tmp_path, monkeypatch):
+    import hashlib
+    import hmac
+    monkeypatch.setattr(servidor.Emisor, "arrancar", lambda *a: None)
+    monkeypatch.setattr(servidor.Emisor, "detener", lambda *a: None)
+    cfg = Config(datos=tmp_path / "d", proxies=("testclient",), proxy_con_acceso=True, direcciones_casa=("http://192.168.1.9:8088",))
+    with TestClient(servidor.crear(cfg)) as c:
+        fuera = {"x-forwarded-for": "8.8.8.8"}
+        r = c.get("/api/radio", headers=fuera).json()
+        assert r["casa"] == ["http://192.168.1.9:8088"] and len(r["clave"]) == 64
+        x = c.get("/api/radio", params={"reto": "a" * 32}).json()  # directa, como en casa: nunca da la clave
+        assert "clave" not in x and x["prueba"] == hmac.new(r["clave"].encode(), b"a" * 32, hashlib.sha256).hexdigest()
+        assert c.get("/api/radio", params={"reto": "corto"}).json()["prueba"] == ""
+        assert c.get("/api/ajustes", headers=fuera).json()["editable"]
+        assert c.get("/app.apk").status_code == 404

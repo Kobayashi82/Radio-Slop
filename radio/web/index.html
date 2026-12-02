@@ -43,6 +43,7 @@
   @media (hover: none) { #vol { display: none; } }
   @media (prefers-reduced-motion: reduce) { #vol { transition: none; } }
   .mando { flex-wrap: wrap; row-gap: 14px; }
+  .enapp #vol { display: none; }
   #votos { position: absolute; right: 10px; bottom: 3px; display: flex; gap: 2px; }
   @media (max-width: 560px) { .mando { padding-bottom: 28px; } }
   #votos[hidden] { display: none; }
@@ -134,6 +135,8 @@ const $ = (id) => document.getElementById(id);
 const TIPOS = { cancion: 'Canción', locucion: 'Al micrófono', cuna: 'Sintonía' };
 const SUENA = 'M4 9v6h4l5 4V5L8 9zM16 8.5a4.5 4.5 0 0 1 0 7v-2.2a2.5 2.5 0 0 0 0-2.6zM16 4.6a8 8 0 0 1 0 14.8v-2.1a6 6 0 0 0 0-10.6z';
 const MUDO = 'M4 9v6h4l5 4V5L8 9zM15.4 9.8l1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.4-2.1 2.1 2.1 2.1-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.1z';
+// Dentro de la app de Android suena ella, no la página.
+const app = window.RadioApp ?? null;
 const audio = new Audio();
 const guarda = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 let cliente = '', reintento = 0, analizador = null, ctx = null, linea = [], base = null, reloj = 0, recibido = 0, pausada = true, actual = null, ultimo = -1, quieto0 = 0, dormida = false, muda0 = 0;
@@ -146,7 +149,15 @@ try { audio.volume = $('vol').value = localStorage.getItem('vol') ?? 0.9; } catc
 $("vol").onpointerup = () => $("vol").blur();
 $('vol').oninput = () => { audio.volume = +$('vol').value; try { localStorage.setItem('vol', $('vol').value); } catch {} };
 
+const SONAR = 'M8 5v14l11-7z', PARAR = 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z';
 function pinta() {
+  if (app) {
+    const e = app.estado();
+    $('icono').setAttribute('d', e === 'parada' ? SONAR : PARAR);
+    $('play').setAttribute('aria-label', e === 'parada' ? 'Escuchar' : 'Parar');
+    $('estado').textContent = { conectando: 'Conectando…', cortada: 'Se ha cortado. Reconectando…', entrar: 'Hay que volver a entrar.' }[e] ?? '';
+    return;
+  }
   $('icono').setAttribute('d', audio.muted ? MUDO : SUENA);
   $('play').setAttribute('aria-label', audio.muted ? 'Activar el sonido' : 'Silenciar');
   if (dormida) return;
@@ -155,6 +166,7 @@ function pinta() {
 }
 // La radio va siempre en marcha: cada conexión entra en el directo.
 async function conecta() {
+  if (app) return;
   clearTimeout(reintento); dormida = false;
   cliente = Math.random().toString(36).slice(2) + Date.now().toString(36);
   base = null; ultimo = -1; quieto0 = performance.now();
@@ -196,14 +208,16 @@ function ondas() {
   } catch { analizador = null; }
 }
 $('play').onclick = () => {
+  if (app) { app.alternar(); pinta(); return; }
   ondas();
   if (dormida || audio.paused) { audio.muted = false; conecta(); } else audio.muted = !audio.muted;
   pinta();
 };
-for (const e of ['pointerdown', 'keydown']) addEventListener(e, ondas, { once: true });
+if (!app) for (const e of ['pointerdown', 'keydown']) addEventListener(e, ondas, { once: true });
 
 // Instante de la emisión que se está oyendo aquí.
 function oye() {
+  if (app) { const t = app.instante(); return t >= 0 ? t : reloj + (pausada ? 0 : (performance.now() - recibido) / 1000 - 3); }
   if (base !== null && !audio.paused) return base + audio.currentTime;
   return pausada ? reloj : reloj + (performance.now() - recibido) / 1000 - 3;
 }
@@ -259,7 +273,7 @@ function ficha(x) {
     const li = document.createElement('li'), a = document.createElement('a');
     a.href = f.url; a.rel = 'noopener nofollow'; a.target = '_blank'; a.textContent = f.medio + ': ' + f.titulo; li.append(a); return li;
   }));
-  if ('mediaSession' in navigator && x) navigator.mediaSession.metadata = new MediaMetadata({ title: x.titulo, artist: 'Radio Slop', artwork: [{ src: '/icono.png', sizes: '512x512', type: 'image/png' }] });
+  if (!app && 'mediaSession' in navigator && x) navigator.mediaSession.metadata = new MediaMetadata({ title: x.titulo, artist: 'Radio Slop', artwork: [{ src: '/icono.png', sizes: '512x512', type: 'image/png' }] });
 }
 function pon(id, t) { if ($(id).textContent !== t) $(id).textContent = t; }
 function sigue() {
@@ -285,13 +299,14 @@ function sigue() {
 async function estado() {
   try {
     const mio = cliente, e = await (await fetch('/api/estado?c=' + mio)).json();
-    if (!audio.muted || dormida) muda0 = 0;
+    if (app || !audio.muted || dormida) muda0 = 0;
     else if (!muda0) muda0 = performance.now();
     else if (performance.now() - muda0 > MUTE_MAX) duerme();
     if (vacia !== e.vacia) { vacia = e.vacia; if (!actual) ficha(null); }
     recibido = performance.now(); reloj = e.reloj; linea = e.linea; pausada = e.pausada;
     if (mio === cliente) base = e.base;
     if ($('estado').textContent === 'Emisora apagada') $('estado').textContent = '';
+    if (app) return pinta();
     // Si lleva un rato sin avanzar (red cambiada, PC dormido), se vuelve a conectar.
     if (audio.currentTime !== ultimo) { ultimo = audio.currentTime; quieto0 = recibido; }
     else if (recibido - quieto0 > 15000 && !audio.paused) conecta();
@@ -344,6 +359,7 @@ async function gustos() {
     num.id = 'g-tope'; num.type = 'number'; num.min = 1; num.max = 500; num.value = a.tope_gb; tope.append(num);
     const d = document.createElement('span'); d.id = 'g-dice'; d.setAttribute('role', 'status');
     d.className = 'estado'; $('gustos').replaceChildren(grupo('temas', 'Temas de las noticias'), grupo('medios', 'Medios'), grupo('estilos', 'Estilos de música'), propio, tope, d);
+    if (app) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Cambiar la dirección de la radio'; b.onclick = () => app.direccion(); $('gustos').append(b); }
   } catch {}
 }
 $('gustos').onsubmit = (e) => e.preventDefault();
@@ -390,13 +406,15 @@ const c = $('onda').getContext('2d'), N = 64, datos = new Uint8Array(128);
 function dibuja() {
   const { width: w, height: h } = $('onda');
   c.clearRect(0, 0, w, h); c.fillStyle = '#ff6a3d';
-  if (analizador && !audio.muted && !reducido) analizador.getByteFrequencyData(datos); else datos.fill(0);
+  if (app) { const b = reducido ? '' : app.bandas(); for (let i = 0; i < 128; i++) datos[i] = b ? b.charCodeAt(i) : 0; }
+  else if (analizador && !audio.muted && !reducido) analizador.getByteFrequencyData(datos); else datos.fill(0);
   for (let i = 0; i < N; i++) {
     const v = Math.max(6, datos[Math.floor(i * 1.4)] / 255 * (h - 40)), a = w / N;
     c.globalAlpha = .35 + .65 * v / h; c.fillRect(i * a + 3, h - v, a - 6, v);
   }
   requestAnimationFrame(dibuja);
 }
+if (app) document.body.classList.add('enapp');
 pinta(); ficha(null); estado(); historial(); setInterval(estado, 3000); setInterval(sigue, 100); dibuja(); conecta();
 </script>
 </body>

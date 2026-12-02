@@ -19,6 +19,10 @@ class Config:
     puerto_admin: int = 8089
     # Proxies de los que se acepta la IP del visitante (Caddy en el VPS, por el túnel).
     proxies: tuple = ("127.0.0.1", "10.0.0.1")
+    # Lo que llega por esos proxies ya ha pasado por un control de acceso (Authelia): se le deja votar y ajustar.
+    proxy_con_acceso: bool = False
+    # Direcciones de la red de casa que se le dicen a la app; vacío, se averiguan.
+    direcciones_casa: tuple = ()
     # Sin oyentes durante estos segundos, la emisión se queda en pausa donde está.
     pausa_sin_oyentes: float = 30
     # Al repetir piezas por falta de cola, no se repite ninguna de las últimas N.

@@ -7,3 +7,5 @@ __pycache__/
 sync.ffs_db
 desktop.ini
 /config.toml
+android/build/
+android/keys/

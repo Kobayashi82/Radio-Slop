@@ -1,0 +1,323 @@
+package net.kobayashi82.radioslop;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ServiceInfo;
+import android.graphics.BitmapFactory;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.util.UUID;
+
+/** Suena en segundo plano: notificación, pantalla de bloqueo, auriculares, llamadas y cambios de red. */
+public class RadioService extends Service {
+    static final String SUENA = "suena", PARA = "para", ALTERNA = "alterna", RED = "red";
+    private static final int AVISO = 1, ENTRAR = 2;
+
+    /** Lo que ve la pantalla. */
+    static volatile String estado = "parada";
+    static volatile String base = "";
+    private static volatile Reproductor actual;
+    private static volatile double inicio = -1;
+
+    private final Handler hilo = new Handler(Looper.getMainLooper());
+    private Red red;
+    private MediaSession sesion;
+    private AudioManager audio;
+    private AudioFocusRequest foco;
+    private PowerManager.WakeLock despierto;
+    private WifiManager.WifiLock wifi;
+    private ConnectivityManager.NetworkCallback cambios;
+    private volatile boolean quiero;
+    private boolean porLlamada;
+    private volatile Thread bucle;
+    private volatile String titulo = "Radio Slop";
+
+    /** Instante de la emisión que se oye, o -1. */
+    static double instante() {
+        Reproductor r = actual;
+        return r == null || inicio < 0 ? -1 : inicio + r.sonado();
+    }
+
+    static String bandas() {
+        Reproductor r = actual;
+        return r == null || !estado.equals("sonando") ? "" : r.bandas();
+    }
+
+    static void orden(Context c, String que) {
+        Intent i = new Intent(c, RadioService.class).setAction(que);
+        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+    }
+
+    @Override
+    public void onCreate() {
+        red = new Red(this);
+        audio = getSystemService(AudioManager.class);
+        despierto = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "radioslop:suena");
+        wifi = ((WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE)).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "radioslop:wifi");
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(new NotificationChannel("suena", "Lo que suena", NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel("entrar", "Volver a entrar", NotificationManager.IMPORTANCE_DEFAULT));
+        }
+        sesion = new MediaSession(this, "RadioSlop");
+        sesion.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { empezar(); }
+            @Override public void onPause() { parar(); }
+            @Override public void onStop() { parar(); }
+        });
+        sesion.setActive(true);
+        registerReceiver(auriculares, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        cambios = new ConnectivityManager.NetworkCallback() {
+            private Network ultima;
+            @Override public void onAvailable(Network n) {
+                // Ha cambiado de red: si se podía ir por otro camino, se va.
+                if (ultima != null && !n.equals(ultima)) hilo.postDelayed(RadioService.this::otroCamino, 1500);
+                ultima = n;
+            }
+        };
+        getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(cambios);
+    }
+
+    private final BroadcastReceiver auriculares = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { parar(); }
+    };
+
+    @Override
+    public int onStartCommand(Intent i, int f, int id) {
+        String que = i == null || i.getAction() == null ? "" : i.getAction();
+        primerPlano();
+        if (que.equals(SUENA)) empezar();
+        else if (que.equals(PARA)) parar();
+        else if (que.equals(ALTERNA)) { if (quiero) parar(); else empezar(); }
+        else if (!quiero) parar();
+        return START_NOT_STICKY;
+    }
+
+    private void otroCamino() {
+        Reproductor r = actual;
+        if (quiero && r != null) r.para(); // el bucle vuelve a elegir
+    }
+
+    private synchronized void empezar() {
+        porLlamada = false;
+        if (quiero) return;
+        if (Build.VERSION.SDK_INT >= 26) {
+            foco = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                    .setOnAudioFocusChangeListener(this::foco, hilo).build();
+            audio.requestAudioFocus(foco);
+        } else audio.requestAudioFocus(this::foco, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+        quiero = true;
+        if (!despierto.isHeld()) despierto.acquire();
+        if (!wifi.isHeld()) wifi.acquire();
+        getSystemService(NotificationManager.class).cancel(ENTRAR);
+        primerPlano();
+        Thread t = new Thread(this::bucle, "radio");
+        bucle = t;
+        t.start();
+        Thread m = new Thread(() -> mira(t), "titulos");
+        m.start();
+    }
+
+    private void foco(int c) {
+        Reproductor r = actual;
+        if (c == AudioManager.AUDIOFOCUS_LOSS) parar();
+        else if (c == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            if (quiero) { suelta(); porLlamada = true; pinta("parada"); }
+        } else if (c == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) { if (r != null) r.volumen(0.25f); }
+        else if (c == AudioManager.AUDIOFOCUS_GAIN) {
+            if (r != null) r.volumen(1);
+            if (porLlamada) empezar();
+        }
+    }
+
+    private void suelta() {
+        quiero = false;
+        Reproductor r = actual;
+        if (r != null) r.para();
+        Thread t = bucle;
+        bucle = null;
+        if (t != null) t.interrupt();
+        if (despierto.isHeld()) despierto.release();
+        if (wifi.isHeld()) wifi.release();
+    }
+
+    private synchronized void parar() {
+        porLlamada = false;
+        suelta();
+        if (Build.VERSION.SDK_INT >= 26) { if (foco != null) audio.abandonAudioFocusRequest(foco); }
+        else audio.abandonAudioFocus(null);
+        pinta("parada");
+        stopForeground(false); // la notificación queda, para volver a darle, pero ya se puede quitar
+        hilo.removeCallbacks(apaga);
+        hilo.postDelayed(apaga, 10 * 60_000);
+    }
+
+    private final Runnable apaga = () -> { if (!quiero && !porLlamada) stopSelf(); };
+
+    // -- El directo, con reconexión
+    private void bucle() {
+        Thread yo = Thread.currentThread();
+        int fallos = 0;
+        while (quiero && bucle == yo) {
+            try {
+                pinta(fallos == 0 ? "conectando" : "cortada");
+                String b = red.elegir();
+                base = b;
+                String cliente = "app" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+                HttpURLConnection c = red.abre(b, "/stream.opus?c=" + cliente, 12000);
+                Reproductor r = new Reproductor(c);
+                inicio = -1;
+                actual = r;
+                if (!quiero || bucle != yo) { r.para(); break; }
+                final String bb = b, cc = cliente;
+                r.suena(() -> {
+                    pinta("sonando");
+                    new Thread(() -> reloj(r, bb, cc)).start();
+                });
+                fallos = 0;
+            } catch (Red.HayQueEntrar e) {
+                if (quiero && bucle == yo) {
+                    hilo.post(this::pideEntrar);
+                    break;
+                }
+            } catch (IOException e) {
+                fallos++;
+            }
+            if (!quiero || bucle != yo) break;
+            pinta("cortada");
+            try {
+                Thread.sleep(Math.min(20_000, 800L * (1 + fallos)));
+            } catch (InterruptedException e) {
+                break;
+            }
+        }
+        if (bucle == yo || bucle == null) { actual = null; inicio = -1; }
+    }
+
+    /** En qué instante de la emisión empezó esta conexión. */
+    private void reloj(Reproductor r, String b, String cliente) {
+        for (int i = 0; i < 6 && actual == r; i++) {
+            try {
+                JSONObject e = new JSONObject(red.pide(b, "/api/estado?c=" + cliente));
+                if (!e.isNull("base")) { if (actual == r) inicio = e.getDouble("base"); titula(e); return; }
+                Thread.sleep(700);
+            } catch (Exception x) {
+                try { Thread.sleep(1000); } catch (InterruptedException y) { return; }
+            }
+        }
+    }
+
+    /** Mientras suena, mantiene el título y, de paso, viva la sesión de acceso. */
+    private void mira(Thread t) {
+        while (quiero && bucle == t) {
+            try {
+                Thread.sleep(10_000);
+                if (estado.equals("sonando")) titula(new JSONObject(red.pide(base, "/api/estado")));
+            } catch (InterruptedException e) {
+                return;
+            } catch (Exception ignored) { }
+        }
+    }
+
+    private void titula(JSONObject e) throws Exception {
+        JSONArray l = e.getJSONArray("linea");
+        double t = instante();
+        String x = null;
+        for (int i = 0; i < l.length(); i++)
+            if (x == null || t < 0 || l.getJSONObject(i).getDouble("entra") <= t) x = l.getJSONObject(i).getString("titulo");
+        if (x != null && !x.equals(titulo)) {
+            titulo = x;
+            hilo.post(() -> pinta(estado));
+        }
+    }
+
+    private void pideEntrar() {
+        suelta();
+        pinta("entrar");
+        stopForeground(true);
+        Notification.Builder n = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "entrar") : new Notification.Builder(this);
+        getSystemService(NotificationManager.class).notify(ENTRAR, n.setSmallIcon(R.drawable.ic_radio).setContentTitle("Radio Slop")
+                .setContentText("Toca para volver a entrar y seguir escuchando.").setContentIntent(abrir()).setAutoCancel(true).build());
+    }
+
+    // -- Notificación y sesión
+    private PendingIntent abrir() {
+        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private PendingIntent orden(String que) {
+        Intent i = new Intent(this, RadioService.class).setAction(que);
+        return Build.VERSION.SDK_INT >= 26 ? PendingIntent.getForegroundService(this, que.hashCode(), i, PendingIntent.FLAG_IMMUTABLE)
+                : PendingIntent.getService(this, que.hashCode(), i, PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private void pinta(String e) {
+        estado = e;
+        hilo.post(() -> {
+            boolean va = quiero;
+            sesion.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP)
+                    .setState(!va ? PlaybackState.STATE_PAUSED : estado.equals("sonando") ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_BUFFERING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1).build());
+            sesion.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, titulo).putString(MediaMetadata.METADATA_KEY_ARTIST, "Radio Slop")
+                    .putBitmap(MediaMetadata.METADATA_KEY_ART, BitmapFactory.decodeResource(getResources(), R.drawable.portada)).build());
+            if (va || estado.equals("parada")) getSystemService(NotificationManager.class).notify(AVISO, aviso());
+        });
+    }
+
+    private Notification aviso() {
+        Notification.Builder n = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "suena") : new Notification.Builder(this);
+        n.setSmallIcon(R.drawable.ic_radio).setContentTitle(titulo).setContentText("Radio Slop").setContentIntent(abrir()).setOngoing(quiero)
+                .setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(false)
+                .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.drawable.portada))
+                .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, quiero ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play),
+                        quiero ? "Parar" : "Escuchar", orden(quiero ? PARA : SUENA)).build())
+                .setStyle(new Notification.MediaStyle().setMediaSession(sesion.getSessionToken()).setShowActionsInCompactView(0));
+        return n.build();
+    }
+
+    private void primerPlano() {
+        if (Build.VERSION.SDK_INT >= 29) startForeground(AVISO, aviso(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        else startForeground(AVISO, aviso());
+    }
+
+    @Override
+    public void onDestroy() {
+        suelta();
+        estado = "parada";
+        hilo.removeCallbacksAndMessages(null);
+        getSystemService(ConnectivityManager.class).unregisterNetworkCallback(cambios);
+        unregisterReceiver(auriculares);
+        sesion.release();
+        getSystemService(NotificationManager.class).cancel(AVISO);
+    }
+
+    @Override
+    public IBinder onBind(Intent i) {
+        return null;
+    }
+}

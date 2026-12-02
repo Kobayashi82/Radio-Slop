@@ -33,4 +33,13 @@ La web queda en http://127.0.0.1:8088. Para ver la cola, `uv run python -m radio
 
 Las peticiones no tienen límite por persona: piénsalo antes de publicarla en internet.
 
+## App de Android
+
+`android/compilar.ps1` la compila en `data/app/RadioSlop.apk` (JDK 17 y SDK de Android 34, sin Gradle), y la radio la sirve
+en `/app.apk`. Suena con la pantalla apagada. En casa va directa a la radio, tras comprobar que es la suya; fuera usa la
+dirección pública, y si hay un control de acceso como Authelia, se entra desde la propia app.
+
+Si publicas la radio detrás de ese control, pon `proxy_con_acceso = true` para poder votar y ajustar desde fuera. No lo
+pongas si el proxy deja pasar a cualquiera.
+
 Pruebas: `uv run python -m pytest`

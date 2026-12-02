@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from . import ajustes, audio, ogg
+from . import ajustes, audio, casa, ogg
 from .almacen import Almacen, slug
 from .config import Config
 from .emisor import Emisor
@@ -115,7 +115,13 @@ def crear(cfg: Config) -> FastAPI:
             ip = cadena.split(",")[-1].strip()  # la que añade nuestro proxy; las demás las puede inventar el cliente
         return ip
 
+    def por_proxy(r: Request) -> bool:
+        """Ha entrado desde fuera por nuestro proxy, que ya ha comprobado quién es."""
+        return cfg.proxy_con_acceso and bool(r.client) and r.client.host in cfg.proxies and bool(r.headers.get("x-forwarded-for"))
+
     def de_casa(r: Request) -> bool:
+        if por_proxy(r):
+            return True
         try:
             return ipaddress.ip_address(ip_de(r)).is_private
         except ValueError:
@@ -146,6 +152,20 @@ def crear(cfg: Config) -> FastAPI:
         if type(d.get("valor")) is not int or not almacen.votar(str(d.get("id")), d["valor"]):
             raise HTTPException(400)
         return {"ok": True}
+
+    @app.get("/api/radio")
+    def quien_soy(r: Request, reto: str = ""):
+        """Para la app. La clave solo se da por el camino cifrado y con acceso; en casa, la radio demuestra que la tiene."""
+        if por_proxy(r):
+            return {"radio": "Radio Slop", "clave": casa.secreto(cfg.datos), "casa": casa.direcciones(cfg.puerto, cfg.direcciones_casa)}
+        return {"radio": "Radio Slop", "prueba": casa.prueba(cfg.datos, reto[:64]) if len(reto) >= 16 else ""}
+
+    @app.get("/app.apk")
+    def apk():
+        f = cfg.datos / "app/RadioSlop.apk"
+        if not f.exists():
+            raise HTTPException(404)
+        return FileResponse(f, media_type="application/vnd.android.package-archive", filename="RadioSlop.apk")
 
     @app.get("/api/ajustes")
     def ajustes_ver(r: Request):

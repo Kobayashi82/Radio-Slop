@@ -22,11 +22,11 @@ CONTENIDO = "{http://purl.org/rss/1.0/modules/content/}encoded"
 HORAS = 36
 # Fuera antes de llegar al modelo: compras y tragedias. Las polémicas de empresas y personajes públicos sí valen.
 VETO = re.compile(
-    r"(ofertas?|rebaj\w+|descuento\w*|chollo\w*|black friday|cyber \w+|regalazo|barat[oa]s?|por menos de|\d+ euros|lidl|"
+    r"\b(ofertas?|rebaj\w+|descuento\w*|chollo\w*|black friday|cyber \w+|regalazo|barat[oa]s?|por menos de|\d+ euros|lidl|"
     r"muert[oea]s?|mueren?|fallec\w+|asesin\w+|suicid\w+|violaci[oó]n\w*|abus[oa]s? sexual\w*|acos\w+|guerra|atentado|"
-    r"incendio|horóscopo)", re.I)
+    r"incendio|horóscopo)\b", re.I)
 # Y aunque el titular sea inocente: el texto va de una desgracia.
-GRAVE = re.compile(r"(v[ií]ctimas?|asesin\w+|fallec\w+|suicid\w+|agresi[oó]n sexual|abusos? sexual\w*)", re.I)
+GRAVE = re.compile(r"\b(v[ií]ctimas?|asesin\w+|fallec\w+|suicid\w+|agresi[oó]n sexual|abusos? sexual\w*)\b", re.I)
 SOBRA = [
     re.compile(r"\{\"videoId.*?\}", re.S), re.compile(r"\bEn (?:Xataka|Vida ?Extra|3DJuegos)\s*\|.*", re.S),
     re.compile(r"- La noticia\b.*", re.S), re.compile(r"The post\b.*", re.S), re.compile(r"Imagen(?:es)? \|[^.]*"),

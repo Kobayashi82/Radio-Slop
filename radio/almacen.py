@@ -125,7 +125,11 @@ class Almacen:
     def adelantar(self, ids: list[str]) -> bool:
         """Cuela unas piezas lo antes posible."""
         with self._lock:
-            _, sitio = self.hueco(ids)
+            i, _ = self.hueco(ids)
+            cola = [p for p in self.cola() if p["id"] not in ids]
+            # Nunca por delante de las peticiones que ya esperaban.
+            i = max([i] + [k for k, p in enumerate(cola, 1) if json.loads(p["info"]).get("peticion")])
+            sitio = cola[i] if i < len(cola) else None
             if not sitio:
                 return False
             # La charla de detrás ya no puede comentar la canción que tenía delante.

@@ -101,6 +101,8 @@ def main():
     print(f"@carga {time.perf_counter() - t0:.1f}", flush=True)
     fallos = 0
     for t in trabajos:
+        if Path(sys.argv[2]).with_suffix(".alto").exists():  # hay algo más urgente: lo que falta, luego
+            break
         t1 = time.perf_counter()
         try:
             hacer(t, tts, tts.sample_rate)

@@ -113,7 +113,7 @@ def falso_ejecutar(fallan=()):
     import json
     from pathlib import Path
 
-    def f(cmd, cwd, registro, limite, parar, env=None):
+    def f(cmd, cwd, registro, limite, parar, env=None, vigilar=None):
         for t in json.loads(Path(cmd[-1]).read_text(encoding="utf-8")):
             if any(x in t["salida"] for x in fallan):
                 continue
@@ -192,6 +192,58 @@ def test_la_peticion_se_cuela_detras_de_una_cancion(pro, tmp_path):
     b = pro.alm.cola()[2]
     i = json.loads(b["info"])
     assert i["subtitulos"] == [[0.1, 5.1, "Anyway.", "jon"]] and len(i["turnos"]) == 1 and abs(b["duracion"] - 6.1) < 0.01
+
+
+def test_las_peticiones_suenan_por_orden_de_llegada(pro, tmp_path):
+    f = tmp_path / "x.mp3"
+    f.write_bytes(b"x")
+    for n in ("a", "b", "c"):
+        pro.alm.anadir(f, "cancion", n, 100, pid=n)
+    for p in ("p", "q", "r"):
+        ids = [p + "1", p + "2"]
+        for tipo, x in zip(("locucion", "cancion"), ids):
+            pro.alm.anadir(f, tipo, x, 100, info={"peticion": True}, pid=x)
+        pro.alm.adelantar(ids)
+    assert [x["id"] for x in pro.alm.cola()] == ["a", "p1", "p2", "q1", "q2", "r1", "r2", "b", "c"]
+
+
+@pytest.mark.parametrize("fase", ["musica", "voz"])
+def test_una_peticion_corta_el_lote_y_se_publica_antes(pro, monkeypatch, fase):
+    import json
+    from pathlib import Path
+    monkeypatch.setattr(pro, "recoger", lambda: None)
+    hecho, pedida = falso_ejecutar(), []
+
+    def ejecutar(cmd, *a, vigilar, **k):
+        if fase == ("musica" if "ace.py" in str(cmd[1]) else "voz") and not pedida:
+            pedida.append(pro.peticiones.nueva("x", "cats on the moon"))
+            vigilar()
+            f = Path(cmd[-1])
+            trabajos = json.loads(f.read_text(encoding="utf-8"))
+            assert f.with_suffix(".alto").exists() and len(trabajos) == 2
+            f.write_text(json.dumps(trabajos[:1]), encoding="utf-8")  # solo le da tiempo a uno
+        return hecho(cmd, *a, **k)
+
+    def escribir(cuantos, molde=None):
+        if cuantos and pro.urgente:
+            pro.peticiones.poner(pedida[0], "usada")
+            b = bloque(pro, None, "Pedida")
+            b["plan"] |= {"molde": "peticion", "peticion": {"id": pedida[0]}}
+            pro._guarda(b, "escrito")
+    monkeypatch.setattr("radio.productor.ejecutar", ejecutar)
+    monkeypatch.setattr(pro, "escribir", escribir)
+    publicados, guarda = [], pro._guarda
+
+    def apunta(b, estado, fallo=None):
+        if estado == "publicado":
+            publicados.append(b["id"])
+        guarda(b, estado, fallo)
+    monkeypatch.setattr(pro, "_guarda", apunta)
+    bloque(pro, None, "Una")
+    bloque(pro, "Una", "Dos")
+    pro.lote(0)
+    assert publicados == ["b-Pedida", "b-Una", "b-Dos"]
+    assert not pro.a_medias() and len(pro.alm.cola()) == 6
 
 
 def test_buscar_noticia_pedida():

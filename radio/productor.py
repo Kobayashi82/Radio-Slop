@@ -40,6 +40,9 @@ class Productor:
         self.temas: list[str] = []  # ideas inventadas para este lote; vacías, se usan las de la lista
         self.debates: list[str] = []
         self.taller = cfg.datos / "taller"
+        self.urgente = False  # haciendo solo peticiones; lo demás espera
+        self.cortada = False  # la fase se ha dejado a medias porque ha llegado una petición
+        self.con_molde = False
 
     # -- Bloques en la base de datos
     def _bloques(self, sql: str, *args) -> list[dict]:
@@ -48,6 +51,32 @@ class Productor:
 
     def _en(self, *estados) -> list[dict]:
         return self._bloques(f"WHERE estado IN ({','.join('?' * len(estados))}) ORDER BY n", *estados)
+
+    def _turno(self, estado: str) -> list[dict]:
+        """Los bloques de los que se ocupa ahora cada fase."""
+        return [b for b in self._en(estado) if not self.urgente or b["plan"]["molde"] == "peticion"]
+
+    def _hay_prisa(self) -> bool:
+        """Ha llegado una petición mientras se hacía otra cosa."""
+        return not self.urgente and not self.con_molde and self.peticiones.siguiente() is not None
+
+    def _trabajar(self, trabajos: list[dict], f, *args):
+        """Lanza un trabajo en la GPU; si llega una petición, se le pide que pare al acabar lo que tiene entre manos."""
+        alto = f.with_suffix(".alto")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        alto.unlink(missing_ok=True)
+        f.write_text(json.dumps(trabajos, ensure_ascii=False), encoding="utf-8")
+
+        def vigilar():
+            if not alto.exists() and self._hay_prisa():
+                alto.touch()
+        try:
+            ejecutar(*args, vigilar=vigilar)
+        except TimeoutError as e:
+            log.warning("%s", e)
+        finally:
+            self.cortada = alto.exists()
+            alto.unlink(missing_ok=True)
 
     def _guarda(self, b: dict, estado: str, fallo: str | None = None):
         b["estado"] = estado
@@ -62,7 +91,7 @@ class Productor:
 
     def _planear(self, candidatas, molde=None) -> dict:
         pasado = [b["plan"] for b in self._bloques("WHERE estado<>'fallido' ORDER BY n DESC LIMIT 30")]
-        pet = None if molde else self.peticiones.siguiente()
+        pet = self.peticiones.siguiente() if self.urgente else None
         if pet:
             self.peticiones.poner(pet["id"], "usada")
             pet = {k: pet[k] for k in ("id", "tema", "genero", "apodo")}
@@ -83,7 +112,7 @@ class Productor:
 
     # -- Fases
     def escribir(self, cuantos: int, molde: str | None = None):
-        pendientes = self._en("planeado")
+        pendientes = self._turno("planeado")
         if not pendientes and cuantos <= 0:
             return
         c = self.cfg
@@ -91,7 +120,7 @@ class Productor:
                "--spec-draft-n-min", "0", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0", "--jinja", "-fa", "on",
                "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--parallel", "1", "-ngl", "99", "-c", "16384",
                "--host", "127.0.0.1", "--port", c.puerto_llm]
-        con_noticias = cuantos and not self.peticiones.siguiente()
+        con_noticias = cuantos and not self.urgente
         frescas = noticias.descargar(ajustes.medios(self.cfg.datos)) if con_noticias else []
         viejas = [(f["url"], f["titulo"]) for f in self.db.execute("SELECT * FROM noticias ORDER BY usada DESC LIMIT 300")]
         urls = {u for u, _ in viejas}
@@ -120,9 +149,12 @@ class Productor:
                 log.info("%d noticias aptas", len(candidatas))
             hechos = 0
             for intento in range(cuantos * 2 + len(pendientes)):
+                if self._hay_prisa():
+                    self.cortada = True
+                    break
                 if pendientes:
                     b = pendientes.pop(0)
-                elif hechos < cuantos:
+                elif hechos < cuantos and (not self.urgente or self.peticiones.siguiente()):
                     b = self._planear(candidatas, molde)
                     u = b["plan"]["noticia"] and b["plan"]["noticia"]["url"]
                     candidatas = [x for x in candidatas if x["url"] != u]
@@ -203,7 +235,7 @@ class Productor:
         return self.taller / b["id"] / nombre
 
     def musicar(self):
-        bloques = self._en("escrito")
+        bloques = self._turno("escrito")
         if not bloques:
             return
         c = self.cfg
@@ -218,16 +250,13 @@ class Productor:
             if not trabajos:
                 break
             f = self.taller / "ace.json"
-            f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(json.dumps(trabajos, ensure_ascii=False), encoding="utf-8")
             t = time.perf_counter()
-            try:
-                ejecutar([c.ace / ".venv/Scripts/python.exe", c.trabajos / "ace.py", f], c.ace,
-                         c.datos / "logs/ace.log", 150 + 90 * len(trabajos), self.parar)
-            except TimeoutError as e:
-                log.warning("%s", e)
+            self._trabajar(trabajos, f, [c.ace / ".venv/Scripts/python.exe", c.trabajos / "ace.py", f], c.ace,
+                           c.datos / "logs/ace.log", 150 + 90 * len(trabajos), self.parar)
             log.info("Música: %d de %d canciones en %.0f s", len(trabajos) - len(faltan()), len(trabajos),
                      time.perf_counter() - t)
+            if self.cortada:
+                return
         for b in bloques:
             buenas = []
             for i, x in enumerate(b["guion"]["canciones"]):
@@ -248,7 +277,7 @@ class Productor:
             self._guarda(b, "musicado")
 
     def locutar(self):
-        bloques = self._en("musicado")
+        bloques = self._turno("musicado")
         if not bloques:
             return
         c, trabajos = self.cfg, []
@@ -271,14 +300,11 @@ class Productor:
                                  "idioma": "en", "tomas": 3, "rango": 1.08})
         if trabajos:
             f = self.taller / "libra.json"
-            f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(json.dumps(trabajos, ensure_ascii=False), encoding="utf-8")
             t = time.perf_counter()
-            try:
-                ejecutar([c.libra_python, c.trabajos / "libra.py", c.libra_modelo, f], c.datos,
-                         c.datos / "logs/libra.log", 90 + 90 * len(trabajos), self.parar, {"HF_HUB_OFFLINE": "1"})
-            except TimeoutError as e:
-                log.warning("%s", e)
+            self._trabajar(trabajos, f, [c.libra_python, c.trabajos / "libra.py", c.libra_modelo, f], c.datos,
+                           c.datos / "logs/libra.log", 90 + 90 * len(trabajos), self.parar, {"HF_HUB_OFFLINE": "1"})
+            if self.cortada:
+                return
             log.info("Voz: %d charlas en %.0f s", len(trabajos), time.perf_counter() - t)
         for b in bloques:
             try:
@@ -290,7 +316,7 @@ class Productor:
                 self._falla(b, f"voz: {e!r}")
 
     def publicar(self):
-        for b in self._en("locutado"):
+        for b in self._turno("locutado"):
             g, nota = b["guion"], b["plan"]["noticia"]
             subs = lambda f: json.loads(f.read_text(encoding="utf-8")).get("subtitulos", [])  # noqa: E731
             fuentes = [{"medio": nota["medio"], "titulo": nota["titulo"], "url": nota["url"]}] if nota else []
@@ -304,11 +330,12 @@ class Productor:
             f = self._ruta(b, "charla.wav")
             self.alm.anadir(audio.a_mp3(f), "locucion", titulo, dur, gan, {
                 "subtitulos": subs(f.with_suffix(".json")), "voces": voces, "fuentes": fuentes, "bloque": b["id"],
-                "turnos": g["turnos"], "material": g["material"]}, caduca, pid=f"{b['id']}-charla")
+                "turnos": g["turnos"], "material": g["material"],
+                "peticion": b["plan"]["molde"] == "peticion"}, caduca, pid=f"{b['id']}-charla")
             for i, x in enumerate(g["canciones"]):
                 f = self._ruta(b, x["archivo"])
                 info = {"subtitulos": subs(f.with_suffix(".json")), "letra": "" if x["letra"] == "[Instrumental]" else x["letra"], "estilo": x["estilo"],
-                        "genero": x["genero"], "bloque": b["id"]}
+                        "genero": x["genero"], "bloque": b["id"], "peticion": b["plan"]["molde"] == "peticion"}
                 if x["actual"]:  # muy pegada a la actualidad: solo se repite unos días
                     info["repetible_hasta"] = time.time() + 5 * 86400
                 self.alm.anadir(f, "cancion", x["titulo"], x["duracion_real"], x["ganancia"], info,
@@ -334,11 +361,36 @@ class Productor:
     def minutos(self) -> float:
         return sum(p["duracion"] for p in self.alm.cola()) / 60
 
+    def atender(self):
+        """Las peticiones, de una en una y por orden de llegada, de principio a fin."""
+        def a_medias():
+            return any(b["plan"]["molde"] == "peticion" for b in self._en("planeado", "escrito", "musicado", "locutado"))
+        self.cortada, self.urgente = False, True
+        try:
+            while (medias := a_medias()) or self.peticiones.siguiente():
+                log.info("Petición a medias" if medias else "Hay una petición: va antes que lo demás")
+                self.escribir(0 if medias else 1)
+                self.musicar()
+                self.locutar()
+                self.publicar()
+        finally:
+            self.urgente = False
+
     def lote(self, cuantos: int, molde: str | None = None):
-        self.escribir(cuantos, molde)
-        self.musicar()
-        self.locutar()
+        self.con_molde = bool(molde)
+        self._fase(lambda: self.escribir(cuantos, molde), lambda: self.escribir(0))
+        self._fase(self.musicar, self.musicar)
+        self._fase(self.locutar, self.locutar)
         self.publicar()
+
+    def _fase(self, hacer, seguir):
+        """Una fase del lote; las peticiones que lleguen se hacen enteras antes de seguir con ella."""
+        if not self.con_molde:
+            self.atender()
+        hacer()
+        while self.cortada:
+            self.atender()
+            seguir()
 
     def a_medias(self) -> bool:
         return bool(self._en("planeado", "escrito", "musicado", "locutado"))
@@ -355,8 +407,8 @@ class Productor:
                     log.info("Sigo con lo que quedó a medias")
                     self.lote(0)
                 elif self.peticiones.siguiente():
-                    log.info("Hay una petición aprobada")
-                    self.lote(1)
+                    self.con_molde = False
+                    self.atender()
                 elif self.minutos() < self.cfg.cola_minima:
                     t = time.perf_counter()
                     log.info("Quedan %.0f minutos en cola: preparo un lote", self.minutos())

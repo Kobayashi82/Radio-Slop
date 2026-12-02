@@ -58,7 +58,8 @@ def matar(p: subprocess.Popen):
     p.wait(timeout=30)
 
 
-def ejecutar(cmd: list, cwd: Path, registro: Path, limite: float, parar, env: dict | None = None) -> int:
+def ejecutar(cmd: list, cwd: Path, registro: Path, limite: float, parar, env: dict | None = None,
+             vigilar=lambda: None) -> int:
     """Ejecuta un trabajo hasta que acabe, se pase del límite o se pida parar. Devuelve su código."""
     p = lanzar(cmd, cwd, registro, env)
     fin = time.monotonic() + limite
@@ -66,6 +67,7 @@ def ejecutar(cmd: list, cwd: Path, registro: Path, limite: float, parar, env: di
         while p.poll() is None:
             if parar.wait(0.5):
                 raise InterruptedError
+            vigilar()
             if time.monotonic() > fin:
                 raise TimeoutError(f"{Path(str(cmd[0])).name}: más de {limite:.0f} s")
         return p.returncode

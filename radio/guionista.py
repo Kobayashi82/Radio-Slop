@@ -190,8 +190,8 @@ def clasificar(m: Modelo, noticias: list[dict]) -> list[dict]:
     r = m.json(
         "Eres el jefe de contenidos de una radio divertida sobre inteligencia artificial, videojuegos y tecnología.",
         "Valora estos titulares. apta: solo si trata de IA, videojuegos, sus estudios, tecnología, ciencia o espacio, y se "
-        "puede comentar con humor; no son aptas las compras, guías, trucos, cine y series, sucesos, política, ni nada que "
-        f"deje mal a una persona o empresa concreta, ni acusaciones, pleitos, despidos o geopolítica. interes: de 0 a 10, si da para una charla entretenida.\n\n{lista}",
+        "puede comentar con humor; no son aptas las compras, guías, trucos, cine y series, tragedias, ni lo que "
+        f"se ría de víctimas o de gente corriente. Las meteduras de pata y polémicas de empresas y famosos, sí. interes: de 0 a 10, si da para una charla entretenida.\n\n{lista}",
         objeto({"valoracion": {"type": "array", "minItems": len(noticias), "maxItems": len(noticias), "items": objeto(
             {"n": {"type": "integer"}, "apta": {"type": "boolean"}, "interes": {"type": "integer"}})}}),
         maximo=60 * len(noticias), temperatura=0.2)
@@ -228,7 +228,7 @@ def cancion(m: Modelo, genero: dict, tema: str, evitar: list[str]) -> dict:
             "y la chaqueta / y sin ganas de salir» SÍ.",
             f"Escribe una canción de {genero['nombre']}. Tema: {tema}\n"
             "idea: en una frase, qué cuenta y cuál es el giro. El estribillo, pegadizo, con el título dentro. Con humor si el "
-            "tema lo pide. No nombres a personas reales ni afirmes hechos sobre empresas. titulo: de 2 a 5 palabras, que se "
+            "tema lo pide. Si va de gente o empresas conocidas, sátira sin nombrarlas y sin acusar de nada. titulo: de 2 a 5 palabras, que se "
             f"entienda y salga del tema, distinto de: {', '.join(evitar) or 'ninguno'}. ambiente: in English, 5 to 10 words "
             "about energy and mood.",
             esquema, maximo=1000, temperatura=0.8)
@@ -281,7 +281,8 @@ def charla(m: Modelo, escaleta: list[dict], material: str, canciones: str, evita
         "resumen: cada turno reacciona a lo que acaban de decir, y la mayoría no pasa de 25 palabras. "
         "Nada de emojis, acotaciones, listas ni saludos con la hora. Los hechos salen solo del material; las opiniones y "
         "bromas son de los personajes. Las cifras, con dígitos y solo si están en el material. Cita el medio como mucho una "
-        "vez. No digas que lees una noticia ni una fuente. No te refieras a programas o días anteriores. No nombres sitios, "
+        "vez. Con empresas y famosos, sátira sin miedo, pero lo que es acusación se cuenta como acusación y nunca se da por "
+        "probado; y las bromas, sobre lo que hacen, no sobre su origen o su físico. No digas que lees una noticia ni una fuente. No te refieras a programas o días anteriores. No nombres sitios, "
         "personas ni marcas que no estén en el material.\n"
         "Dirección de cada turno: estilo (variado, según la intención), ritmo, pausa antes de hablar (pisa: interrumpe; larga: "
         "silencio cómico) y gesto (casi siempre vacío; una risa de verdad vale más que cinco).\n\n" + EJEMPLO)

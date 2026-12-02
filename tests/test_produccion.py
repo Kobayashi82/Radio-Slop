@@ -168,11 +168,11 @@ def test_estrofa_sin_rima_y_nombres_sin_origen():
     assert g.propios(["lo vi en Xataka"], "[Xataka] algo") == []
 
 
-def test_fuera_acusaciones_aunque_el_titular_engane():
+def test_polemicas_si_tragedias_no():
     def mete(titulo, texto):
         return noticias.leer(f"<rss><channel><item><title>{titulo}</title><link>http://x/1</link><pubDate>Wed, 02 Dec 2026 "
                              f"15:36:00 +0100</pubDate><description>{texto}</description></item></channel></rss>".encode(), "X")
     largo = "Texto neutro y largo. " * 40
     assert mete("Un robot aprende a bailar", largo)
-    assert not mete("Los chips que se han colado en China", largo)
-    assert not mete("Un titular inocente", largo + "Fue acusado de contrabando y declaró bajo juramento.")
+    assert mete("Los chips que se han colado en China", largo)
+    assert not mete("Un titular inocente", largo + "Las víctimas fallecieron en el acto.")

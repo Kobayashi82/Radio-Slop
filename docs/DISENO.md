@@ -49,6 +49,7 @@ data/radio.db                    orden, historial y posición
 ## Reglas del contenido
 
 - Reparto: Maya lleva el programa; Sam y Jon salen en secciones y diálogos.
-- Temas: IA, videojuegos y sus estudios, y tecnología. Fuera ofertas, sucesos y acusaciones a personas.
+- Temas: IA, videojuegos y sus estudios, y tecnología. Las polémicas de empresas y personajes públicos, con humor;
+  las acusaciones se cuentan como tales. Fuera ofertas, tragedias y burlas a gente corriente.
 - Los datos salen solo de la fuente, que se cita y se enlaza en la web.
 - La web avisa de que voces, textos y música son de IA.

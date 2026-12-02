@@ -20,16 +20,13 @@ FUENTES = {
 }
 CONTENIDO = "{http://purl.org/rss/1.0/modules/content/}encoded"
 HORAS = 36
-# Fuera antes de llegar al modelo: ofertas, sucesos, política y acusaciones.
+# Fuera antes de llegar al modelo: compras y tragedias. Las polémicas de empresas y personajes públicos sí valen.
 VETO = re.compile(
-    r"\b(ofertas?|rebaj\w+|descuento\w*|chollo\w*|black friday|cyber \w+|regalazo|barat[oa]s?|por menos de|euros|lidl|"
-    r"muert\w+|mue?re\w*|fallec\w+|asesin\w+|suicid\w+|viola\w+|abus\w+|acos\w+|guerra|atentado|incendio|"
-    r"contraband\w+|colad[oa]s? en|esp[ií]a\w*|sancion\w+|demanda\w*|despid\w+|despedid\w+|hackead\w+|robad?\w*|ee\.? ?uu|"
-    r"capitolio|legislador\w*|comit[eé]|bajo juramento|lista negra|polémic\w+|deten\w+|juici\w+|condena\w*|denunci\w+|acusa\w*|fraude|estafa\w*|infidelidad|espionaje|"
-    r"elecciones|congreso|senado|gobierno|presidente|trump|s[aá]nchez|horóscopo)\b", re.I)
-# Y aunque el titular sea inocente: el texto va de acusaciones o tribunales.
-GRAVE = re.compile(r"contraband\w+|bajo juramento|acusad?[oa]?s?|acusaci[oó]n\w*|seguridad nacional|lista negra|tribunal\w*|"
-                   r"querella\w*|juzgado\w*|fiscal[ií]a?|v[ií]ctima\w*|asesin\w+|fallec\w+", re.I)
+    r"(ofertas?|rebaj\w+|descuento\w*|chollo\w*|black friday|cyber \w+|regalazo|barat[oa]s?|por menos de|\d+ euros|lidl|"
+    r"muert[oea]s?|mueren?|fallec\w+|asesin\w+|suicid\w+|violaci[oó]n\w*|abus[oa]s? sexual\w*|acos\w+|guerra|atentado|"
+    r"incendio|horóscopo)", re.I)
+# Y aunque el titular sea inocente: el texto va de una desgracia.
+GRAVE = re.compile(r"(v[ií]ctimas?|asesin\w+|fallec\w+|suicid\w+|agresi[oó]n sexual|abusos? sexual\w*)", re.I)
 SOBRA = [
     re.compile(r"\{\"videoId.*?\}", re.S), re.compile(r"\bEn (?:Xataka|Vida ?Extra|3DJuegos)\s*\|.*", re.S),
     re.compile(r"- La noticia\b.*", re.S), re.compile(r"The post\b.*", re.S), re.compile(r"Imagen(?:es)? \|[^.]*"),

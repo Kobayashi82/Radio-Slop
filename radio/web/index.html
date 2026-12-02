@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -81,6 +81,17 @@
   #forma .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   @media (max-width: 480px) { #forma .dos { grid-template-columns: 1fr; gap: 0; } }
   #mi-peticion { margin: 0; padding: 0 20px 16px; font-size: .9rem; color: var(--suave); }
+  #gustos details { border-bottom: 1px solid var(--linea); }
+  #gustos summary { display: flex; align-items: center; gap: 10px; padding: 12px 0; font-weight: 600; cursor: pointer; list-style: none; }
+  #gustos summary::-webkit-details-marker { display: none; }
+  #gustos summary::before { content: ''; width: 7px; height: 7px; border: solid var(--suave); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .15s; }
+  #gustos details[open] summary::before { transform: rotate(45deg); }
+  #gustos summary small { margin-left: auto; font-weight: 400; color: var(--suave); }
+  #gustos summary:focus-visible { outline: 1px solid var(--acento); outline-offset: -1px; }
+  #gustos [hidden] { display: none; }
+  #gustos .estado { padding-top: 10px; }
+  #gustos input[type=number] { appearance: textfield; -moz-appearance: textfield; }
+  #gustos input[type=number]::-webkit-inner-spin-button, #gustos input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   #gustos { max-height: 26rem; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
   #gustos textarea { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; font: inherit; color: var(--texto); background: var(--fondo); border: 1px solid var(--linea); border-radius: 10px; resize: vertical; }
   #gustos input[type=number] { display: block; width: 7em; margin: 4px 0 10px; padding: 8px 12px; font: inherit; color: var(--texto); background: var(--fondo); border: 1px solid var(--linea); border-radius: 10px; }
@@ -101,42 +112,42 @@
 <body>
 <main>
   <header><h1>Radio <span>Slop</span></h1></header>
-  <p class="lema">Nadie al micrófono. Todo generado por IA.</p>
+  <p class="lema">Nobody at the microphone. Everything made by AI.</p>
   <div class="radio">
     <div class="subs"><b id="quien"></b><p id="sub"></p></div>
     <canvas id="onda" width="1520" height="240" aria-hidden="true"></canvas>
     <div class="barra"><i id="barra"></i></div>
     <div class="mando">
-      <div class="altavoz"><button id="play" aria-label="Activar el sonido"><svg viewBox="0 0 24 24"><path id="icono"/></svg></button>
-      <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volumen"></div>
+      <div class="altavoz"><button id="play" aria-label="Unmute"><svg viewBox="0 0 24 24"><path id="icono"/></svg></button>
+      <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume"></div>
       <div class="suena">
-        <div class="tipo" id="tipo">En directo</div>
+        <div class="tipo" id="tipo">Live</div>
         <div class="titulo" id="titulo">Radio Slop</div>
         <div class="estado" id="estado" role="status"></div>
       </div>
-      <div class="botones"><button id="ver" class="boton" aria-label="Ver el texto completo" title="Texto completo" aria-expanded="false" aria-controls="completo" hidden><svg viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h10"/></svg></button>
-      <button id="pedir" class="boton" aria-label="Haz una petición" title="Haz una petición" aria-expanded="false" aria-controls="forma"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4zM12 8v5M9.5 10.5h5"/></svg></button>
-      <button id="historia" class="boton" aria-label="Ya ha sonado" title="Ya ha sonado" aria-expanded="false" aria-controls="hist"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4 4v4h4M12 8v4.5l3 2"/></svg></button>
-      <button id="ajustar" class="boton" aria-label="Ajustes" title="Ajustes" aria-expanded="false" aria-controls="gustos" hidden><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button></div>
-      <div id="votos" hidden><button id="si" aria-label="Me gusta" title="Me gusta" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 10.5v9H4v-9zM7 10.5l4-7c1.6 0 2.4 1.1 2.1 2.6l-.6 3.4h5.4c1.4 0 2.3 1.2 2 2.5l-1.3 5.8c-.2 1-1.1 1.7-2.1 1.7H7"/></svg></button>
-      <button id="no" aria-label="No me gusta" title="No me gusta" aria-pressed="false"><svg viewBox="0 0 24 24"><g transform="rotate(180 12 12)"><path d="M7 10.5v9H4v-9zM7 10.5l4-7c1.6 0 2.4 1.1 2.1 2.6l-.6 3.4h5.4c1.4 0 2.3 1.2 2 2.5l-1.3 5.8c-.2 1-1.1 1.7-2.1 1.7H7"/></g></svg></button></div>
+      <div class="botones"><button id="ver" class="boton" aria-label="Show the full text" title="Full text" aria-expanded="false" aria-controls="completo" hidden><svg viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h10"/></svg></button>
+      <button id="pedir" class="boton" aria-label="Make a request" title="Make a request" aria-expanded="false" aria-controls="forma"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4zM12 8v5M9.5 10.5h5"/></svg></button>
+      <button id="historia" class="boton" aria-label="History" title="History" aria-expanded="false" aria-controls="hist"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4 4v4h4M12 8v4.5l3 2"/></svg></button>
+      <button id="ajustar" class="boton" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="gustos" hidden><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button></div>
+      <div id="votos" hidden><button id="si" aria-label="Like" title="Like" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 10.5v9H4v-9zM7 10.5l4-7c1.6 0 2.4 1.1 2.1 2.6l-.6 3.4h5.4c1.4 0 2.3 1.2 2 2.5l-1.3 5.8c-.2 1-1.1 1.7-2.1 1.7H7"/></svg></button>
+      <button id="no" aria-label="Dislike" title="Dislike" aria-pressed="false"><svg viewBox="0 0 24 24"><g transform="rotate(180 12 12)"><path d="M7 10.5v9H4v-9zM7 10.5l4-7c1.6 0 2.4 1.1 2.1 2.6l-.6 3.4h5.4c1.4 0 2.3 1.2 2 2.5l-1.3 5.8c-.2 1-1.1 1.7-2.1 1.7H7"/></g></svg></button></div>
     </div>
     <p id="mi-peticion" role="status"></p>
     <form id="forma" class="panel" hidden>
-      <label>¿De qué hablamos o cantamos?<textarea id="f-tema" maxlength="160" rows="2" required placeholder="Un tema, una noticia, una canción sobre mi gato…"></textarea></label>
-      <div class="dos"><label>Qué quieres<select id="f-genero"><option value="">Lo que mejor encaje</option><option value="@charla">Que hablen de ello, sin canción</option><optgroup label="Una canción de…" id="f-estilos"></optgroup></select></label>
-      <label>Tu apodo (opcional)<input id="f-apodo" maxlength="20" autocomplete="off"></label></div>
-      <button type="submit">Enviar</button> <span id="f-dice" role="status"></span>
+      <label>What should we talk or sing about?<textarea id="f-tema" maxlength="160" rows="2" required placeholder="A topic, some news, a song about my cat…"></textarea></label>
+      <div class="dos"><label>What you want<select id="f-genero"><option value="">Whatever fits best</option><option value="@charla">Just talk about it, no song</option><optgroup label="A song in the style of…" id="f-estilos"></optgroup></select></label>
+      <label>Your nickname (optional)<input id="f-apodo" maxlength="20" autocomplete="off"></label></div>
+      <button type="submit">Send</button> <span id="f-dice" role="status"></span>
     </form>
     <form id="gustos" class="panel" hidden></form>
     <div id="completo" tabindex="0" hidden></div>
     <ul id="hist" tabindex="0" hidden></ul>
   </div>
-  <section id="sec-fuentes" hidden><h2>Fuentes</h2><ul id="fuentes"></ul></section>
+  <section id="sec-fuentes" hidden><h2>Sources</h2><ul id="fuentes"></ul></section>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-const TIPOS = { cancion: 'Canción', locucion: 'Al micrófono', cuna: 'Sintonía' };
+const TIPOS = { cancion: 'Song', locucion: 'On the mic', cuna: 'Jingle' };
 const SUENA = 'M4 9v6h4l5 4V5L8 9zM16 8.5a4.5 4.5 0 0 1 0 7v-2.2a2.5 2.5 0 0 0 0-2.6zM16 4.6a8 8 0 0 1 0 14.8v-2.1a6 6 0 0 0 0-10.6z';
 const MUDO = 'M4 9v6h4l5 4V5L8 9zM15.4 9.8l1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.4-2.1 2.1 2.1 2.1-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.1z';
 // Dentro de la app de Android suena ella, no la página.
@@ -158,15 +169,15 @@ function pinta() {
   if (app) {
     const e = app.estado();
     $('icono').setAttribute('d', e === 'parada' ? SONAR : PARAR);
-    $('play').setAttribute('aria-label', e === 'parada' ? 'Escuchar' : 'Parar');
-    $('estado').textContent = { conectando: 'Conectando…', cortada: 'Se ha cortado. Reconectando…', entrar: 'Hay que volver a entrar.' }[e] ?? '';
+    $('play').setAttribute('aria-label', e === 'parada' ? 'Listen' : 'Stop');
+    $('estado').textContent = { conectando: 'Connecting…', cortada: 'Connection lost. Reconnecting…', entrar: 'You need to sign in again.' }[e] ?? '';
     return;
   }
   $('icono').setAttribute('d', audio.muted ? MUDO : SUENA);
-  $('play').setAttribute('aria-label', audio.muted ? 'Activar el sonido' : 'Silenciar');
+  $('play').setAttribute('aria-label', audio.muted ? 'Unmute' : 'Mute');
   if (dormida) return;
-  if (audio.muted && audio.paused === false) $('estado').textContent = 'Sin sonido. Pulsa el altavoz para oír.';
-  else if ($('estado').textContent.startsWith('Sin sonido')) $('estado').textContent = '';
+  if (audio.muted && audio.paused === false) $('estado').textContent = 'Muted. Press the speaker to listen.';
+  else if ($('estado').textContent.startsWith('Muted')) $('estado').textContent = '';
 }
 // La radio va siempre en marcha: cada conexión entra en el directo.
 async function conecta() {
@@ -175,18 +186,18 @@ async function conecta() {
   cliente = Math.random().toString(36).slice(2) + Date.now().toString(36);
   base = null; ultimo = -1; quieto0 = performance.now();
   audio.src = (opus ? '/stream.opus?c=' : '/stream.mp3?c=') + cliente;
-  $('estado').textContent = 'Conectando…';
+  $('estado').textContent = 'Connecting…';
   try { await audio.play(); }
   catch (e) {
     if (e.name !== 'NotAllowedError') return;
     audio.muted = true; // los navegadores no dejan sonar sin un clic: arranca en silencio
-    try { await audio.play(); } catch { $('estado').textContent = 'Pulsa el altavoz para oír.'; }
+    try { await audio.play(); } catch { $('estado').textContent = 'Press the speaker to listen.'; }
   }
   pinta();
 }
-function otraVez() { if (dormida) return; clearTimeout(reintento); $('estado').textContent = 'Se ha cortado. Reconectando…'; reintento = setTimeout(conecta, 2500); }
+function otraVez() { if (dormida) return; clearTimeout(reintento); $('estado').textContent = 'Connection lost. Reconnecting…'; reintento = setTimeout(conecta, 2500); }
 audio.onplaying = () => { sono = true; $('estado').textContent = ''; pinta(); estado(); if (!audio.muted) ondas(); };
-audio.onwaiting = () => { $('estado').textContent = 'Cargando…'; };
+audio.onwaiting = () => { $('estado').textContent = 'Loading…'; };
 audio.onended = otraVez;
 audio.onerror = () => { const e = audio.error?.code; if (e === 3 || (e === 4 && !sono)) opus = false; otraVez(); };
 // Auriculares, teclas o el sistema pueden pausarla: se vuelve al directo.
@@ -195,7 +206,7 @@ audio.onpause = () => { if (!audio.ended && !audio.error) otraVez(); };
 function duerme() {
   dormida = true; clearTimeout(reintento); base = null;
   audio.pause(); audio.removeAttribute('src'); audio.load();
-  $('estado').textContent = 'Desconectada por llevar un rato en silencio. Pulsa el altavoz.';
+  $('estado').textContent = 'Disconnected after a while on mute. Press the speaker.';
 }
 // Las barras: si el navegador ya deja sonar, desde el principio; si no, con el primer clic. El audio no se pasa por el
 // analizador hasta que está en marcha, porque parado lo dejaría mudo.
@@ -229,8 +240,8 @@ let lineas = [], marcada = null;
 function texto(x) {
   const subs = x?.subtitulos || [], caja = $('completo');
   $('ver').hidden = !subs.length;
-  $('ver').title = x?.tipo === 'cancion' ? 'Letra completa' : 'Texto completo';
-  $('ver').setAttribute('aria-label', 'Ver ' + $('ver').title.toLowerCase());
+  $('ver').title = x?.tipo === 'cancion' ? 'Full lyrics' : 'Full text';
+  $('ver').setAttribute('aria-label', 'Show ' + $('ver').title.toLowerCase());
   let antes = ''; marcada = null; lineas = []; caja.replaceChildren(); caja.scrollTop = 0;
   for (const l of subs) {
     if (l[3] && l[3] !== antes) { const h = document.createElement('h3'); h.textContent = l[3][0].toUpperCase() + l[3].slice(1); caja.append(h); }
@@ -268,8 +279,8 @@ $('si').onclick = () => vota(1);
 $('no').onclick = () => vota(-1);
 function ficha(x) {
   texto(x); pulgares(x);
-  $('tipo').textContent = x ? TIPOS[x.tipo] : vacia ? 'Aún no hay nada que emitir. El primer bloque tarda unos minutos' : 'En directo';
-  $('titulo').textContent = x ? x.titulo : vacia ? 'Preparando la programación…' : 'Radio Slop';
+  $('tipo').textContent = x ? TIPOS[x.tipo] : vacia ? 'Nothing to play yet. The first block takes a few minutes' : 'Live';
+  $('titulo').textContent = x ? x.titulo : vacia ? 'Preparing the show…' : 'Radio Slop';
   document.title = x ? x.titulo + ' · Radio Slop' : 'Radio Slop';
   const fuentes = (x?.fuentes || []).filter((f) => /^https?:\/\//.test(f.url));
   $('sec-fuentes').hidden = !fuentes.length;
@@ -309,20 +320,20 @@ async function estado() {
     if (vacia !== e.vacia) { vacia = e.vacia; if (!actual) ficha(null); }
     recibido = performance.now(); reloj = e.reloj; linea = e.linea; pausada = e.pausada;
     if (mio === cliente) base = e.base;
-    if ($('estado').textContent === 'Emisora apagada') $('estado').textContent = '';
+    if ($('estado').textContent === 'The station is off') $('estado').textContent = '';
     if (app) return pinta();
     // Si lleva un rato sin avanzar (red cambiada, PC dormido), se vuelve a conectar.
     if (audio.currentTime !== ultimo) { ultimo = audio.currentTime; quieto0 = recibido; }
     else if (recibido - quieto0 > 15000 && !audio.paused) conecta();
-  } catch { $('estado').textContent = 'Emisora apagada'; }
+  } catch { $('estado').textContent = 'The station is off'; }
 }
 async function historial() {
   try {
     const h = await (await fetch('/api/historial')).json();
     $('hist').replaceChildren(...h.map((x) => {
       const li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'), m = document.createElement('small');
-      t.textContent = new Date(x.inicio * 1000).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
-      m.textContent = ' · ' + TIPOS[x.tipo] + (x.repeticion ? ' (repetición)' : '');
+      t.textContent = new Date(x.inicio * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      m.textContent = ' · ' + TIPOS[x.tipo] + (x.repeticion ? ' (repeat)' : '');
       let n = x.titulo;
       if (x.pagina) { n = document.createElement('a'); n.href = '/p/' + x.id; n.target = '_blank'; n.textContent = x.titulo; }
       s.append(n, m); li.append(t, s); return li;
@@ -347,32 +358,57 @@ $('ajustar').onclick = async () => {
 async function gustos() {
   try {
     const a = await (await fetch('/api/ajustes')).json();
-    const grupo = (n, t) => {
-      const f = document.createElement('fieldset'), l = document.createElement('legend'); l.textContent = t; f.append(l);
-      for (const x of a[n]) {
-        const e = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span');
-        e.className = 'chip'; i.type = 'checkbox'; i.name = n; i.value = x.id; i.checked = x.activo; s.textContent = x.nombre; e.append(i, s); f.append(e);
+    const nodo = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
+    const seccion = (id, titulo, ...dentro) => {
+      const d = nodo('details'), r = nodo('summary', '', titulo), n = nodo('small'); d.dataset.id = id; r.append(n); d.append(r, ...dentro);
+      try { d.open = localStorage.getItem('ajuste-' + id) === '1'; } catch {}
+      d.ontoggle = () => guarda('ajuste-' + id, d.open ? '1' : '0');
+      return d;
+    };
+    const chips = (nombre, lista, titulo) => {
+      const f = nodo('fieldset'); if (titulo) f.append(nodo('legend', '', titulo));
+      for (const x of lista) {
+        const e = nodo('label', 'chip'), i = nodo('input'); i.type = 'checkbox'; i.name = nombre; i.value = x.id; i.checked = x.activo;
+        if (x.temas) i.dataset.temas = x.temas.join(' ');
+        e.append(i, nodo('span', '', x.nombre)); f.append(e);
       }
       return f;
     };
-    const propio = document.createElement('label'), ta = document.createElement('textarea');
-    propio.className = 'ancha'; propio.textContent = 'Otros estilos tuyos, uno por línea (mejor en inglés)'; ta.id = 'g-propios'; ta.rows = 3;
-    ta.placeholder = 'celtic folk, fiddle, flute, warm female vocal'; ta.value = a.propios.join('\n'); propio.append(ta);
-    const tope = document.createElement('label'), num = document.createElement('input');
-    tope.className = 'ancha'; tope.textContent = 'Espacio máximo en GB (usado: ' + (a.ocupado / 1e9).toFixed(1) + ' GB). Al llenarse se borra el audio más viejo, nunca lo que te gusta';
-    num.id = 'g-tope'; num.type = 'number'; num.min = 1; num.max = 500; num.value = a.tope_gb; tope.append(num);
-    const d = document.createElement('span'); d.id = 'g-dice'; d.setAttribute('role', 'status');
-    d.className = 'estado'; $('gustos').replaceChildren(grupo('temas', 'Temas de las noticias'), grupo('medios', 'Medios'), grupo('estilos', 'Estilos de música'), propio, tope, d);
-    if (app) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Cambiar la dirección de la radio'; b.onclick = () => app.direccion(); $('gustos').append(b); }
+    const texto = (id, titulo, valor, ejemplo) => {
+      const l = nodo('label', 'ancha', titulo), t = nodo('textarea'); t.id = id; t.rows = 3; t.value = valor.join('\n'); t.placeholder = ejemplo; l.append(t); return l;
+    };
+    const tope = nodo('label', 'ancha', 'Maximum space in GB'), num = nodo('input'); num.id = 'g-tope'; num.type = 'number'; num.min = 1; num.max = 500; num.value = a.tope_gb; tope.append(num);
+    const d = nodo('div', 'estado'); d.id = 'g-dice'; d.setAttribute('role', 'status');
+    const espacio = seccion('espacio', 'Space', tope); espacio.querySelector('small').textContent = (a.ocupado / 1e9).toFixed(1) + ' of ' + a.tope_gb + ' GB';
+    $('gustos').replaceChildren(
+      seccion('temas', 'Topics', chips('temas', a.temas), texto('g-temas', 'Your own topics, one per line', a.mis_temas, 'retro computers')),
+      seccion('medios', 'Sources', chips('medios', a.medios), texto('g-medios', 'Your own RSS feeds, one per line', a.mis_medios, 'https://example.com/feed')),
+      seccion('estilos', 'Music', ...['Calm', 'Lively', 'Instrumental'].map((g) => chips('estilos', a.estilos.filter((x) => x.grupo === g), g)), texto('g-propios', 'Your own styles, one per line', a.propios, 'celtic folk, fiddle, flute, warm female vocal')),
+      espacio, d);
+    if (app) { const b = nodo('button', '', 'Change the station address'); b.type = 'button'; b.onclick = () => app.direccion(); $('gustos').append(b); }
+    cuenta();
   } catch {}
+}
+const marcas = (n, si) => [...$('gustos').querySelectorAll(`[name=${n}]`)].filter((x) => x.checked === si);
+const escrito = (id) => $(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
+// Cuántos hay encendidos, y solo los medios que hablan de los temas elegidos.
+function cuenta() {
+  const temas = marcas('temas', true).map((x) => x.value);
+  for (const m of $('gustos').querySelectorAll('[name=medios]')) m.parentElement.hidden = !m.dataset.temas.split(' ').some((t) => temas.includes(t));
+  const pon = (id, si, total) => { $('gustos').querySelector(`[data-id=${id}] small`).textContent = si + ' of ' + total; };
+  const ver = [...$('gustos').querySelectorAll('[name=medios]')].filter((x) => !x.parentElement.hidden);
+  pon('temas', temas.length + escrito('g-temas').length, $('gustos').querySelectorAll('[name=temas]').length + escrito('g-temas').length);
+  pon('medios', ver.filter((x) => x.checked).length + escrito('g-medios').length, ver.length + escrito('g-medios').length);
+  pon('estilos', marcas('estilos', true).length + escrito('g-propios').length, $('gustos').querySelectorAll('[name=estilos]').length + escrito('g-propios').length);
 }
 $('gustos').onsubmit = (e) => e.preventDefault();
 $('gustos').onchange = async () => {
-  const de = (n, si) => [...$('gustos').querySelectorAll(`[name=${n}]`)].filter((x) => x.checked === si).map((x) => x.value);
+  cuenta();
+  const ids = (n, si) => marcas(n, si).map((x) => x.value);
   try {
-    const r = await fetch('/api/ajustes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ temas: de('temas', true), sin_medios: de('medios', false), estilos: de('estilos', true), propios: $('g-propios').value.split('\n'), tope_gb: +$('g-tope').value || 20 }) });
-    $('g-dice').textContent = r.ok ? 'Guardado. Se nota a partir del próximo lote.' : 'Deja al menos un tema, un medio y un estilo.';
-  } catch { $('g-dice').textContent = 'No se ha podido guardar.'; }
+    const r = await fetch('/api/ajustes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ temas: ids('temas', true), mis_temas: escrito('g-temas'), sin_medios: ids('medios', false), mis_medios: escrito('g-medios'), estilos: ids('estilos', true), propios: escrito('g-propios'), tope_gb: +$('g-tope').value || 20 }) });
+    $('g-dice').textContent = r.ok ? 'Saved. You will notice it from the next batch.' : 'Keep at least one topic and one style.';
+  } catch { $('g-dice').textContent = 'Could not save.'; }
 };
 // Cómo va la última petición hecha desde este navegador.
 let mia = null;
@@ -385,11 +421,11 @@ async function comoVa() {
     const r = await fetch('/api/peticion/' + encodeURIComponent(id));
     if (r.status === 404) { guarda('peticion', null); return; }
     const p = await r.json();
-    const cuando = (n, m) => n ? 'tras ' + (n === 1 ? 'el bloque que suena y 1 más' : 'el bloque que suena y ' + n + ' más') + (m !== undefined ? ', en unos ' + Math.max(1, m) + ' min' : '') : 'justo después del bloque que suena';
-    t = { aprobada: p.delante ? 'Tu petición espera turno: hay ' + p.delante + ' antes.' : 'Tu petición es la siguiente en prepararse.',
-      usada: 'Tu petición se está preparando.', preparando: 'Tu petición se está preparando. Si estuviera ya lista, sonaría ' + cuando(p.bloques) + '.', pendiente: 'Tu petición está a la espera.',
-      'en cola': 'Tu petición está lista: suena ' + cuando(p.bloques, p.minutos) + '.', sonando: 'Tu petición está sonando.',
-      sonada: 'Tu petición ya ha sonado.', rechazada: 'Tu petición no se ha podido aceptar.', fallida: 'Tu petición no ha salido bien. Prueba con otra.' }[p.estado] || '';
+    const cuando = (n, m) => (n ? 'after this block and ' + n + ' more' : 'right after this block') + (n && m !== undefined ? ', in about ' + Math.max(1, m) + ' min' : '');
+    t = { aprobada: p.delante ? 'Your request is waiting: ' + p.delante + ' before it.' : 'Your request is the next one to be made.',
+      usada: 'Your request is being made.', preparando: 'Your request is being made. If it were ready now, it would play ' + cuando(p.bloques) + '.', pendiente: 'Your request is waiting.',
+      'en cola': 'Your request is ready: it plays ' + cuando(p.bloques, p.minutos) + '.', sonando: 'Your request is playing.',
+      sonada: 'Your request has already played.', rechazada: 'Your request could not be accepted.', fallida: 'Your request did not work out. Try another one.' }[p.estado] || '';
     fin = ['sonada', 'rechazada', 'fallida'].includes(p.estado);
   } catch {}
   $('mi-peticion').textContent = t;
@@ -397,13 +433,13 @@ async function comoVa() {
 }
 comoVa();
 $('forma').onsubmit = async (e) => {
-  e.preventDefault(); $('f-dice').textContent = 'Enviando…';
+  e.preventDefault(); $('f-dice').textContent = 'Sending…';
   try {
     const r = await fetch('/api/peticion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tema: $('f-tema').value, genero: $('f-genero').value, apodo: $('f-apodo').value }) });
     const d = await r.json();
-    $('f-dice').textContent = r.ok ? '' : d.error || 'No se ha podido enviar.';
+    $('f-dice').textContent = r.ok ? '' : d.error || 'Could not send it.';
     if (r.ok) { $('f-tema').value = ''; guarda('peticion', d.id); guarda('apodo', $('f-apodo').value.trim()); panel(''); comoVa(); }
-  } catch { $('f-dice').textContent = 'No se ha podido enviar.'; }
+  } catch { $('f-dice').textContent = 'Could not send it.'; }
 };
 const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const c = $('onda').getContext('2d'), N = 64, datos = new Uint8Array(128);

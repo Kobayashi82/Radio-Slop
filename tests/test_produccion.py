@@ -206,16 +206,16 @@ def test_peticion_de_solo_charla(pro, monkeypatch):
 def test_votos(pro, tmp_path):
     f = tmp_path / "x.mp3"
     f.write_bytes(b"x")
-    for n, gen in (("a", "slowcore"), ("b", "ska alegre")):
+    for n, gen in (("a", "slowcore"), ("b", "happy ska")):
         pro.alm.anadir(f, "cancion", n, 10, info={"genero": gen}, pid=n)
     assert not pro.alm.votar("a", 1)  # aún no ha sonado
     for _ in range(2):
         pro.alm.empezar(pro.alm.cola()[0], False)
     assert pro.alm.votar("a", 1) and pro.alm.votar("b", -1) and pro.alm.voto("b") == -1
     g_ = pro.alm.gusto()
-    assert g_["slowcore"] > 1 > g_["ska alegre"] > 0
+    assert g_["slowcore"] > 1 > g_["happy ska"] > 0
     assert {pro.alm.siguiente(0)[0]["id"] for _ in range(20)} == {"a"}
-    assert pro.alm.votar("b", 0) and pro.alm.voto("b") == 0 and "ska alegre" not in pro.alm.gusto()
+    assert pro.alm.votar("b", 0) and pro.alm.voto("b") == 0 and "happy ska" not in pro.alm.gusto()
 
 
 def test_cruce_descarta_lo_que_no_dice_el_titulo():

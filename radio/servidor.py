@@ -78,7 +78,7 @@ def crear(cfg: Config) -> FastAPI:
                 emisor.salir(cola)
 
         if emisor.oyentes >= cfg.max_oyentes:
-            return Response("Aforo completo", status_code=503, headers={"Retry-After": "30"})
+            return Response("Full house", status_code=503, headers={"Retry-After": "30"})
         return StreamingResponse(flujo(), media_type="audio/ogg" if formato == "opus" else "audio/mpeg", headers={
             "Cache-Control": "no-store", "X-Accel-Buffering": "no", "icy-name": "Radio Slop"})
 

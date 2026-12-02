@@ -10,45 +10,45 @@ def _g(nombre, estilo, peso=2, instrumental=False, activo=True):
 GENEROS = [
     _g("slowcore", "slow ambient dream pop, slowcore, reverb-drenched clean electric guitar, soft brushed drums, warm bass, whispery "
        "androgynous male vocal, intimate, nocturnal", 4),
-    _g("indie nórdico", "atmospheric indie electronica, icelandic post-rock mood, fragile falsetto male vocal, soft synth pads, sparse piano, "
+    _g("nordic indie", "atmospheric indie electronica, icelandic post-rock mood, fragile falsetto male vocal, soft synth pads, sparse piano, "
        "distant electronic beat, swelling strings, vast, cinematic", 4),
     _g("dream pop", "dream pop, shimmering synth arpeggio, slide guitar, drum machine, hazy low female vocal, nostalgic, spacey", 4),
     _g("bedroom pop", "lo-fi bedroom indie, jangly chorus guitar, simple drum machine, melodic bass, shy double-tracked male vocal, "
        "wistful, tape warmth", 4),
-    _g("electro pop francés", "french electro pop, pulsing analog synth bass, hypnotic arpeggios, four on the floor, airy female vocal, "
+    _g("french electro pop", "french electro pop, pulsing analog synth bass, hypnotic arpeggios, four on the floor, airy female vocal, "
        "euphoric and melancholic", 4),
-    _g("electrónica hipnótica", "hypnotic downtempo electro, warm analog synths, steady mid-tempo beat, breathy half-spoken female vocal, "
+    _g("hypnotic electronica", "hypnotic downtempo electro, warm analog synths, steady mid-tempo beat, breathy half-spoken female vocal, "
        "sensual, summer night", 4),
-    _g("synthwave nocturno", "retro synthwave, french electro, analog bass, gated drums, vocoder backing, cool breathy female vocal, neon "
+    _g("night synthwave", "retro synthwave, french electro, analog bass, gated drums, vocoder backing, cool breathy female vocal, neon "
        "night drive", 3),
     _g("shoegaze", "shoegaze, wall of fuzzy guitars, buried ethereal female vocal, steady drums, dreamy, overwhelming", 2),
-    _g("folk íntimo", "intimate indie folk, fingerpicked acoustic guitar, soft male vocal, brushed drums, distant pedal steel, warm", 3),
-    _g("pop psicodélico", "psychedelic pop, phased drums, fat synth bass, falsetto male vocal, groovy, sun-drenched", 3),
-    _g("indie melancólico", "lo-fi indie rock, reverberated surf guitar, minimal drums, raw melancholic male vocal, lonely, slow build", 3),
+    _g("intimate folk", "intimate indie folk, fingerpicked acoustic guitar, soft male vocal, brushed drums, distant pedal steel, warm", 3),
+    _g("psychedelic pop", "psychedelic pop, phased drums, fat synth bass, falsetto male vocal, groovy, sun-drenched", 3),
+    _g("melancholic indie", "lo-fi indie rock, reverberated surf guitar, minimal drums, raw melancholic male vocal, lonely, slow build", 3),
     _g("trip hop", "trip hop, dusty drum break, deep bass, rhodes, smoky female vocal, rainy, cinematic", 2),
     _g("new wave", "80s new wave, chorus guitar, driving bass, synth strings, cool male vocal, bittersweet", 2),
-    _g("pop barroco", "baroque art pop, pounding drums, harp, big reverb, dramatic soaring female vocal, anthemic", 1),
+    _g("baroque pop", "baroque art pop, pounding drums, harp, big reverb, dramatic soaring female vocal, anthemic", 1),
     _g("indie rock", "indie rock, interlocking clean guitars, tight drums, lazy cool male vocal, catchy, upbeat", 2),
     _g("jangle pop", "jangle pop, bright fuzzy guitars, sweet female vocal, noisy chorus, nostalgic, sunny", 2),
-    _g("funk electrónico", "french touch nu-disco, funky guitar, filtered bass, robot vocoder and male vocal, late night dance floor", 2),
-    _g("balada de piano", "piano ballad, close-miked male vocal, slow crescendo, strings, heartbreaking", 2),
-    _g("rock clásico", "70s classic rock, warm overdriven guitars, hammond organ, slide guitar solo, soulful male vocal, road trip", 1),
-    _g("jazz vocal", "1950s vocal jazz, upright bass, brushed drums, piano, smoky female vocal, playful, vintage recording", 1),
-    _g("pop de los 60", "early 60s girl group pop, strings, castanets, tambourine, sweet sad female vocal, echo chamber", 1),
-    _g("alt rock de los 90", "90s alternative rock, crunchy guitars, dynamic verse and chorus, raspy female vocal, defiant", 1),
-    _g("soul lento", "slow soul, hammond organ, gentle horns, intimate female vocal, vinyl warmth", 1),
-    _g("ska alegre", "third wave ska, horns, offbeat guitar, walking bass, gravelly male vocal, joyful", 1),
-    _g("instrumental indie", "instrumental, dreamy lo-fi indie, slow reverb-soaked clean electric guitars, simple laid-back drums, warm bass, "
+    _g("electronic funk", "french touch nu-disco, funky guitar, filtered bass, robot vocoder and male vocal, late night dance floor", 2),
+    _g("piano ballad", "piano ballad, close-miked male vocal, slow crescendo, strings, heartbreaking", 2),
+    _g("classic rock", "70s classic rock, warm overdriven guitars, hammond organ, slide guitar solo, soulful male vocal, road trip", 1),
+    _g("vocal jazz", "1950s vocal jazz, upright bass, brushed drums, piano, smoky female vocal, playful, vintage recording", 1),
+    _g("60s pop", "early 60s girl group pop, strings, castanets, tambourine, sweet sad female vocal, echo chamber", 1),
+    _g("90s alt rock", "90s alternative rock, crunchy guitars, dynamic verse and chorus, raspy female vocal, defiant", 1),
+    _g("slow soul", "slow soul, hammond organ, gentle horns, intimate female vocal, vinyl warmth", 1),
+    _g("happy ska", "third wave ska, horns, offbeat guitar, walking bass, gravelly male vocal, joyful", 1),
+    _g("indie instrumental", "instrumental, dreamy lo-fi indie, slow reverb-soaked clean electric guitars, simple laid-back drums, warm bass, "
        "hazy, melancholic, late night, no vocals", 0.8, True),
-    _g("instrumental electrónica", "instrumental, melodic french electronica, warm analog synth arpeggios, steady soft kick, emotional rising "
+    _g("electronic instrumental", "instrumental, melodic french electronica, warm analog synth arpeggios, steady soft kick, emotional rising "
        "chords, lush pads, nostalgic, uplifting, travelling, no vocals", 0.8, True),
-    _g("instrumental hipnótica", "instrumental, hypnotic french electro, round pulsing bass, steady mid-tempo beat, minimal warm synths, sensual, "
+    _g("hypnotic instrumental", "instrumental, hypnotic french electro, round pulsing bass, steady mid-tempo beat, minimal warm synths, sensual, "
        "dreamy, slow build, no vocals", 0.8, True),
-    _g("instrumental de campo", "instrumental, calm ambient orchestral video game music, solo soft piano with long pauses, distant flute, "
+    _g("meadow instrumental", "instrumental, calm ambient orchestral video game music, solo soft piano with long pauses, distant flute, "
        "warm string pad, harp, sparse, tender, wide open field at dawn, no drums, 60 bpm", 0.4, True),
-    _g("instrumental de cuna", "instrumental, gentle lullaby, ocarina melody, music box, soft harp arpeggios, felt piano, reverb, nostalgic "
+    _g("lullaby instrumental", "instrumental, gentle lullaby, ocarina melody, music box, soft harp arpeggios, felt piano, reverb, nostalgic "
        "fantasy adventure, peaceful, slow waltz, no drums, 66 bpm", 0.4, True),
-    _g("instrumental ambiental", "instrumental, ambient post-rock, slow swelling guitars, soft synth pads, distant piano, floating, snow, "
+    _g("ambient instrumental", "instrumental, ambient post-rock, slow swelling guitars, soft synth pads, distant piano, floating, snow, "
        "no vocals, 70 bpm", 0.4, True),
 ] + [_g(n, e, 2, False, False) for n, e in [  # apagados mientras no se enciendan en la web
     ("lo-fi", "lo-fi chill, rhodes piano, vinyl crackle, soft drums, sleepy female vocal"),
@@ -56,16 +56,20 @@ GENEROS = [
     ("house", "deep house, four on the floor, warm pads, female vocal"),
     ("hip hop", "boom bap hip hop, jazzy piano sample, deep bass, laid-back male rap vocal"),
     ("reggae", "roots reggae, offbeat guitar, organ, deep bass, warm male vocal"),
-    ("flamenco fusión", "modern flamenco fusion, spanish guitar, palmas, passionate female vocal"),
-    ("música disco", "70s disco, string section, funky guitar, powerful female vocal"),
-    ("punk pop", "pop punk, fast power chords, energetic drums, snotty male vocal"),
+    ("flamenco fusion", "modern flamenco fusion, spanish guitar, palmas, passionate female vocal"),
+    ("disco", "70s disco, string section, funky guitar, powerful female vocal"),
+    ("pop punk", "pop punk, fast power chords, energetic drums, snotty male vocal"),
     ("heavy metal", "heavy metal, twin guitars, double bass drums, powerful male vocal"),
     ("country folk", "country folk, acoustic guitar, banjo, harmonica, male vocal"),
     ("swing", "big band swing, brass, upright bass, charismatic male vocal"),
     ("post-punk", "post-punk, driving bass, icy guitars, deep male vocal, dark, danceable"),
     ("ambient vocal", "ambient, slow evolving pads, wordless ethereal female vocals, vast reverb"),
-    ("reguetón", "reggaeton, dembow beat, synth plucks, male vocal"),
+    ("reggaeton", "reggaeton, dembow beat, synth plucks, male vocal"),
 ]]
+# Cómo se agrupan en los ajustes; lo que no está en ninguno es tranquilo.
+MOVIDOS = {"new wave", "baroque pop", "indie rock", "jangle pop", "electronic funk", "classic rock", "90s alt rock", "happy ska", "60s pop",
+           "vocal jazz", "shoegaze", "house", "hip hop", "reggae", "flamenco fusion", "disco", "pop punk", "heavy metal", "country folk", "swing",
+           "post-punk", "reggaeton", "psychedelic pop", "night synthwave"}
 TEMAS = [
     "driving home alone after a party, the city asleep", "carrying something heavy across an empty country for someone far away",
     "a satellite that keeps saying hello after everyone forgot it", "a night drive with someone you will not see again",

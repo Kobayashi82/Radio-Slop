@@ -36,8 +36,8 @@ final class Version {
             dicho = nuevo;
             a.runOnUiThread(() -> {
                 if (a.isFinishing()) return;
-                new AlertDialog.Builder(a).setTitle("Hay una versión nueva").setMessage("Radio Slop " + v.optString("version"))
-                        .setPositiveButton("Actualizar", (d, w) -> empieza(a, red, base)).setNegativeButton("Luego", null).show();
+                new AlertDialog.Builder(a).setTitle("New version available").setMessage("Radio Slop " + v.optString("version"))
+                        .setPositiveButton("Update", (d, w) -> empieza(a, red, base)).setNegativeButton("Later", null).show();
             });
         } catch (Exception ignored) { }
     }
@@ -46,18 +46,18 @@ final class Version {
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
             dicho = 0;
             mirado = 0;
-            Toast.makeText(a, "Permite instalar desde Radio Slop y vuelve.", Toast.LENGTH_LONG).show();
+            Toast.makeText(a, "Allow installing from Radio Slop and come back.", Toast.LENGTH_LONG).show();
             a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
             return;
         }
-        Toast.makeText(a, "Descargando…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(a, "Downloading…", Toast.LENGTH_SHORT).show();
         Context c = a.getApplicationContext();
         new Thread(() -> {
             try {
                 instala(a, c, red, base);
             } catch (Exception e) {
                 dicho = 0;
-                a.runOnUiThread(() -> Toast.makeText(c, "No se ha podido actualizar.", Toast.LENGTH_LONG).show());
+                a.runOnUiThread(() -> Toast.makeText(c, "Could not update.", Toast.LENGTH_LONG).show());
             }
         }).start();
     }

@@ -45,10 +45,10 @@ class Peticiones:
 
     def nueva(self, ip: str, tema: str, genero: str = "", apodo: str = "") -> int:
         if ENLACE.search(str(tema or "")) or ENLACE.search(str(apodo or "")):
-            raise Rechazo("Sin enlaces ni menciones, por favor.")
+            raise Rechazo("No links or mentions, please.")
         tema, apodo = limpiar(tema, 160), limpiar(apodo, 20)
         if len(tema) < 4:
-            raise Rechazo("Cuéntanos un poco más.")
+            raise Rechazo("Tell us a bit more.")
         genero = genero if genero in NOMBRES or genero == "@charla" else ""
         origen = hashlib.sha256(_sal + ip.encode()).hexdigest()[:16]
         ahora = time.time()
@@ -56,7 +56,7 @@ class Peticiones:
             def cuenta(donde, *a):
                 return self._db.execute(f"SELECT COUNT(*) FROM peticiones WHERE {donde}", a).fetchone()[0]
             if cuenta("estado='aprobada'") >= MAX_PENDIENTES:
-                raise Rechazo("Hay muchas peticiones en cola. Prueba más tarde.")
+                raise Rechazo("There are too many requests waiting. Try again later.")
             return self._db.execute("INSERT INTO peticiones(creada,origen,tema,genero,apodo,estado) VALUES (?,?,?,?,?,'aprobada')",
                                     (ahora, origen, tema, genero, apodo)).lastrowid
 

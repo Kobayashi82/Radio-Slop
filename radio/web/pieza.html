@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -29,11 +29,11 @@
 </head>
 <body>
 <main>
-  <a href="/">Radio Slop en directo</a>
+  <a href="/">Radio Slop live</a>
   <h1 id="titulo"></h1>
   <div class="suave" id="dato"></div>
   <audio id="audio" controls preload="metadata"></audio>
-  <a class="boton" id="descargar">Descargar</a>
+  <a class="boton" id="descargar">Download</a>
   <ul id="fuentes"></ul>
   <div id="texto"></div>
 </main>
@@ -45,9 +45,9 @@ const el = (t, x) => { const e = document.createElement(t); e.textContent = x; r
   document.title = p.titulo + ' · Radio Slop';
   $('titulo').textContent = p.titulo;
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: p.titulo, artist: 'Radio Slop', artwork: [{ src: '/icono.png', sizes: '512x512', type: 'image/png' }] });
-  $('dato').textContent = [p.tipo === 'cancion' ? 'Canción' : 'Al micrófono', p.genero, Math.floor(p.duracion / 60) + ':' + String(Math.round(p.duracion % 60)).padStart(2, '0')].filter(Boolean).join(' · ');
+  $('dato').textContent = [p.tipo === 'cancion' ? 'Song' : 'On the mic', p.genero, Math.floor(p.duracion / 60) + ':' + String(Math.round(p.duracion % 60)).padStart(2, '0')].filter(Boolean).join(' · ');
   if (p.audio) { $('audio').src = '/audio/' + p.id; $('descargar').href = '/audio/' + p.id + '?descargar=1'; }
-  else { $('audio').hidden = $('descargar').hidden = true; $('dato').textContent += ' · el audio ya se ha borrado para ahorrar espacio'; }
+  else { $('audio').hidden = $('descargar').hidden = true; $('dato').textContent += ' · the audio has been deleted to save space'; }
   $('fuentes').append(...(p.fuentes || []).filter((f) => /^https?:\/\//.test(f.url)).map((f) => {
     const li = el('li', ''), a = el('a', f.medio + ': ' + f.titulo); a.href = f.url; a.rel = 'noopener nofollow'; a.target = '_blank'; li.append(a); return li;
   }));

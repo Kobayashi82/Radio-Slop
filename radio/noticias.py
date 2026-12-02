@@ -4,26 +4,61 @@ import logging
 import re
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 
 import httpx
 
 log = logging.getLogger("radio.noticias")
+# Medio: dirección y temas de los que suele hablar.
 FUENTES = {
-    "PC Gamer": "https://www.pcgamer.com/rss/",
-    "The Register": "https://www.theregister.com/headlines.atom",
-    "Futurism": "https://futurism.com/feed",
-    "GamesRadar": "https://www.gamesradar.com/rss/",
-    "Tom's Hardware": "https://www.tomshardware.com/feeds/all",
-    "Ars Technica": "https://feeds.arstechnica.com/arstechnica/index",
-    "404 Media": "https://www.404media.co/rss/",
-    "Rock Paper Shotgun": "https://www.rockpapershotgun.com/feed",
-    "Eurogamer": "https://www.eurogamer.net/feed",
-    "Space.com": "https://www.space.com/feeds/all",
-    "Live Science": "https://www.livescience.com/feeds/all",
-    "Hackaday": "https://hackaday.com/feed/",
-    "Open Culture": "https://www.openculture.com/feed",
-    "Atlas Obscura": "https://www.atlasobscura.com/feeds/latest",
+    "PC Gamer": ("https://www.pcgamer.com/rss/", "games"),
+    "GamesRadar": ("https://www.gamesradar.com/rss/", "games"),
+    "Rock Paper Shotgun": ("https://www.rockpapershotgun.com/feed", "games"),
+    "Eurogamer": ("https://www.eurogamer.net/feed", "games"),
+    "Siliconera": ("https://www.siliconera.com/feed/", "games"),
+    "Destructoid": ("https://www.destructoid.com/feed/", "games"),
+    "Aftermath": ("https://aftermath.site/rss", "games internet"),
+    "Time Extension": ("https://www.timeextension.com/feeds/latest", "games"),
+    "Retro Dodo": ("https://retrododo.com/feed/", "games"),
+    "Futurism": ("https://futurism.com/feed", "ai tech science"),
+    "MIT Technology Review": ("https://www.technologyreview.com/feed/", "ai tech science"),
+    "The Register": ("https://www.theregister.com/headlines.atom", "ai tech security"),
+    "Ars Technica": ("https://feeds.arstechnica.com/arstechnica/index", "ai tech science space"),
+    "404 Media": ("https://www.404media.co/rss/", "ai tech internet security"),
+    "Techdirt": ("https://www.techdirt.com/feed/", "tech internet"),
+    "Tom's Hardware": ("https://www.tomshardware.com/feeds/all", "ai tech"),
+    "TechRadar": ("https://www.techradar.com/feeds/articletype/news", "ai tech security"),
+    "Krebs on Security": ("https://krebsonsecurity.com/feed/", "security"),
+    "IEEE Spectrum": ("https://spectrum.ieee.org/feeds/feed.rss", "ai tech science"),
+    "Hackaday": ("https://hackaday.com/feed/", "maker tech"),
+    "Adafruit": ("https://blog.adafruit.com/feed/", "maker"),
+    "Live Science": ("https://www.livescience.com/feeds/all", "science nature history"),
+    "Big Think": ("https://bigthink.com/feed/", "science mind"),
+    "Space.com": ("https://www.space.com/feeds/all", "space"),
+    "EarthSky": ("https://earthsky.org/feed/", "space nature"),
+    "NASASpaceflight": ("https://www.nasaspaceflight.com/feed/", "space"),
+    "Cinemablend": ("https://www.cinemablend.com/feeds/all", "film"),
+    "Den of Geek": ("https://www.denofgeek.com/feed/", "film games"),
+    "NME": ("https://www.nme.com/feed", "music film"),
+    "MusicRadar": ("https://www.musicradar.com/feeds/all", "music"),
+    "Louder": ("https://www.loudersound.com/feeds/all", "music"),
+    "Guitar World": ("https://www.guitarworld.com/feeds/all", "music"),
+    "Literary Hub": ("https://lithub.com/feed/", "books"),
+    "Open Culture": ("https://www.openculture.com/feed", "books art history"),
+    "HistoryExtra": ("https://www.historyextra.com/feed/", "history"),
+    "Colossal": ("https://www.thisiscolossal.com/feed/", "art"),
+    "Dezeen": ("https://www.dezeen.com/feed/", "art"),
+    "designboom": ("https://www.designboom.com/feed/", "art"),
+    "Cool Hunting": ("https://coolhunting.com/feed/", "art curious"),
+    "Digital Camera World": ("https://www.digitalcameraworld.com/feeds/all", "photo"),
+    "The Drive": ("https://www.thedrive.com/feed", "cars"),
+    "Defector": ("https://defector.com/feed", "sport internet"),
+    "Cycling Weekly": ("https://www.cyclingweekly.com/feeds/all", "sport"),
+    "Atlas Obscura": ("https://www.atlasobscura.com/feeds/latest", "curious history"),
+    "Laughing Squid": ("https://laughingsquid.com/feed/", "curious internet"),
+    "Neatorama": ("https://www.neatorama.com/feed/", "curious internet"),
+    "Know Your Meme": ("https://knowyourmeme.com/newsfeed.rss", "internet"),
 }
 POR_MEDIO = 7  # los que publican mucho no se comen a los demás
 # Solo para buscar lo que se pide.
@@ -78,19 +113,18 @@ def leer(xml: bytes, medio: str) -> list[dict]:
     return salida
 
 
-def descargar(sin: list[str] = (), horas: float = HORAS, por_medio: int = 0, mas: dict | None = None) -> list[dict]:
+def descargar(direcciones: dict[str, str], horas: float = HORAS, por_medio: int = POR_MEDIO) -> list[dict]:
     """Noticias recientes, de la más nueva a la más vieja, sin repetir asunto entre medios."""
-    todas: list[dict] = []
-    with httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"}) as c:
-        for medio, url in {**FUENTES, **(mas or {})}.items():
-            if medio in sin:
-                continue
-            try:
-                r = c.get(url)
-                r.raise_for_status()
-                todas += sorted(leer(r.content, medio), key=lambda n: -n["fecha"])[:por_medio or POR_MEDIO]
-            except (httpx.HTTPError, ET.ParseError) as e:
-                log.warning("%s: %r", medio, e)
+    def uno(medio, url, c):
+        try:
+            r = c.get(url)
+            r.raise_for_status()
+            return sorted(leer(r.content, medio), key=lambda n: -n["fecha"])[:por_medio]
+        except (httpx.HTTPError, httpx.InvalidURL, ET.ParseError, ValueError) as e:
+            log.warning("%s: %r", medio, e)
+            return []
+    with httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"}) as c, ThreadPoolExecutor(8) as p:
+        todas = [n for l in p.map(lambda x: uno(*x, c), direcciones.items()) for n in l]
     ahora = time.time()
     todas = sorted((n for n in todas if ahora - horas * 3600 < n["fecha"] <= ahora + 3600), key=lambda n: -n["fecha"])
     unicas: list[dict] = []

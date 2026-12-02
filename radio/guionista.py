@@ -516,10 +516,10 @@ def cancion(m: Modelo, genero: dict, tema: str, evitar: list[str], azar: random.
     for i in range(6):
         if genero["instrumental"]:
             t = m.texto("You name instrumental pieces: 2 to 4 plain, evocative words. Never neon, shadows, echoes or whispers.",
-                        f"A piece inspired by: {tema}. Style: {genero['nombre']}. Only the title.", maximo=20, temperatura=1.0)
+                        f"A piece inspired by: {tema}. Style: {genero['estilo'].split(',')[1].strip()}. Only the title.", maximo=20, temperatura=1.0)
             titulo, letra, f = t.splitlines()[0], "[Instrumental]", 0
         else:
-            quien = LETRISTA if genero["nombre"] != "a petición" else LETRISTA.replace(
+            quien = LETRISTA if genero["nombre"] != "on request" else LETRISTA.replace(
                 "slow, intimate indie music", f"this kind of music, and faithful to its mood ({genero['estilo']})").replace(
                 ", few lines, lots of space, repetition that hurts a little", ", catchy repetition")
             x = m.texto(quien, f"Write a {genero['estilo'].split(',')[0]} song about: {tema}. First line: the title only, 1 to 5 words"

@@ -91,9 +91,8 @@ class Productor:
                "--spec-draft-n-min", "0", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0", "--jinja", "-fa", "on",
                "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--parallel", "1", "-ngl", "99", "-c", "16384",
                "--host", "127.0.0.1", "--port", c.puerto_llm]
-        gustos = ajustes.leer(self.cfg.datos)
         con_noticias = cuantos and not self.peticiones.siguiente()
-        frescas = noticias.descargar(gustos["sin_medios"]) if con_noticias else []
+        frescas = noticias.descargar(ajustes.medios(self.cfg.datos)) if con_noticias else []
         viejas = [(f["url"], f["titulo"]) for f in self.db.execute("SELECT * FROM noticias ORDER BY usada DESC LIMIT 300")]
         urls = {u for u, _ in viejas}
 
@@ -104,15 +103,16 @@ class Productor:
         with servidor(cmd, c.bonsai, self.cfg.datos / "logs/bonsai.log", f"http://127.0.0.1:{c.puerto_llm}/health",
                       self.parar):
             m = guionista.Modelo(c.puerto_llm, self.parar)
-            candidatas = []
+            candidatas, asuntos = [], ajustes.asuntos(self.cfg.datos)
             if con_noticias:
                 try:
-                    candidatas = guionista.clasificar(m, sin_usar(frescas)[:45],
-                                                      {t: ajustes.TEMAS[t][1] for t in gustos["temas"]})
+                    # Una muestra de todos los medios: si no, los que más publican ocuparían la lista.
+                    libres = sin_usar(frescas)
+                    candidatas = guionista.clasificar(m, self.azar.sample(libres, min(48, len(libres))), asuntos)
                     viejos = [p for b in self._bloques("ORDER BY n DESC LIMIT 12") for p in b["plan"]["temas"] + [b["plan"]["asunto"]]]
-                    ejemplos = self.azar.sample
+                    ejemplos, mios = self.azar.sample, [v for k, v in asuntos.items() if k.startswith("own")]
                     self.temas = guionista.ocurrencias(m, "situations for intimate songs", ejemplos(programador.TEMAS, 8), viejos)
-                    self.debates = guionista.ocurrencias(m, "silly questions for two friends to argue about", ejemplos(programador.DEBATES, 6), viejos)
+                    self.debates = guionista.ocurrencias(m, "silly questions for two friends to argue about" + (f", some of them about {', '.join(mios)}" if mios else ""), ejemplos(programador.DEBATES, 6), viejos)
                 except InterruptedError:
                     raise
                 except Exception as e:
@@ -169,7 +169,9 @@ class Productor:
                 plan["generos"], plan["temas"], plan["duraciones"] = [], [], []
                 if x["tema"]:
                     # Lo pedido puede tener unos días y estar en cualquier medio.
-                    todas = noticias.descargar(horas=24 * 14, por_medio=200, mas=noticias.MAS_FUENTES)
+                    todas = noticias.descargar(
+                        {**{m: u for m, (u, _) in noticias.FUENTES.items()}, **ajustes.medios(self.cfg.datos), **noticias.MAS_FUENTES},
+                        horas=24 * 14, por_medio=200)
                     nota = guionista.escoger(m, f"{x['tema']} ({pet['tema']})", noticias.buscar(x["tema"], todas))
                     if nota:
                         log.info("petición: encaja «%s»", nota["titulo"])
@@ -185,7 +187,7 @@ class Productor:
                                                 + (plan["asunto"] or nota["titulo"]))
             genero = generos[nombre]
             if pet and pet["estilo"] and not pet["genero"]:
-                genero = {**genero, "nombre": "a petición", "estilo": pet["estilo"], "instrumental": False}
+                genero = {**genero, "nombre": "on request", "estilo": pet["estilo"], "instrumental": False}
             x = guionista.cancion(m, genero, tema, titulos, self.azar, pet["idioma"] if pet and propio else "en")
             titulos.insert(0, x["titulo"])
             canciones.append({**x, "duracion": dur, "actual": propio and bool(nota)})

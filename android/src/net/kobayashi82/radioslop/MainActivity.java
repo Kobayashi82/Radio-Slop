@@ -105,24 +105,24 @@ public class MainActivity extends Activity {
         t.setTextSize(34);
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         TextView s = new TextView(this);
-        s.setText("Dirección de la radio");
+        s.setText("Station address");
         s.setTextColor(0xffb3a491);
         s.setPadding(0, p / 2, 0, 0);
         EditText e = new EditText(this);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         e.setSingleLine();
-        e.setHint("radio.ejemplo.net");
+        e.setHint("radio.example.net");
         e.setHintTextColor(0xff6d6255);
         e.setTextColor(0xfff5ecdf);
         e.setBackgroundTintList(ColorStateList.valueOf(0xffff6a3d));
         e.setText(red.publica());
         Button b = new Button(this);
-        b.setText("Entrar");
+        b.setText("Connect");
         b.setTextColor(0xff16130f);
         b.setBackgroundTintList(ColorStateList.valueOf(0xffff6a3d));
         b.setOnClickListener(v -> {
             String u = Red.limpia(e.getText().toString());
-            if (u.isEmpty()) { e.setError("No parece una dirección válida. Fuera de casa tiene que ser https."); return; }
+            if (u.isEmpty()) { e.setError("That does not look like a valid address. Outside your home network it must be https."); return; }
             if (!u.equals(red.publica())) red.publica(u);
             RadioService.base = "";
             arrancado = false;
@@ -181,7 +181,7 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (!r.isForMainFrame()) return;
                 v.loadData("<meta name=viewport content='width=device-width'><body style='background:#16130f;color:#b3a491;font:16px sans-serif;padding:32px'>"
-                        + "<h2 style='color:#f5ecdf'>No se llega a la radio</h2>Puede que esté apagada o que no haya conexión. Se volverá a probar sola.", "text/html; charset=utf-8", null);
+                        + "<h2 style='color:#f5ecdf'>Can't reach the station</h2>It may be off, or there is no connection. It will try again by itself.", "text/html; charset=utf-8", null);
                 hilo.postDelayed(() -> { if (visible && web == v) ir(true); }, 5000);
             }
         });
@@ -225,13 +225,13 @@ public class MainActivity extends Activity {
         if (pm.isIgnoringBatteryOptimizations(getPackageName())) return;
         if (getPreferences(Context.MODE_PRIVATE).getBoolean("bateria", false)) return;
         getPreferences(Context.MODE_PRIVATE).edit().putBoolean("bateria", true).apply();
-        new AlertDialog.Builder(this).setTitle("Con la pantalla apagada")
-                .setMessage("Para que la radio no se corte, permite que funcione sin restricciones de batería.")
-                .setPositiveButton("Permitir", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("With the screen off")
+                .setMessage("To keep the radio playing, let it run without battery restrictions.")
+                .setPositiveButton("Allow", (d, w) -> {
                     try {
                         startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
                     } catch (Exception ignored) { }
-                }).setNegativeButton("Ahora no", null).show();
+                }).setNegativeButton("Not now", null).show();
     }
 
     /** Lo que la web puede pedirle a la app. */

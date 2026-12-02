@@ -81,8 +81,8 @@ public class RadioService extends Service {
         wifi = ((WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE)).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "radioslop:wifi");
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(new NotificationChannel("suena", "Lo que suena", NotificationManager.IMPORTANCE_LOW));
-            nm.createNotificationChannel(new NotificationChannel("entrar", "Volver a entrar", NotificationManager.IMPORTANCE_DEFAULT));
+            nm.createNotificationChannel(new NotificationChannel("suena", "Now playing", NotificationManager.IMPORTANCE_LOW));
+            nm.createNotificationChannel(new NotificationChannel("entrar", "Sign in again", NotificationManager.IMPORTANCE_DEFAULT));
         }
         sesion = new MediaSession(this, "RadioSlop");
         sesion.setCallback(new MediaSession.Callback() {
@@ -263,7 +263,7 @@ public class RadioService extends Service {
         stopForeground(true);
         Notification.Builder n = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "entrar") : new Notification.Builder(this);
         getSystemService(NotificationManager.class).notify(ENTRAR, n.setSmallIcon(R.drawable.ic_radio).setContentTitle("Radio Slop")
-                .setContentText("Toca para volver a entrar y seguir escuchando.").setContentIntent(abrir()).setAutoCancel(true).build());
+                .setContentText("Tap to sign in again and keep listening.").setContentIntent(abrir()).setAutoCancel(true).build());
     }
 
     // -- Notificación y sesión
@@ -295,7 +295,7 @@ public class RadioService extends Service {
                 .setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(false)
                 .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.drawable.portada))
                 .addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, quiero ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play),
-                        quiero ? "Parar" : "Escuchar", orden(quiero ? PARA : SUENA)).build())
+                        quiero ? "Stop" : "Listen", orden(quiero ? PARA : SUENA)).build())
                 .setStyle(new Notification.MediaStyle().setMediaSession(sesion.getSessionToken()).setShowActionsInCompactView(0));
         return n.build();
     }

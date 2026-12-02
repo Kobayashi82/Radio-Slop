@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Peticiones · Radio Slop</title>
+<title>Requests · Radio Slop</title>
 <style>
   body { margin: 0; background: #16130f; color: #f5ecdf; font: 16px/1.5 system-ui, sans-serif; }
   main { max-width: 760px; margin: 0 auto; padding: 28px 16px 60px; }
@@ -16,7 +16,7 @@
 </style>
 </head>
 <body>
-<main><h1>Peticiones</h1><div id="lista"></div></main>
+<main><h1>Requests</h1><div id="lista"></div></main>
 <script>
 const el = (t, x, c) => { const e = document.createElement(t); e.textContent = x; if (c) e.className = c; return e; };
 async function pon(id, estado) {
@@ -27,12 +27,12 @@ async function carga() {
   const l = await (await fetch('/api/peticiones')).json();
   document.getElementById('lista').replaceChildren(...(l.length ? l.map((p) => {
     const d = el('div', '', 'p' + (['pendiente', 'aprobada'].includes(p.estado) ? '' : ' hecha'));
-    d.append(el('p', p.tema), el('small', [p.estado, p.genero, p.apodo && 'de ' + p.apodo, new Date(p.creada * 1000).toLocaleString('es')].filter(Boolean).join(' · ')), el('br', ''));
+    d.append(el('p', p.tema), el('small', [{ pendiente: 'pending', aprobada: 'waiting', usada: 'done', rechazada: 'rejected', fallida: 'failed' }[p.estado], p.genero === '@charla' ? 'talk' : p.genero, p.apodo && 'by ' + p.apodo, new Date(p.creada * 1000).toLocaleString('en-GB')].filter(Boolean).join(' · ')), el('br', ''));
     const b = (t, e, c) => { const x = el('button', t, c); x.onclick = () => pon(p.id, e); d.append(x); };
-    if (p.estado !== 'aprobada' && p.estado !== 'usada') b('Aprobar', 'aprobada', 'si');
-    if (p.estado === 'pendiente' || p.estado === 'aprobada') b('Rechazar', 'rechazada');
+    if (p.estado !== 'aprobada' && p.estado !== 'usada') b('Approve', 'aprobada', 'si');
+    if (p.estado === 'pendiente' || p.estado === 'aprobada') b('Reject', 'rechazada');
     return d;
-  }) : [el('p', 'No hay peticiones.')]));
+  }) : [el('p', 'No requests.')]));
 }
 carga(); setInterval(carga, 10000);
 </script>

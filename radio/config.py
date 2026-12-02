@@ -24,7 +24,7 @@ class Config:
     sin_repetir: int = 8
     # Producción: con menos minutos en cola que estos, se prepara otro lote.
     cola_minima: float = 15
-    bloques_por_lote: int = 3
+    bloques_por_lote: int = 4
     bonsai: Path = Path(r"E:\ProjectAI\LLM\Llama-CPP (Bonsai)")
     bonsai_modelo: str = "models/Bonsai 2.5 27B/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf"
     puerto_llm: int = 8190

@@ -2,8 +2,8 @@
 import random
 
 
-def _g(nombre, estilo, peso=2, instrumental=False):
-    return {"nombre": nombre, "estilo": estilo, "peso": peso, "instrumental": instrumental}
+def _g(nombre, estilo, peso=2, instrumental=False, activo=True):
+    return {"activo": activo, "nombre": nombre, "estilo": estilo, "peso": peso, "instrumental": instrumental}
 
 
 # El peso manda: lo tranquilo suena más a menudo; lo movido da aire.
@@ -50,7 +50,22 @@ GENEROS = [
        "fantasy adventure, peaceful, slow waltz, no drums, 66 bpm", 0.4, True),
     _g("instrumental ambiental", "instrumental, ambient post-rock, slow swelling guitars, soft synth pads, distant piano, floating, snow, "
        "no vocals, 70 bpm", 0.4, True),
-]
+] + [_g(n, e, 2, False, False) for n, e in [  # apagados mientras no se enciendan en la web
+    ("lo-fi", "lo-fi chill, rhodes piano, vinyl crackle, soft drums, sleepy female vocal"),
+    ("bossa nova", "bossa nova, nylon guitar, soft percussion, intimate female vocal"),
+    ("house", "deep house, four on the floor, warm pads, female vocal"),
+    ("hip hop", "boom bap hip hop, jazzy piano sample, deep bass, laid-back male rap vocal"),
+    ("reggae", "roots reggae, offbeat guitar, organ, deep bass, warm male vocal"),
+    ("flamenco fusión", "modern flamenco fusion, spanish guitar, palmas, passionate female vocal"),
+    ("música disco", "70s disco, string section, funky guitar, powerful female vocal"),
+    ("punk pop", "pop punk, fast power chords, energetic drums, snotty male vocal"),
+    ("heavy metal", "heavy metal, twin guitars, double bass drums, powerful male vocal"),
+    ("country folk", "country folk, acoustic guitar, banjo, harmonica, male vocal"),
+    ("swing", "big band swing, brass, upright bass, charismatic male vocal"),
+    ("post-punk", "post-punk, driving bass, icy guitars, deep male vocal, dark, danceable"),
+    ("ambient vocal", "ambient, slow evolving pads, wordless ethereal female vocals, vast reverb"),
+    ("reguetón", "reggaeton, dembow beat, synth plucks, male vocal"),
+]]
 TEMAS = [
     "driving home alone after a party, the city asleep", "carrying something heavy across an empty country for someone far away",
     "a satellite that keeps saying hello after everyone forgot it", "a night drive with someone you will not see again",
@@ -88,7 +103,7 @@ GIROS = [
     ("NINA defends the indefensible with total calm and JON is slowly convinced", 2),
     ("JON takes it personally, as an AI, and NINA enjoys it", 2),
 ]
-MOLDES = {"noticia": 7, "debate": 4, "pensamiento": 3, "enlace": 1}
+MOLDES = {"noticia": 8, "debate": 5, "pensamiento": 1, "enlace": 0.4}
 
 
 def elegir(opciones: list, usados: list, azar: random.Random, ventana: int):
@@ -98,7 +113,8 @@ def elegir(opciones: list, usados: list, azar: random.Random, ventana: int):
 
 
 def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, forzado: str | None = None,
-            peticion: dict | None = None) -> dict:
+            peticion: dict | None = None, temas_libres: list[str] | None = None,
+            debates: list[str] | None = None, estilos: list[dict] | None = None) -> dict:
     """pasado: planes anteriores, del más nuevo al más viejo. candidatas: noticias aptas y sin usar."""
     pesos = dict(MOLDES)
     if not candidatas:
@@ -121,17 +137,23 @@ def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, for
     if molde == "noticia":
         plan["noticia"] = azar.choice(candidatas[:4])
     elif molde == "debate":
-        plan["asunto"] = elegir(DEBATES, [p["asunto"] for p in pasado], azar, 14)
+        plan["asunto"] = elegir(debates or DEBATES, [p["asunto"] for p in pasado], azar, 14)
     con_tema = bool(peticion) or molde == "pensamiento" or molde in ("noticia", "debate") and azar.random() < 0.45
-    for i in range(1 if peticion else 2):
+    # Se habla después de cada canción o, como mucho, cada dos.
+    n = 1 if peticion else azar.choice([1, 2])
+    if peticion and peticion["genero"] == "@charla":
+        n = 0
+    for i in range(n):
         # Como mucho una instrumental por bloque, y nunca la que se presenta.
-        inst = any(g["instrumental"] for g in GENEROS if g["nombre"] in plan["generos"])
-        g = elegir([x for x in GENEROS if not x["instrumental"] or (i and not inst)], generos, azar, 12)
+        estilos = estilos or [g for g in GENEROS if g["activo"]]
+        con_voz = [g for g in estilos if not g["instrumental"]] or [g for g in GENEROS if g["activo"] and not g["instrumental"]]
+        inst = any(g["instrumental"] for g in estilos if g["nombre"] in plan["generos"])
+        g = elegir(estilos if i and not inst else con_voz, generos, azar, min(12, max(1, len(con_voz) // 2)))
         if peticion and i == 0 and peticion["genero"]:
-            g = next((x for x in GENEROS if x["nombre"] == peticion["genero"]), g)
+            g = next((x for x in GENEROS + estilos if x["nombre"] == peticion["genero"]), g)
         generos.insert(0, g["nombre"])
         plan["generos"].append(g["nombre"])
-        t = "del bloque" if con_tema and i == 0 and molde != "pensamiento" else elegir(TEMAS, temas, azar, 30)
+        t = "del bloque" if con_tema and i == 0 and molde != "pensamiento" else elegir(temas_libres or TEMAS, temas, azar, 30)
         temas.insert(0, t)
         plan["temas"].append(t)
         plan["duraciones"].append(azar.randint(115, 150))

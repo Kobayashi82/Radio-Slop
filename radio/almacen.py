@@ -104,14 +104,23 @@ class Almacen:
         return [f["titulo"] for f in self._filas(
             "SELECT titulo FROM piezas WHERE tipo='cancion' ORDER BY orden DESC LIMIT ?", n)]
 
-    def adelantar(self, ids: list[str]) -> bool:
-        """Cuela unas piezas lo antes posible entre dos canciones seguidas, donde no rompen ninguna presentación.
+    def hueco(self, menos: list[str] = ()) -> tuple[int, dict | None]:
+        """Cuántas piezas sonarán antes y delante de cuál se puede colar algo sin romper ninguna presentación.
 
         La primera de la cola no se toca: puede estar ya cargada para sonar.
         """
+        cola = [p for p in self.cola() if p["id"] not in menos]
+        for i, (a, b) in enumerate(zip(cola, cola[1:]), 1):
+            suelta = b["tipo"] == "cancion" or not any(
+                t.get("parte") == "salida" for t in json.loads(b["info"]).get("turnos", []))
+            if a["tipo"] == "cancion" and suelta:
+                return i, b
+        return len(cola), None
+
+    def adelantar(self, ids: list[str]) -> bool:
+        """Cuela unas piezas lo antes posible."""
         with self._lock:
-            cola = [p for p in self.cola() if p["id"] not in ids]
-            sitio = next((b for a, b in zip(cola, cola[1:]) if a["tipo"] == b["tipo"] == "cancion"), None)
+            _, sitio = self.hueco(ids)
             if not sitio:
                 return False
             self._db.execute("BEGIN")

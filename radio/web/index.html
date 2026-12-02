@@ -29,16 +29,22 @@
   .estado { font-size: .85rem; color: var(--suave); min-height: 1.4em; }
   .barra { height: 4px; background: var(--linea); }
   .barra i { display: block; height: 100%; width: 0; background: var(--acento); }
-  #ver { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--linea); background: none; color: var(--suave); cursor: pointer; display: grid; place-items: center; }
-  #ver:hover, #ver[aria-expanded=true] { color: var(--acento); border-color: var(--acento); }
-  #ver svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-  #ver[hidden] { display: none; }
+  .boton { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--linea); background: none; color: var(--suave); cursor: pointer; display: grid; place-items: center; }
+  .boton:hover, .boton[aria-expanded=true] { color: var(--acento); border-color: var(--acento); }
+  .boton svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .boton[hidden] { display: none; }
   #completo { max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
   #completo p { margin: 0; padding: 2px 0; color: var(--suave); }
   #completo p.ahora { color: var(--texto); font-weight: 600; }
   #completo h3 { margin: 12px 0 0; font-size: .85rem; color: var(--acento); font-weight: 600; }
-  .vol { display: flex; align-items: center; gap: 12px; padding: 0 20px 20px; color: var(--suave); font-size: .85rem; }
-  .vol input { flex: 1; max-width: 240px; accent-color: var(--acento); }
+  .altavoz { flex: none; display: flex; align-items: center; }
+  #vol { width: 0; margin: 0; opacity: 0; accent-color: var(--acento); transition: width .18s, opacity .18s, margin .18s; }
+  .altavoz:hover #vol, .altavoz:focus-within #vol { width: 110px; margin: 0 0 0 14px; opacity: 1; }
+  @media (hover: none) { #vol { display: none; } }
+  @media (prefers-reduced-motion: reduce) { #vol { transition: none; } }
+  .mando { flex-wrap: wrap; row-gap: 14px; }
+  .botones { display: flex; gap: 8px; margin-left: auto; }
+  .suena { flex: 1 1 200px; }
   section { margin-top: 36px; }
   h2 { font-size: 1.05rem; margin: 0 0 10px; }
   .subs { min-height: 7.4em; padding: 18px 20px 4px; display: grid; align-content: center; text-align: center; }
@@ -46,17 +52,27 @@
   .subs p { margin: 2px 0 0; font-size: clamp(1.15rem, 4.6vw, 1.55rem); line-height: 1.3; font-weight: 600; text-wrap: balance; min-height: 2.6em; }
   .subs p.canta { font-style: italic; }
   ul { list-style: none; margin: 0; padding: 0; }
-  #pedir, #forma button { font: inherit; font-weight: 700; border: 1px solid var(--acento); border-radius: 999px; padding: 9px 20px; background: none; color: var(--acento); cursor: pointer; }
-  #forma button { background: var(--acento); color: var(--fondo); }
-  #forma { margin-top: 14px; padding: 18px 20px 8px; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; }
+  .panel { padding: 16px 20px 18px; border-top: 1px solid var(--linea); }
+  .panel button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; padding: 9px 20px; background: var(--acento); color: var(--fondo); cursor: pointer; }
+  .panel fieldset { border: 0; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .panel legend { padding: 0; margin-bottom: 6px; font-size: .85rem; color: var(--suave); }
+  .chip { position: relative; cursor: pointer; }
+  .chip input { position: absolute; opacity: 0; }
+  .chip span { display: block; padding: 5px 14px; font-size: .9rem; border: 1px solid var(--linea); border-radius: 999px; color: var(--suave); }
+  .chip input:checked + span { border-color: var(--acento); color: var(--texto); }
+  .chip input:focus-visible + span { outline: 2px solid var(--acento); outline-offset: 2px; }
   #forma label { display: block; font-size: .85rem; color: var(--suave); margin-bottom: 12px; }
   #forma textarea, #forma select, #forma input { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; font: inherit; font-size: 1rem; color: var(--texto); background: var(--fondo); border: 1px solid var(--linea); border-radius: 10px; resize: vertical; }
+  #forma :is(textarea, select, input):focus-visible { outline: 0; border-color: var(--acento); }
   #forma .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   @media (max-width: 480px) { #forma .dos { grid-template-columns: 1fr; gap: 0; } }
-  #mi-peticion { margin: 10px 0 0; font-size: .9rem; color: var(--suave); }
+  #mi-peticion { margin: 0; padding: 0 20px 16px; font-size: .9rem; color: var(--suave); }
+  #gustos { max-height: 26rem; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  #gustos textarea { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; font: inherit; color: var(--texto); background: var(--fondo); border: 1px solid var(--linea); border-radius: 10px; resize: vertical; }
+  #gustos textarea:focus-visible { outline: 0; border-color: var(--acento); }
+  #gustos label.ancha { display: block; font-size: .85rem; color: var(--suave); }
   #mi-peticion:empty { display: none; }
-  #forma p { font-size: .85rem; color: var(--suave); }
-  #hist { max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  #hist { max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; padding: 8px 20px 14px; border-top: 1px solid var(--linea); scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
   #hist li { display: flex; gap: 14px; padding: 7px 0; }
   #hist time { flex: none; width: 3.2em; color: var(--suave); font-variant-numeric: tabular-nums; }
   #hist span { min-width: 0; overflow-wrap: anywhere; }
@@ -64,7 +80,6 @@
   a { color: var(--acento); }
   #hist a { color: inherit; text-decoration-color: var(--linea); text-underline-offset: 4px; }
   #hist a:hover { color: var(--acento); }
-  #oyentes { margin-top: 12px; opacity: .75; }
   footer { margin-top: 44px; color: var(--suave); font-size: .85rem; }
 </style>
 </head>
@@ -77,31 +92,31 @@
     <canvas id="onda" width="1520" height="240" aria-hidden="true"></canvas>
     <div class="barra"><i id="barra"></i></div>
     <div class="mando">
-      <button id="play" aria-label="Activar el sonido"><svg viewBox="0 0 24 24"><path id="icono"/></svg></button>
+      <div class="altavoz"><button id="play" aria-label="Activar el sonido"><svg viewBox="0 0 24 24"><path id="icono"/></svg></button>
+      <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volumen"></div>
       <div class="suena">
         <div class="tipo" id="tipo">En directo</div>
         <div class="titulo" id="titulo">Radio Slop</div>
         <div class="estado" id="estado" role="status"></div>
       </div>
-      <button id="ver" aria-label="Ver el texto completo" title="Texto completo" aria-expanded="false" aria-controls="completo" hidden><svg viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h10"/></svg></button>
+      <div class="botones"><button id="ver" class="boton" aria-label="Ver el texto completo" title="Texto completo" aria-expanded="false" aria-controls="completo" hidden><svg viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h10"/></svg></button>
+      <button id="pedir" class="boton" aria-label="Haz una petición" title="Haz una petición" aria-expanded="false" aria-controls="forma"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4zM12 8v5M9.5 10.5h5"/></svg></button>
+      <button id="historia" class="boton" aria-label="Ya ha sonado" title="Ya ha sonado" aria-expanded="false" aria-controls="hist"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4 4v4h4M12 8v4.5l3 2"/></svg></button>
+      <button id="ajustar" class="boton" aria-label="Ajustes" title="Ajustes" aria-expanded="false" aria-controls="gustos" hidden><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button></div>
     </div>
-    <div id="completo" tabindex="0" hidden></div>
-    <label class="vol">Volumen <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9"></label>
-  </div>
-  <section id="sec-fuentes" hidden><h2>Fuentes</h2><ul id="fuentes"></ul></section>
-  <section>
-    <button id="pedir" aria-expanded="false" aria-controls="forma">Haz una petición</button>
-    <p id="mi-peticion" class="suave" role="status"></p>
-    <form id="forma" hidden>
+    <p id="mi-peticion" role="status"></p>
+    <form id="forma" class="panel" hidden>
       <label>¿De qué hablamos o cantamos?<textarea id="f-tema" maxlength="160" rows="2" required placeholder="Un tema, una noticia, una canción sobre mi gato…"></textarea></label>
-      <div class="dos"><label>Estilo de la canción<select id="f-genero"><option value="">El que sea</option></select></label>
+      <div class="dos"><label>Qué quieres<select id="f-genero"><option value="">Lo que mejor encaje</option><option value="@charla">Que hablen de ello, sin canción</option><optgroup label="Una canción de…" id="f-estilos"></optgroup></select></label>
       <label>Tu apodo (opcional)<input id="f-apodo" maxlength="20" autocomplete="off"></label></div>
       <button type="submit">Enviar</button> <span id="f-dice" role="status"></span>
-      <p>En español o en inglés. La radio las cuenta a su manera, en inglés.</p>
     </form>
-  </section>
-  <section><h2>Ya ha sonado</h2><ul id="hist"></ul></section>
-  <footer>Las voces, los textos y la música son de IA. Puede equivocarse: para las noticias, consulta siempre la fuente.<div id="oyentes"></div></footer>
+    <form id="gustos" class="panel" hidden></form>
+    <div id="completo" tabindex="0" hidden></div>
+    <ul id="hist" tabindex="0" hidden></ul>
+  </div>
+  <section id="sec-fuentes" hidden><h2>Fuentes</h2><ul id="fuentes"></ul></section>
+  <footer>Las voces, los textos y la música son de IA. Puede equivocarse: para las noticias, consulta siempre la fuente.</footer>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -109,6 +124,7 @@ const TIPOS = { cancion: 'Canción', locucion: 'Al micrófono', cuna: 'Sintonía
 const SUENA = 'M4 9v6h4l5 4V5L8 9zM16 8.5a4.5 4.5 0 0 1 0 7v-2.2a2.5 2.5 0 0 0 0-2.6zM16 4.6a8 8 0 0 1 0 14.8v-2.1a6 6 0 0 0 0-10.6z';
 const MUDO = 'M4 9v6h4l5 4V5L8 9zM15.4 9.8l1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.4-2.1 2.1 2.1 2.1-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.1z';
 const audio = new Audio();
+const guarda = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 let cliente = '', reintento = 0, analizador = null, ctx = null, linea = [], base = null, reloj = 0, recibido = 0, pausada = true, actual = null, ultimo = -1, quieto0 = 0, dormida = false, muda0 = 0;
 const MUTE_MAX = 10 * 60e3;
 
@@ -188,14 +204,20 @@ function texto(x) {
     antes = l[3];
     const p = document.createElement('p'); p.textContent = l[2]; caja.append(p); lineas.push(p);
   }
-  caja.hidden = !subs.length || $('ver').getAttribute('aria-expanded') !== 'true';
+  caja.hidden = !subs.length || abierto !== 'ver';
 }
-function abre(si) {
-  $('ver').setAttribute('aria-expanded', si); $('completo').hidden = !si; marcada = null;
-  try { localStorage.setItem('completo', si ? '1' : ''); } catch {}
+// Los cuatro botones abren un panel cada uno; se recuerda el último (menos el de pedir).
+const PANELES = { ver: 'completo', pedir: 'forma', historia: 'hist', ajustar: 'gustos' };
+let abierto = '';
+function panel(b) {
+  abierto = b; marcada = null;
+  for (const [x, y] of Object.entries(PANELES)) {
+    $(x).setAttribute('aria-expanded', x === b);
+    $(y).hidden = x !== b || (x === 'ver' && !lineas.length);
+  }
+  if (b !== 'pedir') guarda('panel', b);
 }
-$('ver').onclick = () => abre($('ver').getAttribute('aria-expanded') !== 'true');
-try { if (localStorage.getItem('completo')) $('ver').setAttribute('aria-expanded', 'true'); } catch {}
+for (const x of ['ver', 'historia']) $(x).onclick = () => panel(abierto === x ? '' : x);
 function ficha(x) {
   texto(x);
   $('tipo').textContent = x ? TIPOS[x.tipo] : 'En directo';
@@ -238,11 +260,11 @@ async function estado() {
     else if (performance.now() - muda0 > MUTE_MAX) duerme();
     recibido = performance.now(); reloj = e.reloj; linea = e.linea; pausada = e.pausada;
     if (mio === cliente) base = e.base;
-    $('oyentes').textContent = e.oyentes ? e.oyentes + (e.oyentes === 1 ? ' oyente' : ' oyentes') : '';
+    if ($('estado').textContent === 'Emisora apagada') $('estado').textContent = '';
     // Si lleva un rato sin avanzar (red cambiada, PC dormido), se vuelve a conectar.
     if (audio.currentTime !== ultimo) { ultimo = audio.currentTime; quieto0 = recibido; }
     else if (recibido - quieto0 > 15000 && !audio.paused) conecta();
-  } catch { $('oyentes').textContent = 'Emisora apagada'; }
+  } catch { $('estado').textContent = 'Emisora apagada'; }
 }
 async function historial() {
   try {
@@ -258,14 +280,47 @@ async function historial() {
   } catch {}
 }
 $('pedir').onclick = async () => {
-  const abierto = $('forma').hidden; $('forma').hidden = !abierto; $('pedir').setAttribute('aria-expanded', abierto);
-  if (abierto) $('f-tema').focus();
-  if (abierto && $('f-genero').length < 2) try {
-    for (const g of await (await fetch('/api/generos')).json()) $('f-genero').append(new Option(g[0].toUpperCase() + g.slice(1), g));
+  const si = abierto !== 'pedir'; panel(si ? 'pedir' : '');
+  if (si) $('f-tema').focus();
+  if (si && !$('f-estilos').children.length) try {
+    for (const g of await (await fetch('/api/generos')).json()) $('f-estilos').append(new Option(g[0].toUpperCase() + g.slice(1), g));
   } catch {}
 };
+try { $('f-apodo').value = localStorage.getItem('apodo') ?? ''; } catch {}
+// De qué se habla: solo se puede cambiar desde la red de casa.
+(async () => { try { $('ajustar').hidden = !(await (await fetch('/api/ajustes')).json()).editable; } catch {} })();
+try { const p = localStorage.getItem('panel'); if (p in PANELES) { panel(p); if (p === 'ajustar') gustos(); } } catch {}
+$('ajustar').onclick = async () => {
+  const si = abierto !== 'ajustar'; panel(si ? 'ajustar' : '');
+  if (si) gustos();
+};
+async function gustos() {
+  try {
+    const a = await (await fetch('/api/ajustes')).json();
+    const grupo = (n, t) => {
+      const f = document.createElement('fieldset'), l = document.createElement('legend'); l.textContent = t; f.append(l);
+      for (const x of a[n]) {
+        const e = document.createElement('label'), i = document.createElement('input'), s = document.createElement('span');
+        e.className = 'chip'; i.type = 'checkbox'; i.name = n; i.value = x.id; i.checked = x.activo; s.textContent = x.nombre; e.append(i, s); f.append(e);
+      }
+      return f;
+    };
+    const propio = document.createElement('label'), ta = document.createElement('textarea');
+    propio.className = 'ancha'; propio.textContent = 'Otros estilos tuyos, uno por línea (mejor en inglés)'; ta.id = 'g-propios'; ta.rows = 3;
+    ta.placeholder = 'celtic folk, fiddle, flute, warm female vocal'; ta.value = a.propios.join('\n'); propio.append(ta);
+    const d = document.createElement('span'); d.id = 'g-dice'; d.setAttribute('role', 'status');
+    d.className = 'estado'; $('gustos').replaceChildren(grupo('temas', 'Temas de las noticias'), grupo('medios', 'Medios'), grupo('estilos', 'Estilos de música'), propio, d);
+  } catch {}
+}
+$('gustos').onsubmit = (e) => e.preventDefault();
+$('gustos').onchange = async () => {
+  const de = (n, si) => [...$('gustos').querySelectorAll(`[name=${n}]`)].filter((x) => x.checked === si).map((x) => x.value);
+  try {
+    const r = await fetch('/api/ajustes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ temas: de('temas', true), sin_medios: de('medios', false), estilos: de('estilos', true), propios: $('g-propios').value.split('\n') }) });
+    $('g-dice').textContent = r.ok ? 'Guardado. Se nota a partir del próximo lote.' : 'Deja al menos un tema, un medio y un estilo.';
+  } catch { $('g-dice').textContent = 'No se ha podido guardar.'; }
+};
 // Cómo va la última petición hecha desde este navegador.
-const guarda = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 let mia = null;
 async function comoVa() {
   clearTimeout(mia);
@@ -276,9 +331,10 @@ async function comoVa() {
     const r = await fetch('/api/peticion/' + encodeURIComponent(id));
     if (r.status === 404) { guarda('peticion', null); return; }
     const p = await r.json();
+    const cuando = (n, m) => n ? 'tras ' + (n === 1 ? 'el bloque que suena y 1 más' : 'el bloque que suena y ' + n + ' más') + (m !== undefined ? ', en unos ' + Math.max(1, m) + ' min' : '') : 'justo después del bloque que suena';
     t = { aprobada: p.delante ? 'Tu petición espera turno: hay ' + p.delante + ' antes.' : 'Tu petición es la siguiente en prepararse.',
-      usada: 'Tu petición se está preparando.', preparando: 'Tu petición se está preparando.', pendiente: 'Tu petición está a la espera.',
-      'en cola': p.minutos ? 'Tu petición sonará en unos ' + (p.minutos + 2) + ' minutos.' : 'Tu petición suena enseguida.',
+      usada: 'Tu petición se está preparando.', preparando: 'Tu petición se está preparando. Si estuviera ya lista, sonaría ' + cuando(p.bloques) + '.', pendiente: 'Tu petición está a la espera.',
+      'en cola': 'Tu petición está lista: suena ' + cuando(p.bloques, p.minutos) + '.', sonando: 'Tu petición está sonando.',
       sonada: 'Tu petición ya ha sonado.', rechazada: 'Tu petición no se ha podido aceptar.', fallida: 'Tu petición no ha salido bien. Prueba con otra.' }[p.estado] || '';
     fin = ['sonada', 'rechazada', 'fallida'].includes(p.estado);
   } catch {}
@@ -292,7 +348,7 @@ $('forma').onsubmit = async (e) => {
     const r = await fetch('/api/peticion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tema: $('f-tema').value, genero: $('f-genero').value, apodo: $('f-apodo').value }) });
     const d = await r.json();
     $('f-dice').textContent = r.ok ? '' : d.error || 'No se ha podido enviar.';
-    if (r.ok) { $('f-tema').value = ''; guarda("peticion", d.id); comoVa(); }
+    if (r.ok) { $('f-tema').value = ''; guarda('peticion', d.id); guarda('apodo', $('f-apodo').value.trim()); panel(''); comoVa(); }
   } catch { $('f-dice').textContent = 'No se ha podido enviar.'; }
 };
 const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;

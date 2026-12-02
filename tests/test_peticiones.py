@@ -56,7 +56,7 @@ def test_plan_de_peticion_con_su_genero():
 def test_idioma_de_la_peticion(texto, dice, espera):
     class M:
         def json(self, *a, **k):
-            return {"ok": True, "topic": "x", "style": "", "language": dice}
+            return {"ok": True, "topic": "x", "style": "", "kind": "song", "language": dice}
     assert guionista.peticion(M(), {"tema": texto, "apodo": ""})["idioma"] == espera
 
 
@@ -78,6 +78,14 @@ def test_web_publica(tmp_path, monkeypatch):
         assert manda("2.2.2.2", tema="otra persona") == 200
         assert c.get("/api/peticion/2").json() == {"estado": "aprobada", "delante": 1}
         assert c.get("/api/peticion/99").status_code == 404
+        a = c.get("/api/ajustes", headers={"x-forwarded-for": "8.8.8.8"}).json()
+        assert not a["editable"] and len(a["temas"]) >= 5
+        assert c.post("/api/ajustes", json={"temas": ["space"], "sin_medios": [], "estilos": ["swing"], "propios": []}, headers={"x-forwarded-for": "8.8.8.8"}).status_code == 403
+        casa = {"x-forwarded-for": "192.168.1.9"}
+        assert c.post("/api/ajustes", json={"temas": [], "sin_medios": [], "estilos": ["swing"], "propios": []}, headers=casa).status_code == 400
+        r = c.post("/api/ajustes", json={"temas": ["space"], "sin_medios": ["PC Gamer"], "estilos": ["swing"], "propios": ["celtic folk, fiddle <b>", "x"]}, headers=casa).json()
+        assert [x["id"] for x in r["temas"] if x["activo"]] == ["space"]
+        assert [g["nombre"] for g in servidor.ajustes.estilos(tmp_path / "d")] == ["swing", "celtic folk"]
         assert manda("3.3.3.3", tema="a" * 5000) == 413
         assert c.post("/api/peticion", data={"tema": "formulario ajeno"}).status_code == 415
         assert c.post("/api/peticion", content=b"[]", headers={"content-type": "application/json"}).status_code == 400

@@ -64,7 +64,7 @@ def test_planes_variados(semilla):
     inst = {x["nombre"] for x in programador.GENEROS if x["instrumental"]}
     for i in range(12):
         plan = programador.planear(pasado, [NOTA] if i % 3 else [], azar)
-        assert len(plan["generos"]) == len(plan["temas"]) == len(plan["duraciones"]) == 2
+        assert len(plan["generos"]) == len(plan["temas"]) == len(plan["duraciones"]) <= 2 and plan["generos"]
         assert plan["generos"][0] not in inst and sum(x in inst for x in plan["generos"]) <= 1
         assert not set(plan["generos"]) & {x for p in pasado[:3] for x in p["generos"]}
         assert (plan["noticia"] is not None) == (plan["molde"] == "noticia")
@@ -170,10 +170,32 @@ def test_parar_y_seguir_por_donde_iba(pro, monkeypatch):
     otro.db.close()
 
 
-def test_la_peticion_se_cuela_entre_dos_canciones(pro, tmp_path):
+def test_la_peticion_se_cuela_donde_no_estorba(pro, tmp_path):
     f = tmp_path / "x.mp3"
     f.write_bytes(b"x")
     for t, n in (("cancion", "a"), ("locucion", "b"), ("cancion", "c"), ("cancion", "d"), ("locucion", "e"), ("locucion", "p1"), ("cancion", "p2")):
         pro.alm.anadir(f, t, n, 10, pid=n)
     assert pro.alm.adelantar(["p1", "p2"])
-    assert [p["id"] for p in pro.alm.cola()] == ["a", "b", "c", "p1", "p2", "d", "e"]
+    assert [p["id"] for p in pro.alm.cola()] == ["a", "p1", "p2", "b", "c", "d", "e"]
+    # Delante de una charla que comenta la canción anterior, no.
+    pro.alm._db.execute("DELETE FROM piezas")
+    for k, (tipo, n) in enumerate((("cancion", "a"), ("locucion", "b"), ("cancion", "c"), ("cancion", "d"), ("locucion", "p1"))):
+        pro.alm.anadir(f, tipo, n, 10, info={"turnos": [{"parte": "salida"}]} if n == "b" else {}, pid=n)
+    assert pro.alm.hueco(["p1"])[0] == 3 and pro.alm.adelantar(["p1"])
+    assert [p["id"] for p in pro.alm.cola()] == ["a", "b", "c", "p1", "d"]
+
+
+def test_buscar_noticia_pedida():
+    ns = [{"titulo": "GTA 6 patch makes clouds grey", "texto": "gta clouds", "fecha": 1}, {"titulo": "A robot learns to dance", "texto": "robot", "fecha": 2}]
+    assert noticias.buscar("the latest about GTA 6", ns) == [ns[0]]
+    assert noticias.buscar("croquettes", ns) == []
+
+
+def test_peticion_de_solo_charla(pro, monkeypatch):
+    monkeypatch.setattr("radio.productor.ejecutar", falso_ejecutar())
+    b = bloque(pro, None, "Una")
+    b["plan"] |= {"molde": "peticion", "generos": [], "peticion": {"id": 1}}
+    b["guion"]["canciones"] = []
+    pro._guarda(b, "escrito")
+    sigue(pro)
+    assert [p["tipo"] for p in pro.alm.cola()] == ["locucion"]

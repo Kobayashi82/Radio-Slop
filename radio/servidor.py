@@ -1,5 +1,6 @@
 """Web pública: página, flujo MP3 y estado (solo lectura)."""
 import asyncio
+import ipaddress
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,7 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from . import audio
+from . import ajustes, audio
 from .almacen import Almacen, slug
 from .config import Config
 from .emisor import Emisor
@@ -74,7 +75,7 @@ def crear(cfg: Config) -> FastAPI:
     @app.get("/api/estado")
     def estado(c: str = ""):
         return {
-            "pausada": emisor.pausada, "oyentes": emisor.oyentes,
+            "pausada": emisor.pausada,
             "base": emisor.conexiones.get(c[:40]),  # instante de la emisión en que empezó a oír este navegador
             "reloj": round(emisor.escritas / audio.SR, 2),
             "linea": [en_linea(x) for x in list(emisor.linea)[-3:]],
@@ -88,10 +89,21 @@ def crear(cfg: Config) -> FastAPI:
 
     @app.get("/api/generos")
     def generos():
-        return sorted(g["nombre"] for g in GENEROS)
+        return sorted({g["nombre"] for g in GENEROS})
 
-    @app.post("/api/peticion")
-    async def peticion(r: Request):
+    def ip_de(r: Request) -> str:
+        ip = r.client.host if r.client else "?"
+        if ip in cfg.proxies and (cadena := r.headers.get("x-forwarded-for")):
+            ip = cadena.split(",")[-1].strip()  # la que añade nuestro proxy; las demás las puede inventar el cliente
+        return ip
+
+    def de_casa(r: Request) -> bool:
+        try:
+            return ipaddress.ip_address(ip_de(r)).is_private
+        except ValueError:
+            return False
+
+    async def cuerpo_json(r: Request) -> dict:
         # Exigir JSON impide que otra web la mande por el visitante sin que se note.
         if not r.headers.get("content-type", "").startswith("application/json"):
             raise HTTPException(415)
@@ -106,9 +118,25 @@ def crear(cfg: Config) -> FastAPI:
                 raise ValueError
         except ValueError:
             raise HTTPException(400) from None
-        ip = r.client.host if r.client else "?"
-        if ip in cfg.proxies and (cadena := r.headers.get("x-forwarded-for")):
-            ip = cadena.split(",")[-1].strip()  # la que añade nuestro proxy; las demás las puede inventar el cliente
+        return d
+
+    @app.get("/api/ajustes")
+    def ajustes_ver(r: Request):
+        return {**ajustes.para_web(cfg.datos), "editable": de_casa(r)}
+
+    @app.post("/api/ajustes")
+    async def ajustes_poner(r: Request):
+        if not de_casa(r):
+            raise HTTPException(403)
+        try:
+            ajustes.guardar(cfg.datos, await cuerpo_json(r))
+        except ValueError:
+            raise HTTPException(400) from None
+        return ajustes.para_web(cfg.datos)
+
+    @app.post("/api/peticion")
+    async def peticion(r: Request):
+        d, ip = await cuerpo_json(r), ip_de(r)
         try:
             pid = await asyncio.to_thread(peticiones.nueva, ip, d.get("tema", ""), d.get("genero", ""), d.get("apodo", ""))
         except Rechazo as e:
@@ -124,12 +152,17 @@ def crear(cfg: Config) -> FastAPI:
         if e["estado"] != "usada":
             return e
         bloque = almacen.bloque_de_peticion(pid)
-        cola, espera = almacen.cola(), 0.0
-        for p in cola:
-            if p["id"] == f"{bloque}-charla":
-                return {"estado": "en cola", "minutos": round(espera / 60)}
+        yo, ahora = f"{bloque}-charla", next(iter(list(emisor.linea)[-1:]), None)
+        if ahora and ahora["pieza"]["id"] == yo:
+            return {"estado": "sonando"}
+        espera = max(0.0, ahora["inicio"] + ahora["duracion"] - emisor.escritas / audio.SR) if ahora else 0.0
+        for i, p in enumerate(almacen.cola()):
+            if p["id"] == yo:
+                return {"estado": "en cola", "bloques": i, "minutos": round(espera / 60)}
             espera += p["duracion"]
-        return {"estado": "sonada" if almacen.emitida(f"{bloque}-charla") else "preparando"}
+        if almacen.emitida(yo):
+            return {"estado": "sonada"}
+        return {"estado": "preparando", "bloques": almacen.hueco()[0]}
 
     # Solo lo que ya ha sonado: lo que está en cola no se puede oír antes.
     def ya_emitida(pid: str) -> dict:

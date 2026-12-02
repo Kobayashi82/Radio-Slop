@@ -19,8 +19,19 @@ FUENTES = {
     "404 Media": "https://www.404media.co/rss/",
     "Rock Paper Shotgun": "https://www.rockpapershotgun.com/feed",
     "Eurogamer": "https://www.eurogamer.net/feed",
+    "Space.com": "https://www.space.com/feeds/all",
+    "Live Science": "https://www.livescience.com/feeds/all",
+    "Hackaday": "https://hackaday.com/feed/",
+    "Open Culture": "https://www.openculture.com/feed",
+    "Atlas Obscura": "https://www.atlasobscura.com/feeds/latest",
 }
-POR_MEDIO = 9  # los que publican mucho no se comen a los demás
+POR_MEDIO = 7  # los que publican mucho no se comen a los demás
+# Solo para buscar lo que se pide.
+MAS_FUENTES = {
+    "Vida Extra": "https://www.vidaextra.com/feedburner.xml",
+    "3DJuegos": "https://www.3djuegos.com/feedburner.xml",
+    "Xataka": "https://www.xataka.com/feedburner.xml",
+}
 CONTENIDO = "{http://purl.org/rss/1.0/modules/content/}encoded"
 HORAS = 36
 # Fuera antes de llegar al modelo: compras y tragedias. Las polémicas de empresas y personajes públicos sí valen.
@@ -67,21 +78,34 @@ def leer(xml: bytes, medio: str) -> list[dict]:
     return salida
 
 
-def descargar() -> list[dict]:
+def descargar(sin: list[str] = (), horas: float = HORAS, por_medio: int = 0, mas: dict | None = None) -> list[dict]:
     """Noticias recientes, de la más nueva a la más vieja, sin repetir asunto entre medios."""
     todas: list[dict] = []
     with httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"}) as c:
-        for medio, url in FUENTES.items():
+        for medio, url in {**FUENTES, **(mas or {})}.items():
+            if medio in sin:
+                continue
             try:
                 r = c.get(url)
                 r.raise_for_status()
-                todas += sorted(leer(r.content, medio), key=lambda n: -n["fecha"])[:POR_MEDIO]
+                todas += sorted(leer(r.content, medio), key=lambda n: -n["fecha"])[:por_medio or POR_MEDIO]
             except (httpx.HTTPError, ET.ParseError) as e:
                 log.warning("%s: %r", medio, e)
     ahora = time.time()
-    todas = sorted((n for n in todas if ahora - HORAS * 3600 < n["fecha"] <= ahora + 3600), key=lambda n: -n["fecha"])
+    todas = sorted((n for n in todas if ahora - horas * 3600 < n["fecha"] <= ahora + 3600), key=lambda n: -n["fecha"])
     unicas: list[dict] = []
     for n in todas:
         if not any(parecidas(n["titulo"], u["titulo"]) for u in unicas):
             unicas.append(n)
     return unicas
+
+
+def buscar(tema: str, noticias: list[dict], cuantas: int = 6) -> list[dict]:
+    """Las que más casan con lo que piden, de mejor a peor."""
+    t = {p for p in palabras(tema) if p not in ("news", "latest", "about", "talk", "story", "happening", "what", "going")}
+
+    def puntos(n):
+        titulo, texto = palabras(n["titulo"]), palabras(n["texto"])
+        return sum(3 * (p in titulo) + (p in texto) for p in t)
+    buenas = sorted(((puntos(n), n["fecha"], n) for n in noticias), key=lambda x: x[:2], reverse=True)
+    return [n for p, _, n in buenas[:cuantas] if t and p >= max(4, 1.5 * len(t))]

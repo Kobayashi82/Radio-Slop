@@ -49,7 +49,7 @@ class Peticiones:
         tema, apodo = limpiar(tema, 160), limpiar(apodo, 20)
         if len(tema) < 4:
             raise Rechazo("Cuéntanos un poco más.")
-        genero = genero if genero in NOMBRES else ""
+        genero = genero if genero in NOMBRES or genero == "@charla" else ""
         origen = hashlib.sha256(_sal + ip.encode()).hexdigest()[:16]
         ahora = time.time()
         with self._lock:

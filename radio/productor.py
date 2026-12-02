@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 
-from . import audio, guionista, noticias, programador
+from . import ajustes, audio, guionista, noticias, programador
 from .almacen import Almacen
 from .config import Config
 from .peticiones import Peticiones
@@ -36,6 +36,8 @@ class Productor:
         self.db.executescript(ESQUEMA)
         self.peticiones = Peticiones(cfg.datos)
         self.azar = random.Random()
+        self.temas: list[str] = []  # ideas inventadas para este lote; vacías, se usan las de la lista
+        self.debates: list[str] = []
         self.taller = cfg.datos / "taller"
 
     # -- Bloques en la base de datos
@@ -63,7 +65,9 @@ class Productor:
         if pet:
             self.peticiones.poner(pet["id"], "usada")
             pet = {k: pet[k] for k in ("id", "tema", "genero", "apodo")}
-        plan = programador.planear(pasado, candidatas, self.azar, molde, pet)
+        usados = [t for p in pasado for t in p["temas"]] + [p["asunto"] for p in pasado]
+        libres = [[x for x in l if x not in usados] for l in (self.temas, self.debates)]
+        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, ajustes.estilos(self.cfg.datos))
         bid = uuid.uuid4().hex[:8]
         n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
                             (bid, json.dumps(plan, ensure_ascii=False), time.time())).lastrowid
@@ -84,8 +88,9 @@ class Productor:
                "--spec-draft-n-min", "0", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0", "--jinja", "-fa", "on",
                "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--parallel", "1", "-ngl", "99", "-c", "16384",
                "--host", "127.0.0.1", "--port", c.puerto_llm]
+        gustos = ajustes.leer(self.cfg.datos)
         con_noticias = cuantos and not self.peticiones.siguiente()
-        frescas = noticias.descargar() if con_noticias else []
+        frescas = noticias.descargar(gustos["sin_medios"]) if con_noticias else []
         viejas = [(f["url"], f["titulo"]) for f in self.db.execute("SELECT * FROM noticias ORDER BY usada DESC LIMIT 300")]
         urls = {u for u, _ in viejas}
 
@@ -99,7 +104,12 @@ class Productor:
             candidatas = []
             if con_noticias:
                 try:
-                    candidatas = guionista.clasificar(m, sin_usar(frescas)[:40])
+                    candidatas = guionista.clasificar(m, sin_usar(frescas)[:45],
+                                                      {t: ajustes.TEMAS[t][1] for t in gustos["temas"]})
+                    viejos = [p for b in self._bloques("ORDER BY n DESC LIMIT 12") for p in b["plan"]["temas"] + [b["plan"]["asunto"]]]
+                    ejemplos = self.azar.sample
+                    self.temas = guionista.ocurrencias(m, "situations for intimate songs", ejemplos(programador.TEMAS, 8), viejos)
+                    self.debates = guionista.ocurrencias(m, "silly questions for two friends to argue about", ejemplos(programador.DEBATES, 6), viejos)
                 except InterruptedError:
                     raise
                 except Exception as e:
@@ -149,9 +159,20 @@ class Productor:
                 self.peticiones.poner(pet["id"], "rechazada")
                 raise ValueError("la petición no es apta")
             pet |= {"tema_en": x["tema"] or self.azar.choice(programador.TEMAS), "idioma": x["idioma"], "estilo": x["estilo"]}
+            if x["charla"] and not pet["genero"]:
+                pet["genero"] = "@charla"
+            if pet["genero"] == "@charla":
+                plan["generos"], plan["temas"], plan["duraciones"] = [], [], []
+                if x["tema"]:
+                    # Lo pedido puede tener unos días y estar en cualquier medio.
+                    todas = noticias.descargar(horas=24 * 14, por_medio=200, mas=noticias.MAS_FUENTES)
+                    nota = guionista.escoger(m, f"{x['tema']} ({pet['tema']})", noticias.buscar(x["tema"], todas))
+                    if nota:
+                        log.info("petición: encaja «%s»", nota["titulo"])
+                        plan["noticia"], material = nota, guionista.resumen(m, nota)
         titulos = self.alm.titulos(60) + [c["titulo"] for x in self._en("escrito", "musicado", "locutado")
                                          for c in x["guion"]["canciones"]]
-        generos = {g["nombre"]: g for g in programador.GENEROS}
+        generos = {g["nombre"]: g for g in ajustes.estilos(self.cfg.datos) + programador.GENEROS}
         canciones = []
         for nombre, tema, dur in zip(plan["generos"], plan["temas"], plan["duraciones"]):
             propio = tema == "del bloque"
@@ -166,7 +187,7 @@ class Productor:
             canciones.append({**x, "duracion": dur, "actual": propio and bool(nota)})
         # Las peticiones se cuelan en la cola: no se sabe detrás de qué.
         ant = None if pet else self._cancion_anterior(b)
-        turnos = guionista.charla(m, plan, material, ant, canciones[0], self.azar)
+        turnos = guionista.charla(m, plan, material, ant, canciones[0] if canciones else None, self.azar)
         b["guion"] = {"canciones": canciones, "turnos": turnos, "material": material, "anterior": ant and ant["titulo"]}
 
     def _ruta(self, b: dict, nombre: str):
@@ -211,7 +232,7 @@ class Productor:
                 except Exception as e:
                     log.warning("Canción «%s»: %r", x["titulo"], e)
             # La charla presenta la primera: sin ella no hay bloque.
-            if not b["guion"]["canciones"] or "archivo" not in b["guion"]["canciones"][0]:
+            if not b["guion"]["canciones"] and b["plan"]["generos"] or b["guion"]["canciones"] and "archivo" not in b["guion"]["canciones"][0]:
                 self._falla(b, "sin la primera canción")
                 continue
             b["guion"]["canciones"] = buenas
@@ -241,6 +262,7 @@ class Productor:
                                  "idioma": "en", "tomas": 3, "rango": 1.08})
         if trabajos:
             f = self.taller / "libra.json"
+            f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(json.dumps(trabajos, ensure_ascii=False), encoding="utf-8")
             t = time.perf_counter()
             try:
@@ -263,12 +285,12 @@ class Productor:
             g, nota = b["guion"], b["plan"]["noticia"]
             subs = lambda f: json.loads(f.read_text(encoding="utf-8")).get("subtitulos", [])  # noqa: E731
             fuentes = [{"medio": nota["medio"], "titulo": nota["titulo"], "url": nota["url"]}] if nota else []
-            caduca = nota["fecha"] + 60 * 3600 if nota else None
+            caduca = nota["fecha"] + 60 * 3600 if nota and not b["plan"].get("peticion") else None
             dur, gan = g["charla_medida"]
             voces = list(dict.fromkeys(t["voz"] for t in g["turnos"]))
             nombres = [v.title() for v in voces]
             quien = nombres[0] if len(nombres) == 1 else f"{', '.join(nombres[:-1])} & {nombres[-1]}"
-            titulo = f"{quien}: {nota['titulo']}" if nota else f"{quien}: a listener's request" if b["plan"].get("peticion") else (
+            titulo = f"{quien}: a listener's request" if b["plan"].get("peticion") and not nota else f"{quien}: {nota['titulo']}" if nota else (
                 f"{quien}: {b['plan']['asunto']}" if b["plan"]["asunto"] else f"{quien}, between songs")
             f = self._ruta(b, "charla.wav")
             self.alm.anadir(f, "locucion", titulo, dur, gan, {

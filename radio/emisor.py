@@ -1,0 +1,285 @@
+"""La emisión: encadena piezas con fundidos, a tiempo real, y reparte el MP3 entre los oyentes."""
+import asyncio
+import collections
+import logging
+import threading
+import time
+
+import numpy as np
+
+from . import audio
+from .almacen import Almacen
+from .config import Config
+
+log = logging.getLogger("radio.emisor")
+BLOQUE = audio.SR // 10
+ADELANTO = 2.0  # segundos que la emisión va por delante, para que el navegador no vaya justo
+NUEVA, REPETIDA = -1, -2  # pistas cargadas que aún no han empezado a sonar
+# Segundos que se pisan el final de una pieza y el principio de la siguiente (negativo: pausa).
+CRUCE = {("cancion", "cancion"): 3.0, ("cancion", "voz"): 2.0, ("voz", "cancion"): 0.6, ("voz", "voz"): -0.4}
+
+
+def familia(tipo: str) -> str:
+    return "cancion" if tipo == "cancion" else "voz"
+
+
+class Pista:
+    """Una pieza cargada en memoria, con el punto por el que va."""
+
+    def __init__(self, pieza: dict, datos: np.ndarray, emision: int, desde: int = 0):
+        self.pieza, self.datos, self.emision, self.pos = pieza, datos, emision, desde
+        self.fundido = 0  # muestras de la cola que se desvanecen
+
+    @property
+    def quedan(self) -> int:
+        return len(self.datos) - self.pos
+
+    def leer(self, n: int) -> np.ndarray:
+        trozo = self.datos[self.pos:self.pos + n].copy()
+        if self.fundido and len(trozo):
+            resto = len(self.datos) - np.arange(self.pos, self.pos + len(trozo))
+            trozo *= np.clip(resto / self.fundido, 0, 1).astype(np.float32)[:, None]
+        self.pos += len(trozo)
+        if len(trozo) < n:
+            trozo = np.concatenate([trozo, np.zeros((n - len(trozo), 2), np.float32)])
+        return trozo
+
+
+class Emisor:
+    def __init__(self, almacen: Almacen, cfg: Config):
+        self.almacen, self.cfg = almacen, cfg
+        self.actual: Pista | None = None
+        self.pausada = True
+        self._oyentes: set[asyncio.Queue] = set()
+        self._reciente: collections.deque[bytes] = collections.deque(maxlen=20)
+        self._lock = threading.Lock()
+        self._parar = threading.Event()
+        self._hay_oyentes = threading.Event()
+        # Recién arrancada y sin nadie, espera ya en pausa.
+        self._sin_oyentes_desde = time.monotonic() - cfg.pausa_sin_oyentes - 1
+        self._cod = None
+        self._hilos: list[threading.Thread] = []
+        self._bucle: asyncio.AbstractEventLoop | None = None
+
+    # -- Oyentes (desde el bucle de asyncio)
+    @property
+    def oyentes(self) -> int:
+        return len(self._oyentes)
+
+    def entrar(self) -> asyncio.Queue | None:
+        cola: asyncio.Queue = asyncio.Queue(maxsize=400)
+        with self._lock:
+            if len(self._oyentes) >= self.cfg.max_oyentes:
+                return None
+            for b in self._reciente:
+                cola.put_nowait(b)
+            self._oyentes.add(cola)
+            self._hay_oyentes.set()
+        return cola
+
+    def salir(self, cola: asyncio.Queue):
+        with self._lock:
+            self._oyentes.discard(cola)
+            self._si_no_queda_nadie()
+
+    def _si_no_queda_nadie(self):
+        if not self._oyentes:
+            self._sin_oyentes_desde = time.monotonic()
+            self._hay_oyentes.clear()
+
+    def _repartir(self, datos: bytes):
+        with self._lock:
+            if self.pausada:
+                return
+            self._reciente.append(datos)
+            lentos = []
+            for c in self._oyentes:
+                try:
+                    c.put_nowait(datos)
+                except asyncio.QueueFull:
+                    lentos.append(c)
+            for c in lentos:  # se vacía para que quepa el aviso de cierre; el navegador volverá a conectar
+                self._oyentes.discard(c)
+                while not c.empty():
+                    c.get_nowait()
+                c.put_nowait(None)
+            if lentos:
+                self._si_no_queda_nadie()
+
+    # -- Vida
+    def arrancar(self, bucle: asyncio.AbstractEventLoop):
+        self._bucle = bucle
+        self._cod = audio.codificador(self.cfg.bitrate)
+        for f in (self._leer_mp3, self._emitir):
+            h = threading.Thread(target=f, name=f.__name__, daemon=True)
+            h.start()
+            self._hilos.append(h)
+
+    def detener(self):
+        self._parar.set()
+        self._hay_oyentes.set()
+        if len(self._hilos) > 1:
+            self._hilos[1].join(timeout=5)
+        self._guardar()
+        if self._cod:
+            self._cod.kill()
+
+    def _guardar(self):
+        if p := self.actual:
+            self.almacen.posicion(p.emision, p.pos / audio.SR)
+
+    def _leer_mp3(self):
+        while not self._parar.is_set():
+            datos = self._cod.stdout.read(4096)
+            if datos:
+                try:
+                    self._bucle.call_soon_threadsafe(self._repartir, datos)
+                except RuntimeError:  # el bucle ya se ha cerrado
+                    return
+            else:
+                time.sleep(0.1)  # el codificador ha muerto; _escribir lo repone
+
+    def _escribir(self, pcm: bytes):
+        try:
+            self._cod.stdin.write(pcm)
+        except OSError:
+            if self._parar.is_set():
+                return
+            log.error("El codificador se ha cerrado; arranco otro")
+            self._cod.kill()
+            self._cod = audio.codificador(self.cfg.bitrate)
+
+    # -- Emisión
+    def _cargar(self) -> Pista | None:
+        while not self._parar.is_set():
+            sig = self.almacen.siguiente(self.cfg.sin_repetir)
+            if not sig:
+                return None
+            pieza, rep = sig
+            try:
+                datos = audio.decodificar(self.almacen.ruta_audio(pieza), pieza["ganancia"])
+                if len(datos) < audio.SR // 2:
+                    raise ValueError("audio vacío")
+            except Exception:
+                log.exception("No se puede emitir «%s»; la descarto", pieza["titulo"])
+                self.almacen.descartar(pieza["id"])
+                continue
+            return Pista(pieza, datos, REPETIDA if rep else NUEVA)
+        return None
+
+    def _estrenar(self, p: Pista):
+        if p.emision < 0:
+            p.emision = self.almacen.empezar(p.pieza, p.emision == REPETIDA)
+        self.actual = p
+        log.info("Suena: [%s] %s (desde %.0f s)", p.pieza["tipo"], p.pieza["titulo"], p.pos / audio.SR)
+
+    def _retomar(self) -> Pista | None:
+        pend = self.almacen.pendiente()
+        if not pend:
+            return None
+        pieza, emision, seg = pend
+        try:
+            datos = audio.decodificar(self.almacen.ruta_audio(pieza), pieza["ganancia"])
+        except Exception:
+            log.exception("No se puede retomar «%s»", pieza["titulo"])
+            self.almacen.terminar(emision)
+            return None
+        # Una canción sigue casi donde estaba; una locución empieza de nuevo para no cortar la frase.
+        desde = int(max(0.0, seg - 2) * audio.SR) if pieza["tipo"] == "cancion" else 0
+        if desde and len(datos) - desde < audio.SR * 5:
+            self.almacen.terminar(emision)
+            return None
+        if desde:
+            n = min(audio.SR, len(datos) - desde)
+            datos = datos.copy()
+            datos[desde:desde + n] *= np.linspace(0, 1, n, dtype=np.float32)[:, None]
+        return Pista(pieza, datos, emision, desde)
+
+    def _emitir(self):
+        while not self._parar.is_set():
+            try:
+                self._bucle_emision()
+            except Exception:
+                log.exception("Fallo en la emisión; sigo con lo siguiente")
+                time.sleep(1)
+
+    def _esperar_oyentes(self) -> bool:
+        """Con nadie escuchando, se queda quieta donde está. Dice si ha estado en pausa."""
+        if self.oyentes or time.monotonic() - self._sin_oyentes_desde <= self.cfg.pausa_sin_oyentes:
+            self.pausada = False
+            return False
+        self._guardar()
+        with self._lock:
+            self.pausada = True
+            self._reciente.clear()
+        self._hay_oyentes.wait()
+        self.pausada = False
+        return True
+
+    def _bucle_emision(self):
+        saliente: Pista | None = None
+        proxima: Pista | None = None
+        cargando: threading.Thread | None = None
+        caja: list[Pista | None] = []
+        pausa = 0  # muestras de silencio entre dos voces
+        avisado = False
+        if self.actual is None and (p := self._retomar()):
+            self._estrenar(p)
+        guardado = time.monotonic()
+        reloj = guardado - ADELANTO
+        while not self._parar.is_set():
+            if self._esperar_oyentes():
+                reloj = time.monotonic() - ADELANTO
+                continue
+
+            # La siguiente se va cargando en otro hilo, con tiempo de sobra.
+            act = self.actual
+            if proxima is None and cargando is None and (act is None or act.quedan < audio.SR * 20):
+                caja = []
+                cargando = threading.Thread(target=lambda c=caja: c.append(self._cargar()), daemon=True)
+                cargando.start()
+            if cargando and not cargando.is_alive():
+                proxima, cargando = (caja[0] if caja else None), None
+                if proxima is None and act is None and not avisado:
+                    log.warning("No hay nada que emitir: cola vacía y sin canciones que repetir")
+                    avisado = True
+                elif proxima:
+                    avisado = False
+
+            if act is not None and act.quedan == 0:
+                self.almacen.terminar(act.emision)
+                self.actual = act = None
+            if act is None:
+                if proxima is not None and pausa <= 0:
+                    self._estrenar(proxima)
+                    act, proxima = proxima, None
+            elif proxima is not None:
+                cruce = CRUCE[familia(act.pieza["tipo"]), familia(proxima.pieza["tipo"])]
+                if cruce < 0:
+                    if act.quedan <= BLOQUE:
+                        pausa = int(-cruce * audio.SR)
+                elif act.quedan <= int(cruce * audio.SR):
+                    if familia(act.pieza["tipo"]) == "cancion":
+                        act.fundido = act.quedan
+                    saliente = act
+                    self._estrenar(proxima)  # da por terminada la anterior
+                    act, proxima = proxima, None
+
+            mezcla = act.leer(BLOQUE) if act else np.zeros((BLOQUE, 2), np.float32)
+            if not act and pausa > 0:
+                pausa -= BLOQUE
+            if saliente:
+                mezcla += saliente.leer(BLOQUE)
+                if saliente.quedan == 0:
+                    saliente = None
+            self._escribir((np.clip(mezcla, -1, 1) * 32767).astype("<i2").tobytes())
+
+            if time.monotonic() - guardado > 5:
+                self._guardar()
+                guardado = time.monotonic()
+            reloj += 0.1
+            espera = reloj - time.monotonic()
+            if espera > 0:
+                self._parar.wait(espera)
+            elif espera < -2 - ADELANTO:  # el PC ha estado suspendido o muy cargado: no correr para recuperar
+                reloj = time.monotonic() - ADELANTO

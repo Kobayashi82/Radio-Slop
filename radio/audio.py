@@ -1,0 +1,55 @@
+"""Leer, medir y codificar audio con ffmpeg."""
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+SR = 48000
+OBJETIVO = {"cancion": -16.0, "locucion": -15.0, "cuna": -15.0}  # LUFS
+SIN_VENTANA = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+
+
+def medir(ruta: Path, tipo: str) -> tuple[float, float]:
+    """(duración en segundos, ganancia en dB para llegar al volumen de emisión)."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(ruta)],
+                       capture_output=True, text=True, check=True, creationflags=SIN_VENTANA)
+    dur = float(json.loads(r.stdout)["format"]["duration"])
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(ruta), "-af", "ebur128", "-f", "null", "-"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", check=True,
+                       creationflags=SIN_VENTANA)
+    m = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
+    lufs = float(m[-1]) if m else OBJETIVO[tipo]
+    if lufs < -60:
+        raise ValueError(f"{ruta}: audio en silencio")
+    return dur, round(max(-15.0, min(15.0, OBJETIVO[tipo] - lufs)), 2)
+
+
+def decodificar(ruta: Path, ganancia: float = 0.0) -> np.ndarray:
+    """Estéreo a 48 kHz, float32 (n, 2), sin los silencios del principio y del final."""
+    r = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(ruta), "-af", f"volume={ganancia}dB,alimiter=limit=0.94:level=false",
+         "-ar", str(SR), "-ac", "2", "-f", "f32le", "-"], capture_output=True, check=True, creationflags=SIN_VENTANA)
+    return recortar(np.frombuffer(r.stdout, np.float32).reshape(-1, 2))
+
+
+def recortar(a: np.ndarray, umbral: float = 0.003) -> np.ndarray:
+    n = SR // 50
+    bloques = len(a) // n
+    if not bloques:
+        return a
+    picos = np.abs(a[:bloques * n]).reshape(bloques, -1).max(axis=1)
+    suenan = np.flatnonzero(picos > umbral)
+    if not len(suenan):
+        return a[:0]
+    return a[max(0, suenan[0] - 2) * n:(suenan[-1] + 5) * n]
+
+
+def codificador(bitrate: str) -> subprocess.Popen:
+    return subprocess.Popen(
+        ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "libmp3lame",
+         "-b:a", bitrate, "-reservoir", "0", "-write_xing", "0", "-id3v2_version", "0", "-flush_packets", "1",
+         "-f", "mp3", "-"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=SIN_VENTANA, bufsize=0)

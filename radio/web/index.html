@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#16130f">
+<title>Radio Slop</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23ff6a3d'/><path d='M8 19v-6M13 24V8M19 22V10M24 18v-4' stroke='%2316130f' stroke-width='3' stroke-linecap='round'/></svg>">
+<style>
+  :root { --fondo: #16130f; --panel: #211c16; --linea: #3a3128; --texto: #f5ecdf; --suave: #b3a491; --acento: #ff6a3d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.55 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 16px 64px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: clamp(2.2rem, 9vw, 3.6rem); line-height: 1; letter-spacing: -.04em; font-weight: 800; }
+  h1 span { color: var(--acento); }
+  .aire { font-size: .85rem; color: var(--suave); }
+  .lema { color: var(--suave); margin: 8px 0 28px; }
+  .radio { background: var(--panel); border: 1px solid var(--linea); border-radius: 18px; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 120px; }
+  .mando { display: flex; gap: 18px; align-items: center; padding: 20px; }
+  #play { flex: none; width: 72px; height: 72px; border: 0; border-radius: 50%; background: var(--acento); color: var(--fondo); cursor: pointer; display: grid; place-items: center; }
+  #play:hover { filter: brightness(1.1); }
+  :focus-visible { outline: 3px solid var(--texto); outline-offset: 3px; }
+  #play svg { width: 30px; height: 30px; fill: currentColor; }
+  .suena { min-width: 0; flex: 1; }
+  .tipo { font-size: .85rem; color: var(--acento); }
+  .titulo { font-size: 1.3rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+  .estado { font-size: .85rem; color: var(--suave); min-height: 1.4em; }
+  .barra { height: 4px; background: var(--linea); }
+  .barra i { display: block; height: 100%; width: 0; background: var(--acento); }
+  .vol { display: flex; align-items: center; gap: 12px; padding: 0 20px 20px; color: var(--suave); font-size: .85rem; }
+  .vol input { flex: 1; max-width: 240px; accent-color: var(--acento); }
+  section { margin-top: 36px; }
+  h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  #texto { white-space: pre-line; color: var(--suave); }
+  #texto:empty { display: none; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  #hist li { display: flex; gap: 14px; padding: 9px 0; border-top: 1px solid var(--linea); }
+  #hist time { flex: none; width: 3.2em; color: var(--suave); font-variant-numeric: tabular-nums; }
+  #hist span { min-width: 0; overflow-wrap: anywhere; }
+  #hist small { color: var(--suave); }
+  a { color: var(--acento); }
+  footer { margin-top: 44px; color: var(--suave); font-size: .85rem; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Radio <span>Slop</span></h1><div class="aire" id="oyentes"></div></header>
+  <p class="lema">Nadie al micrófono. Todo generado por IA en un PC de casa.</p>
+  <div class="radio">
+    <canvas id="onda" width="1520" height="240" aria-hidden="true"></canvas>
+    <div class="barra"><i id="barra"></i></div>
+    <div class="mando">
+      <button id="play" aria-label="Escuchar"><svg viewBox="0 0 24 24"><path id="icono" d="M7 4v16l13-8z"/></svg></button>
+      <div class="suena">
+        <div class="tipo" id="tipo">En directo</div>
+        <div class="titulo" id="titulo">Radio Slop</div>
+        <div class="estado" id="estado" role="status"></div>
+      </div>
+    </div>
+    <label class="vol">Volumen <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9"></label>
+  </div>
+  <section id="sec-texto" hidden><h2 id="h-texto"></h2><div id="texto"></div><ul id="fuentes"></ul></section>
+  <section><h2>Ya ha sonado</h2><ul id="hist"></ul></section>
+  <footer>Las voces, los textos y la música son de IA. Puede equivocarse: para las noticias, consulta siempre la fuente.</footer>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const TIPOS = { cancion: 'Canción', locucion: 'Al micrófono', cuna: 'Sintonía' };
+let audio = null, quiere = false, reintento = 0, analizador = null, ctx = null, actual = null, recibido = 0;
+
+function vol() { if (audio) audio.volume = +$('vol').value; }
+try { $('vol').value = localStorage.getItem('vol') ?? 0.9; } catch {}
+$('vol').oninput = () => { vol(); try { localStorage.setItem('vol', $('vol').value); } catch {} };
+
+function pinta() {
+  $('icono').setAttribute('d', quiere ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 4v16l13-8z');
+  $('play').setAttribute('aria-label', quiere ? 'Parar' : 'Escuchar');
+}
+// Cada vez se abre una conexión nueva: así siempre se oye el directo, y al parar deja de descargarse.
+function conecta() {
+  clearTimeout(reintento);
+  if (!audio) {
+    audio = new Audio();
+    audio.onplaying = () => { $('estado').textContent = ''; };
+    audio.onwaiting = () => { if (quiere) $('estado').textContent = 'Cargando…'; };
+    audio.onerror = audio.onended = () => {
+      if (!quiere) return;
+      $('estado').textContent = 'Se ha cortado. Reconectando…';
+      clearTimeout(reintento); reintento = setTimeout(conecta, 3000);
+    };
+    try {
+      ctx = new AudioContext(); analizador = ctx.createAnalyser(); analizador.fftSize = 256;
+      ctx.createMediaElementSource(audio).connect(analizador); analizador.connect(ctx.destination);
+    } catch { analizador = null; }
+  }
+  ctx?.resume(); vol();
+  audio.src = '/stream.mp3?' + Date.now();
+  $('estado').textContent = 'Conectando…';
+  audio.play().catch((e) => {
+    if (e.name === 'NotAllowedError') { quiere = false; pinta(); $('estado').textContent = 'Pulsa para escuchar'; }
+  });
+}
+function para() { quiere = false; clearTimeout(reintento); audio.pause(); audio.removeAttribute('src'); audio.load(); $('estado').textContent = ''; pinta(); }
+$('play').onclick = () => { if (quiere) return para(); quiere = true; pinta(); conecta(); };
+
+function ficha(s) {
+  $('tipo').textContent = s ? TIPOS[s.tipo] : 'En directo';
+  $('titulo').textContent = s ? s.titulo : 'Radio Slop';
+  document.title = s ? s.titulo + ' · Radio Slop' : 'Radio Slop';
+  const texto = s && (s.letra || s.texto);
+  $('sec-texto').hidden = !texto && !s?.fuentes?.length;
+  $('h-texto').textContent = s?.letra ? 'Letra' : 'Lo que se está diciendo';
+  $('texto').textContent = texto || '';
+  $('fuentes').replaceChildren(...(s?.fuentes || []).filter((f) => /^https?:\/\//.test(f.url)).map((f) => {
+    const li = document.createElement('li'), a = document.createElement('a');
+    a.href = f.url; a.rel = 'noopener nofollow'; a.target = '_blank'; a.textContent = f.medio + ': ' + f.titulo; li.append(a); return li;
+  }));
+  if ('mediaSession' in navigator && s) navigator.mediaSession.metadata = new MediaMetadata({ title: s.titulo, artist: 'Radio Slop' });
+}
+async function estado() {
+  try {
+    const e = await (await fetch('/api/estado')).json();
+    recibido = performance.now();
+    if (e.suena?.id !== actual?.id) { ficha(e.suena); historial(); }
+    actual = e.suena ? { ...e.suena, pausada: e.pausada } : null;
+    $('oyentes').textContent = e.oyentes ? e.oyentes + (e.oyentes === 1 ? ' oyente' : ' oyentes') : '';
+  } catch { $('oyentes').textContent = 'Emisora apagada'; }
+}
+async function historial() {
+  try {
+    const h = await (await fetch('/api/historial')).json();
+    $('hist').replaceChildren(...h.map((x) => {
+      const li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'), m = document.createElement('small');
+      t.textContent = new Date(x.inicio * 1000).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+      m.textContent = ' · ' + TIPOS[x.tipo] + (x.repeticion ? ' (repetición)' : '');
+      s.append(x.titulo, m); li.append(t, s); return li;
+    }));
+  } catch {}
+}
+const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const c = $('onda').getContext('2d'), N = 64, datos = new Uint8Array(128);
+function dibuja() {
+  const { width: w, height: h } = $('onda');
+  c.clearRect(0, 0, w, h); c.fillStyle = '#ff6a3d';
+  if (analizador && quiere && !quieto) analizador.getByteFrequencyData(datos); else datos.fill(0);
+  for (let i = 0; i < N; i++) {
+    const v = Math.max(6, datos[Math.floor(i * 1.4)] / 255 * (h - 40)), a = w / N;
+    c.globalAlpha = .35 + .65 * v / h; c.fillRect(i * a + 3, h - v, a - 6, v);
+  }
+  if (actual) {
+    const p = actual.posicion + (actual.pausada ? 0 : (performance.now() - recibido) / 1000);
+    $('barra').style.width = Math.min(100, p / actual.duracion * 100) + '%';
+  }
+  requestAnimationFrame(dibuja);
+}
+ficha(null); estado(); historial(); setInterval(estado, 4000); dibuja();
+</script>
+</body>
+</html>

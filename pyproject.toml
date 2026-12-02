@@ -4,10 +4,14 @@ version = "0.1.0"
 description = "Emisora de radio generada en local por IA: locutor, noticias y canciones"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.165.0",
     "httpx>=0.29.0",
-    "paradee",
+    "numpy>=2.5.5",
     "soundfile>=0.14.0",
+    "uvicorn>=0.55.0",
 ]
 
-[tool.uv.sources]
-paradee = { git = "https://github.com/sahilmahendrakar/paradee" }
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

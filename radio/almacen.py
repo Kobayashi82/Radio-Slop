@@ -1,0 +1,153 @@
+"""Piezas, cola, historial y posición de la emisión (SQLite + carpetas)."""
+import json
+import re
+import shutil
+import sqlite3
+import threading
+import time
+import unicodedata
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS piezas (
+  id TEXT PRIMARY KEY, tipo TEXT NOT NULL, titulo TEXT NOT NULL, estado TEXT NOT NULL, orden INTEGER NOT NULL,
+  carpeta TEXT NOT NULL, audio TEXT NOT NULL, duracion REAL NOT NULL, ganancia REAL NOT NULL DEFAULT 0,
+  info TEXT NOT NULL DEFAULT '{}', creada REAL NOT NULL, caduca REAL);
+CREATE INDEX IF NOT EXISTS piezas_cola ON piezas(estado, orden);
+CREATE TABLE IF NOT EXISTS emisiones (
+  id INTEGER PRIMARY KEY, pieza TEXT NOT NULL REFERENCES piezas(id), inicio REAL NOT NULL, fin REAL,
+  repeticion INTEGER NOT NULL DEFAULT 0, posicion REAL NOT NULL DEFAULT 0);
+"""
+TIPOS = ("cancion", "locucion", "cuna")
+
+
+def slug(texto: str) -> str:
+    t = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", t).strip("-")[:40] or "sin-titulo"
+
+
+class Almacen:
+    def __init__(self, datos: Path):
+        self.datos = Path(datos)
+        self.datos.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._db = sqlite3.connect(self.datos / "radio.db", check_same_thread=False, timeout=15, isolation_level=None)
+        self._db.row_factory = sqlite3.Row
+        self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.executescript(ESQUEMA)
+
+    def cerrar(self):
+        with self._lock:
+            self._db.close()
+
+    def _filas(self, sql, *args) -> list[dict]:
+        with self._lock:
+            return [dict(f) for f in self._db.execute(sql, args)]
+
+    def _una(self, sql, *args) -> dict | None:
+        filas = self._filas(sql, *args)
+        return filas[0] if filas else None
+
+    # -- Cola
+    def anadir(self, audio: Path, tipo: str, titulo: str, duracion: float, ganancia: float = 0.0,
+               info: dict | None = None, caduca: float | None = None) -> str:
+        if tipo not in TIPOS:
+            raise ValueError(f"tipo desconocido: {tipo}")
+        pid = uuid.uuid4().hex[:12]
+        ahora = time.time()
+        carpeta = self.datos / "cola" / f"{datetime.fromtimestamp(ahora):%Y%m%d-%H%M%S}_{tipo}_{slug(titulo)}_{pid}"
+        carpeta.mkdir(parents=True)
+        nombre = "audio" + Path(audio).suffix.lower()
+        shutil.copy2(audio, carpeta / nombre)
+        ficha = {"id": pid, "tipo": tipo, "titulo": titulo, "duracion": duracion,
+                 "generada": datetime.fromtimestamp(ahora).isoformat(timespec="seconds"), **(info or {})}
+        self._escribir_ficha(carpeta, ficha)
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO piezas VALUES (?,?,?,'lista',(SELECT COALESCE(MAX(orden),0)+1 FROM piezas),?,?,?,?,?,?,?)",
+                (pid, tipo, titulo, self._rel(carpeta), nombre, duracion, ganancia,
+                 json.dumps(info or {}, ensure_ascii=False), ahora, caduca))
+        return pid
+
+    def cola(self) -> list[dict]:
+        return self._filas("SELECT * FROM piezas WHERE estado='lista' AND (caduca IS NULL OR caduca>?) ORDER BY orden",
+                           time.time())
+
+    def siguiente(self, sin_repetir: int) -> tuple[dict, bool] | None:
+        """La primera de la cola o, si está vacía, una canción ya emitida. Devuelve (pieza, es_repetición)."""
+        cola = self.cola()
+        if cola:
+            return cola[0], False
+        # Con pocas canciones, se afloja la regla antes que quedarse en silencio.
+        total = self._una("SELECT COUNT(*) n FROM piezas WHERE estado='emitida' AND tipo='cancion'")["n"]
+        n = min(sin_repetir, max(total - 1, 0))
+        p = self._una(
+            "SELECT * FROM piezas WHERE estado='emitida' AND tipo='cancion' AND id NOT IN ("
+            "  SELECT e.pieza FROM emisiones e JOIN piezas q ON q.id=e.pieza WHERE q.tipo='cancion'"
+            "  GROUP BY e.pieza ORDER BY MAX(e.id) DESC LIMIT ?) ORDER BY RANDOM() LIMIT 1", n)
+        return (p, True) if p else None
+
+    def descartar(self, pid: str):
+        with self._lock:
+            self._db.execute("UPDATE piezas SET estado='descartada' WHERE id=?", (pid,))
+
+    # -- Emisión
+    def empezar(self, pieza: dict, repeticion: bool) -> int:
+        """Apunta que la pieza empieza a sonar y, la primera vez, la pasa de cola/ a emision/<fecha>/<hora>_..."""
+        ahora = time.time()
+        with self._lock:
+            if not repeticion:
+                self._archivar(pieza, ahora)
+            self._db.execute("UPDATE emisiones SET fin=? WHERE fin IS NULL", (ahora,))
+            return self._db.execute("INSERT INTO emisiones(pieza,inicio,repeticion) VALUES (?,?,?)",
+                                    (pieza["id"], ahora, int(repeticion))).lastrowid
+
+    def _archivar(self, pieza: dict, ahora: float):
+        origen = self.datos / pieza["carpeta"]
+        d = datetime.fromtimestamp(ahora)
+        destino = self.datos / "emision" / f"{d:%Y-%m-%d}" / f"{d:%H%M%S}_{pieza['tipo']}_{slug(pieza['titulo'])}"
+        if destino.exists():
+            destino = destino.with_name(f"{destino.name}_{pieza['id']}")
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        # Si el disco no deja mover (archivo abierto), se queda donde está.
+        try:
+            origen.rename(destino)
+        except OSError:
+            destino = origen
+        self._db.execute("UPDATE piezas SET estado='emitida', carpeta=? WHERE id=?", (self._rel(destino), pieza["id"]))
+        pieza["carpeta"], pieza["estado"] = self._rel(destino), "emitida"
+        try:
+            ficha = json.loads((destino / "info.json").read_text(encoding="utf-8"))
+            self._escribir_ficha(destino, {**ficha, "emitida": d.isoformat(timespec="seconds")})
+        except (OSError, ValueError):
+            pass
+
+    def posicion(self, emision: int, segundos: float):
+        with self._lock:
+            self._db.execute("UPDATE emisiones SET posicion=? WHERE id=?", (segundos, emision))
+
+    def terminar(self, emision: int):
+        with self._lock:
+            self._db.execute("UPDATE emisiones SET fin=? WHERE id=?", (time.time(), emision))
+
+    def pendiente(self) -> tuple[dict, int, float] | None:
+        """Lo que quedó a medias al parar: (pieza, emisión, segundo)."""
+        e = self._una("SELECT * FROM emisiones WHERE fin IS NULL ORDER BY id DESC LIMIT 1")
+        p = e and self._una("SELECT * FROM piezas WHERE id=?", e["pieza"])
+        return (p, e["id"], e["posicion"]) if p and p["estado"] != "descartada" else None
+
+    def historial(self, n: int = 30) -> list[dict]:
+        return self._filas("SELECT e.inicio, e.repeticion, p.id, p.tipo, p.titulo, p.duracion, p.info FROM emisiones e "
+                           "JOIN piezas p ON p.id=e.pieza WHERE e.fin IS NOT NULL ORDER BY e.id DESC LIMIT ?", n)
+
+    def ruta_audio(self, pieza: dict) -> Path:
+        return self.datos / pieza["carpeta"] / pieza["audio"]
+
+    def _rel(self, p: Path) -> str:
+        return p.relative_to(self.datos).as_posix()
+
+    @staticmethod
+    def _escribir_ficha(carpeta: Path, ficha: dict):
+        (carpeta / "info.json").write_text(json.dumps(ficha, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
-import soundfile as sf
+import soundfile as sf  # la voz necesita: uv run --with "paradee @ git+https://github.com/sahilmahendrakar/paradee" tools/medir.py
 
 RAIZ = Path(__file__).resolve().parent.parent
 OUT = RAIZ / "data" / "medida"

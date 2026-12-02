@@ -267,7 +267,7 @@ $('pedir').onclick = async () => {
 // Cómo va la última petición hecha desde este navegador.
 const guarda = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 let mia = null;
-async function sigue() {
+async function comoVa() {
   clearTimeout(mia);
   let id = null; try { id = localStorage.getItem('peticion'); } catch {}
   if (!id) return;
@@ -283,16 +283,16 @@ async function sigue() {
     fin = ['sonada', 'rechazada', 'fallida'].includes(p.estado);
   } catch {}
   $('mi-peticion').textContent = t;
-  if (fin) guarda('peticion', null); else mia = setTimeout(sigue, 15000);
+  if (fin) guarda('peticion', null); else mia = setTimeout(comoVa, 15000);
 }
-sigue();
+comoVa();
 $('forma').onsubmit = async (e) => {
   e.preventDefault(); $('f-dice').textContent = 'Enviando…';
   try {
     const r = await fetch('/api/peticion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tema: $('f-tema').value, genero: $('f-genero').value, apodo: $('f-apodo').value }) });
     const d = await r.json();
     $('f-dice').textContent = r.ok ? '' : d.error || 'No se ha podido enviar.';
-    if (r.ok) { $('f-tema').value = ''; guarda('peticion', d.id); sigue(); }
+    if (r.ok) { $('f-tema').value = ''; guarda("peticion", d.id); comoVa(); }
   } catch { $('f-dice').textContent = 'No se ha podido enviar.'; }
 };
 const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -8,7 +8,8 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23ff6a3d'/><path d='M8 19v-6M13 24V8M19 22V10M24 18v-4' stroke='%2316130f' stroke-width='3' stroke-linecap='round'/></svg>">
 <style>
   :root { --fondo: #16130f; --panel: #211c16; --linea: #3a3128; --texto: #f5ecdf; --suave: #b3a491; --acento: #ff6a3d; }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  button, .chip, canvas, .barra { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
   body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.55 system-ui, sans-serif; }
   main { max-width: 760px; margin: 0 auto; padding: 40px 16px 64px; }
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -20,7 +21,7 @@
   canvas { display: block; width: 100%; height: 120px; }
   .mando { position: relative; display: flex; gap: 18px; align-items: center; padding: 20px; }
   #play { flex: none; width: 72px; height: 72px; border: 0; border-radius: 50%; background: var(--acento); color: var(--fondo); cursor: pointer; display: grid; place-items: center; }
-  #play:hover { filter: brightness(1.1); }
+  @media (hover: hover) { #play:hover { filter: brightness(1.1); } }
   :focus-visible { outline: 3px solid var(--texto); outline-offset: 3px; }
   #play svg { width: 30px; height: 30px; fill: currentColor; }
   .suena { min-width: 0; flex: 1; }
@@ -30,7 +31,8 @@
   .barra { height: 4px; background: var(--linea); }
   .barra i { display: block; height: 100%; width: 0; background: var(--acento); }
   .boton { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--linea); background: none; color: var(--suave); cursor: pointer; display: grid; place-items: center; }
-  .boton:hover, .boton[aria-expanded=true] { color: var(--acento); border-color: var(--acento); }
+  @media (hover: hover) { .boton:hover { color: var(--acento); border-color: var(--acento); } }
+  .boton[aria-expanded=true] { color: var(--acento); border-color: var(--acento); }
   .boton svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
   .boton[hidden] { display: none; }
   #completo { max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
@@ -39,7 +41,8 @@
   #completo h3 { margin: 12px 0 0; font-size: .85rem; color: var(--acento); font-weight: 600; }
   .altavoz { flex: none; display: flex; align-items: center; }
   #vol { width: 0; margin: 0; opacity: 0; accent-color: var(--acento); transition: width .18s, opacity .18s, margin .18s; }
-  .altavoz:hover #vol, .altavoz:has(:focus-visible) #vol { width: 110px; margin: 0 0 0 14px; opacity: 1; }
+  @media (hover: hover) { .altavoz:hover #vol { width: 110px; margin: 0 0 0 14px; opacity: 1; } }
+  .altavoz:has(:focus-visible) #vol { width: 110px; margin: 0 0 0 14px; opacity: 1; }
   @media (hover: none) { #vol { display: none; } }
   @media (prefers-reduced-motion: reduce) { #vol { transition: none; } }
   .mando { flex-wrap: wrap; row-gap: 14px; }
@@ -48,7 +51,8 @@
   @media (max-width: 560px) { .mando { padding-bottom: 28px; } }
   #votos[hidden] { display: none; }
   #votos button { width: 20px; height: 20px; padding: 3px; border: 0; background: none; color: var(--suave); opacity: .5; cursor: pointer; }
-  #votos button:hover, #votos button[aria-pressed=true] { opacity: 1; color: var(--acento); }
+  @media (hover: hover) { #votos button:hover { opacity: 1; color: var(--acento); } }
+  #votos button[aria-pressed=true] { opacity: 1; color: var(--acento); }
   #votos button:focus-visible { outline-width: 1px; outline-offset: 0; }
   #votos svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
   #votos button[aria-pressed=true] svg { fill: currentColor; }
@@ -91,7 +95,7 @@
   #hist small { color: var(--suave); }
   a { color: var(--acento); }
   #hist a { color: inherit; text-decoration-color: var(--linea); text-underline-offset: 4px; }
-  #hist a:hover { color: var(--acento); }
+  @media (hover: hover) { #hist a:hover { color: var(--acento); } }
 </style>
 </head>
 <body>

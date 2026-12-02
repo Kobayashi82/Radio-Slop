@@ -39,7 +39,7 @@
   #completo h3 { margin: 12px 0 0; font-size: .85rem; color: var(--acento); font-weight: 600; }
   .altavoz { flex: none; display: flex; align-items: center; }
   #vol { width: 0; margin: 0; opacity: 0; accent-color: var(--acento); transition: width .18s, opacity .18s, margin .18s; }
-  .altavoz:hover #vol, .altavoz:focus-within #vol { width: 110px; margin: 0 0 0 14px; opacity: 1; }
+  .altavoz:hover #vol, .altavoz:has(:focus-visible) #vol { width: 110px; margin: 0 0 0 14px; opacity: 1; }
   @media (hover: none) { #vol { display: none; } }
   @media (prefers-reduced-motion: reduce) { #vol { transition: none; } }
   .mando { flex-wrap: wrap; row-gap: 14px; }
@@ -141,6 +141,7 @@ const MUTE_MAX = 10 * 60e3;
 
 audio.volume = 0.9;
 try { audio.volume = $('vol').value = localStorage.getItem('vol') ?? 0.9; } catch {}
+$("vol").onpointerup = () => $("vol").blur();
 $('vol').oninput = () => { audio.volume = +$('vol').value; try { localStorage.setItem('vol', $('vol').value); } catch {} };
 
 function pinta() {

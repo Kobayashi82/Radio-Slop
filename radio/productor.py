@@ -6,6 +6,7 @@ para, al volver sigue por donde iba.
 import json
 import logging
 import random
+import shutil
 import sqlite3
 import threading
 import time
@@ -296,7 +297,7 @@ class Productor:
             titulo = f"{quien}: a listener's request" if b["plan"].get("peticion") and not nota else f"{quien}: {nota['titulo']}" if nota else (
                 f"{quien}: {b['plan']['asunto']}" if b["plan"]["asunto"] else f"{quien}, between songs")
             f = self._ruta(b, "charla.wav")
-            self.alm.anadir(f, "locucion", titulo, dur, gan, {
+            self.alm.anadir(audio.a_mp3(f), "locucion", titulo, dur, gan, {
                 "subtitulos": subs(f.with_suffix(".json")), "voces": voces, "fuentes": fuentes, "bloque": b["id"],
                 "turnos": g["turnos"], "material": g["material"]}, caduca, pid=f"{b['id']}-charla")
             for i, x in enumerate(g["canciones"]):
@@ -311,6 +312,18 @@ class Productor:
                 self.alm.adelantar([f"{b['id']}-charla"] + [f"{b['id']}-c{i}" for i in range(len(g["canciones"]))])
             self._guarda(b, "publicado")
             log.info("Bloque %s en la cola", b["id"])
+        self.recoger()
+
+    def recoger(self):
+        """Borra las copias de trabajo de lo publicado o fallido y, si no se cabe en el tope, el audio más viejo."""
+        vivos = {b["id"] for b in self._en("planeado", "escrito", "musicado", "locutado")}
+        conocidos = {f["id"] for f in self.db.execute("SELECT id FROM bloques")}
+        for d in self.taller.iterdir() if self.taller.exists() else ():
+            if d.is_dir() and d.name in conocidos and d.name not in vivos:
+                shutil.rmtree(d, ignore_errors=True)
+        n, bytes_ = self.alm.limpiar(ajustes.leer(self.cfg.datos)["tope_gb"] * 10**9)
+        if n:
+            log.info("Espacio: borrado el audio de %d piezas (%.0f MB)", n, bytes_ / 1e6)
 
     # -- Bucle
     def minutos(self) -> float:
@@ -327,6 +340,10 @@ class Productor:
 
     def producir(self):
         espera = 15
+        try:
+            self.recoger()
+        except Exception:
+            log.exception("No se ha podido limpiar")
         while not self.parar.is_set():
             try:
                 if self.a_medias():
@@ -338,7 +355,8 @@ class Productor:
                 elif self.minutos() < self.cfg.cola_minima:
                     t = time.perf_counter()
                     log.info("Quedan %.0f minutos en cola: preparo un lote", self.minutos())
-                    self.lote(self.cfg.bloques_por_lote)
+                    # Si no hay ni qué repetir, un solo bloque, para que suene algo cuanto antes.
+                    self.lote(self.cfg.bloques_por_lote if self.alm.hay_algo() else 1)
                     log.info("Lote listo en %.1f minutos; %.0f en cola", (time.perf_counter() - t) / 60, self.minutos())
                 espera = 15
             except InterruptedError:

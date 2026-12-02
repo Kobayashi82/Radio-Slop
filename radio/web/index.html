@@ -78,7 +78,9 @@
   #mi-peticion { margin: 0; padding: 0 20px 16px; font-size: .9rem; color: var(--suave); }
   #gustos { max-height: 26rem; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
   #gustos textarea { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; font: inherit; color: var(--texto); background: var(--fondo); border: 1px solid var(--linea); border-radius: 10px; resize: vertical; }
-  #gustos textarea:focus-visible { outline: 0; border-color: var(--acento); }
+  #gustos input[type=number] { display: block; width: 7em; margin: 4px 0 10px; padding: 8px 12px; font: inherit; color: var(--texto); background: var(--fondo); border: 1px solid var(--linea); border-radius: 10px; }
+  #gustos textarea { margin-bottom: 12px; }
+  #gustos :is(textarea, input[type=number]):focus-visible { outline: 0; border-color: var(--acento); }
   #gustos label.ancha { display: block; font-size: .85rem; color: var(--suave); }
   #mi-peticion:empty { display: none; }
   #hist { max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; padding: 8px 20px 14px; border-top: 1px solid var(--linea); scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
@@ -231,7 +233,7 @@ function panel(b) {
   if (b !== 'pedir') guarda('panel', b);
 }
 for (const x of ['ver', 'historia']) $(x).onclick = () => panel(abierto === x ? '' : x);
-let casa = false;
+let casa = false, vacia = false;
 function pulgares(x) {
   $('votos').hidden = !casa || x?.tipo !== 'cancion';
   $('si').setAttribute('aria-pressed', x?.voto === 1); $('no').setAttribute('aria-pressed', x?.voto === -1);
@@ -248,8 +250,8 @@ $('si').onclick = () => vota(1);
 $('no').onclick = () => vota(-1);
 function ficha(x) {
   texto(x); pulgares(x);
-  $('tipo').textContent = x ? TIPOS[x.tipo] : 'En directo';
-  $('titulo').textContent = x ? x.titulo : 'Radio Slop';
+  $('tipo').textContent = x ? TIPOS[x.tipo] : vacia ? 'Aún no hay nada que emitir. El primer bloque tarda unos minutos' : 'En directo';
+  $('titulo').textContent = x ? x.titulo : vacia ? 'Preparando la programación…' : 'Radio Slop';
   document.title = x ? x.titulo + ' · Radio Slop' : 'Radio Slop';
   const fuentes = (x?.fuentes || []).filter((f) => /^https?:\/\//.test(f.url));
   $('sec-fuentes').hidden = !fuentes.length;
@@ -286,6 +288,7 @@ async function estado() {
     if (!audio.muted || dormida) muda0 = 0;
     else if (!muda0) muda0 = performance.now();
     else if (performance.now() - muda0 > MUTE_MAX) duerme();
+    if (vacia !== e.vacia) { vacia = e.vacia; if (!actual) ficha(null); }
     recibido = performance.now(); reloj = e.reloj; linea = e.linea; pausada = e.pausada;
     if (mio === cliente) base = e.base;
     if ($('estado').textContent === 'Emisora apagada') $('estado').textContent = '';
@@ -336,15 +339,18 @@ async function gustos() {
     const propio = document.createElement('label'), ta = document.createElement('textarea');
     propio.className = 'ancha'; propio.textContent = 'Otros estilos tuyos, uno por línea (mejor en inglés)'; ta.id = 'g-propios'; ta.rows = 3;
     ta.placeholder = 'celtic folk, fiddle, flute, warm female vocal'; ta.value = a.propios.join('\n'); propio.append(ta);
+    const tope = document.createElement('label'), num = document.createElement('input');
+    tope.className = 'ancha'; tope.textContent = 'Espacio máximo en GB (usado: ' + (a.ocupado / 1e9).toFixed(1) + ' GB). Al llenarse se borra el audio más viejo, nunca lo que te gusta';
+    num.id = 'g-tope'; num.type = 'number'; num.min = 1; num.max = 500; num.value = a.tope_gb; tope.append(num);
     const d = document.createElement('span'); d.id = 'g-dice'; d.setAttribute('role', 'status');
-    d.className = 'estado'; $('gustos').replaceChildren(grupo('temas', 'Temas de las noticias'), grupo('medios', 'Medios'), grupo('estilos', 'Estilos de música'), propio, d);
+    d.className = 'estado'; $('gustos').replaceChildren(grupo('temas', 'Temas de las noticias'), grupo('medios', 'Medios'), grupo('estilos', 'Estilos de música'), propio, tope, d);
   } catch {}
 }
 $('gustos').onsubmit = (e) => e.preventDefault();
 $('gustos').onchange = async () => {
   const de = (n, si) => [...$('gustos').querySelectorAll(`[name=${n}]`)].filter((x) => x.checked === si).map((x) => x.value);
   try {
-    const r = await fetch('/api/ajustes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ temas: de('temas', true), sin_medios: de('medios', false), estilos: de('estilos', true), propios: $('g-propios').value.split('\n') }) });
+    const r = await fetch('/api/ajustes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ temas: de('temas', true), sin_medios: de('medios', false), estilos: de('estilos', true), propios: $('g-propios').value.split('\n'), tope_gb: +$('g-tope').value || 20 }) });
     $('g-dice').textContent = r.ok ? 'Guardado. Se nota a partir del próximo lote.' : 'Deja al menos un tema, un medio y un estilo.';
   } catch { $('g-dice').textContent = 'No se ha podido guardar.'; }
 };

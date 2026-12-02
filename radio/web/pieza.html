@@ -14,6 +14,7 @@
   h1 { font-size: clamp(1.6rem, 6vw, 2.4rem); line-height: 1.15; margin: 20px 0 4px; overflow-wrap: anywhere; }
   .suave { color: var(--suave); }
   audio { width: 100%; margin: 20px 0 14px; }
+  [hidden] { display: none !important; }
   .boton { display: inline-block; padding: 9px 18px; border-radius: 999px; background: var(--acento); color: var(--fondo); font-weight: 700; text-decoration: none; }
   ul { padding: 0; list-style: none; }
   #texto { position: relative; margin-top: 26px; max-height: 24rem; overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
@@ -43,8 +44,8 @@ const el = (t, x) => { const e = document.createElement(t); e.textContent = x; r
   document.title = p.titulo + ' · Radio Slop';
   $('titulo').textContent = p.titulo;
   $('dato').textContent = [p.tipo === 'cancion' ? 'Canción' : 'Al micrófono', p.genero, Math.floor(p.duracion / 60) + ':' + String(Math.round(p.duracion % 60)).padStart(2, '0')].filter(Boolean).join(' · ');
-  $('audio').src = '/audio/' + p.id;
-  $('descargar').href = '/audio/' + p.id + '?descargar=1';
+  if (p.audio) { $('audio').src = '/audio/' + p.id; $('descargar').href = '/audio/' + p.id + '?descargar=1'; }
+  else { $('audio').hidden = $('descargar').hidden = true; $('dato').textContent += ' · el audio ya se ha borrado para ahorrar espacio'; }
   $('fuentes').append(...(p.fuentes || []).filter((f) => /^https?:\/\//.test(f.url)).map((f) => {
     const li = el('li', ''), a = el('a', f.medio + ': ' + f.titulo); a.href = f.url; a.rel = 'noopener nofollow'; a.target = '_blank'; li.append(a); return li;
   }));

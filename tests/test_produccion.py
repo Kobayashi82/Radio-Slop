@@ -88,6 +88,7 @@ def test_rss_filtra_y_limpia():
 @pytest.fixture
 def pro(tmp_path, monkeypatch):
     p = Productor(Config(datos=tmp_path / "data"))
+    monkeypatch.setattr("radio.audio.a_mp3", lambda f: f)
     monkeypatch.setattr("radio.audio.medir", lambda f, t: (100.0, 0.0) if f.exists() else (_ for _ in ()).throw(OSError()))
     yield p
     p.alm.cerrar()
@@ -131,6 +132,7 @@ def sigue(p):
 
 
 def test_bloque_entero_y_sin_duplicar(pro, monkeypatch):
+    monkeypatch.setattr(pro, "recoger", lambda: None)  # el corte fue antes de recoger
     monkeypatch.setattr("radio.productor.ejecutar", falso_ejecutar())
     b = bloque(pro, None, "Una", "Dos")
     sigue(pro)
@@ -239,3 +241,36 @@ def test_final_brusco():
     assert libra.brusco(np.concatenate([x, np.zeros(2000, np.float32)]), 24000) < 0.01
     y = libra.suavizar(x, 24000)
     assert len(y) == len(x) and abs(y[-1]) < 0.01
+
+
+def test_limpieza(pro, tmp_path):
+    import time
+    f = tmp_path / "x.mp3"
+    f.write_bytes(b"x" * 100_000)
+    for n, tipo in (("bien", "cancion"), ("mal", "cancion"), ("normal", "cancion"), ("charla", "locucion"), ("ahora", "cancion"), ("cola", "cancion")):
+        pro.alm.anadir(f, tipo, n, 10, pid=n)
+    for k in range(5):
+        e = pro.alm.empezar(pro.alm.cola()[0], False)
+        pro.alm._db.execute("UPDATE emisiones SET inicio=? WHERE id=?", (time.time() - (9 - k) * 86400, e))
+    pro.alm.votar("bien", 1)
+    pro.alm.votar("mal", -1)
+
+    def vivas():
+        return {p["id"] for p in pro.alm._filas("SELECT id FROM piezas WHERE estado IN ('emitida','lista')")}
+    assert pro.alm.limpiar(10**9)[0] == 1 and vivas() == {"bien", "normal", "charla", "ahora", "cola"}  # la mala, aunque quepa
+    pro.alm.limpiar(470_000)
+    assert vivas() == {"bien", "normal", "ahora", "cola"}  # primero, las charlas
+    pro.alm.limpiar(0)
+    assert vivas() == {"bien", "ahora", "cola"}  # ni lo que suena, ni la cola, ni lo que gusta
+    p = pro.alm.emitida("normal")
+    assert p["estado"] == "archivada" and not pro.alm.ruta_audio(p).exists()
+    assert pro.alm.hay_algo()
+
+
+def test_recoge_las_copias_de_trabajo(pro, monkeypatch):
+    monkeypatch.setattr("radio.productor.ejecutar", falso_ejecutar())
+    b = bloque(pro, None, "Una")
+    (pro.taller / "ajena").mkdir(parents=True)
+    sigue(pro)
+    assert not (pro.taller / b["id"]).exists() and (pro.taller / "ajena").exists()
+    assert all(pro.alm.ruta_audio(p).exists() for p in pro.alm.cola())

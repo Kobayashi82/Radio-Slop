@@ -93,7 +93,7 @@ def crear(cfg: Config) -> FastAPI:
     @app.get("/api/estado")
     def estado(c: str = ""):
         return {
-            "pausada": emisor.pausada,
+            "pausada": emisor.pausada, "vacia": emisor.actual is None and not almacen.cola(),
             "base": emisor.conexiones.get(c[:40]),  # instante de la emisión en que empezó a oír este navegador
             "reloj": round(emisor.escritas / audio.SR, 2),
             "linea": [{**en_linea(x), "voto": almacen.voto(x["pieza"]["id"])} for x in list(emisor.linea)[-3:]],
@@ -102,7 +102,7 @@ def crear(cfg: Config) -> FastAPI:
 
     @app.get("/api/historial")
     def historial():
-        return [{**publica(h), "inicio": h["inicio"], "repeticion": bool(h["repeticion"]), "pagina": h["estado"] == "emitida"}
+        return [{**publica(h), "inicio": h["inicio"], "repeticion": bool(h["repeticion"]), "pagina": h["estado"] in ("emitida", "archivada")}
                 for h in almacen.historial(30)]
 
     @app.get("/api/generos")
@@ -149,7 +149,8 @@ def crear(cfg: Config) -> FastAPI:
 
     @app.get("/api/ajustes")
     def ajustes_ver(r: Request):
-        return {**ajustes.para_web(cfg.datos), "editable": de_casa(r)}
+        casa = de_casa(r)
+        return {**ajustes.para_web(cfg.datos), "editable": casa, "ocupado": almacen.ocupado() if casa else 0}
 
     @app.post("/api/ajustes")
     async def ajustes_poner(r: Request):
@@ -202,7 +203,7 @@ def crear(cfg: Config) -> FastAPI:
     def pieza(pid: str):
         p = ya_emitida(pid)
         info = json.loads(p["info"])
-        return {**publica(p), "letra": info.get("letra", ""), "genero": info.get("genero", ""),
+        return {**publica(p), "audio": p["estado"] == "emitida", "letra": info.get("letra", ""), "genero": info.get("genero", ""),
                 "subtitulos": info.get("subtitulos", [])}
 
     @app.get("/audio/{pid}")

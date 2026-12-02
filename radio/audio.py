@@ -48,6 +48,14 @@ def recortar(a: np.ndarray, umbral: float = 0.003) -> tuple[np.ndarray, float]:
     return a[ini:(suenan[-1] + 5) * n], ini / SR
 
 
+def a_mp3(origen: Path) -> Path:
+    """La voz ocupa mucho en WAV: se guarda en MP3."""
+    destino = origen.with_suffix(".mp3")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(origen), "-c:a", "libmp3lame", "-b:a", "96k", "-ac", "1", str(destino)],
+                   check=True, capture_output=True, creationflags=SIN_VENTANA)
+    return destino
+
+
 def codificador(formato: str, bitrate: int) -> subprocess.Popen:
     salida = (["-c:a", "libopus", "-b:a", f"{bitrate}k", "-vbr", "on", "-application", "audio", "-page_duration", "200000", "-f", "ogg"]
               if formato == "opus" else

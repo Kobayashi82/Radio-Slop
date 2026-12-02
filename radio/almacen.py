@@ -1,5 +1,6 @@
 """Piezas, cola, historial y posición de la emisión (SQLite + carpetas)."""
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -215,7 +216,47 @@ class Almacen:
                            "JOIN piezas p ON p.id=e.pieza WHERE e.fin IS NOT NULL ORDER BY e.id DESC LIMIT ?", n)
 
     def emitida(self, pid: str) -> dict | None:
-        return self._una("SELECT * FROM piezas WHERE id=? AND estado='emitida'", pid)
+        """Lo que ya ha sonado; si está «archivada», queda el texto pero no el audio."""
+        return self._una("SELECT * FROM piezas WHERE id=? AND estado IN ('emitida','archivada')", pid)
+
+    # -- Espacio
+    def ocupado(self) -> int:
+        """Bytes de todo lo generado."""
+        return sum(os.path.getsize(os.path.join(r, f)) for c in ("cola", "emision", "taller")
+                   for r, _, fs in os.walk(self.datos / c) for f in fs if os.path.exists(os.path.join(r, f)))
+
+    def hay_algo(self) -> bool:
+        return self.siguiente(0) is not None
+
+    def limpiar(self, tope: int, dias_malas: float = 7) -> tuple[int, int]:
+        """Borra el audio de lo más viejo hasta caber en el tope. Devuelve (piezas, bytes).
+
+        Las canciones con «no me gusta» se van a los pocos días aunque quepan; las de «me gusta», nunca. La ficha y el texto
+        se quedan.
+        """
+        ahora = time.time()
+        # Nada que esté sonando o acabe de sonar.
+        filas = self._filas(
+            "SELECT p.*, COALESCE(v.valor,0) voto, MAX(e.inicio) ultima FROM piezas p JOIN emisiones e ON e.pieza=p.id "
+            "LEFT JOIN votos v ON v.pieza=p.id WHERE p.estado='emitida' GROUP BY p.id "
+            "HAVING SUM(e.fin IS NULL)=0 AND ultima<? ORDER BY ultima", ahora - 3600)
+        malas = [p for p in filas if p["voto"] < 0 and p["ultima"] < ahora - dias_malas * 86400]
+        resto = [p for p in filas if p["tipo"] != "cancion"] + [p for p in filas if p["tipo"] == "cancion" and p["voto"] == 0] + [
+            p for p in filas if p["voto"] < 0 and p not in malas]
+        total, piezas, libres = self.ocupado(), 0, 0
+        for p in malas + resto:
+            if p not in malas and total - libres <= tope:
+                break
+            f = self.ruta_audio(p)
+            try:
+                n = f.stat().st_size if f.exists() else 0
+                f.unlink(missing_ok=True)
+            except OSError:  # alguien lo está leyendo: otra vez será
+                continue
+            with self._lock:
+                self._db.execute("UPDATE piezas SET estado='archivada' WHERE id=?", (p["id"],))
+            piezas, libres = piezas + 1, libres + n
+        return piezas, libres
 
     def ruta_audio(self, pieza: dict) -> Path:
         return self.datos / pieza["carpeta"] / pieza["audio"]

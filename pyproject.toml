@@ -3,4 +3,11 @@ name = "radio-slop"
 version = "0.1.0"
 description = "Emisora de radio generada en local por IA: locutor, noticias y canciones"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "httpx>=0.29.0",
+    "paradee",
+    "soundfile>=0.14.0",
+]
+
+[tool.uv.sources]
+paradee = { git = "https://github.com/sahilmahendrakar/paradee" }

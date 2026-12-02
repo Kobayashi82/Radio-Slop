@@ -53,9 +53,9 @@ class Productor:
         log.warning("Bloque %s descartado: %s", b["id"], motivo)
         self._guarda(b, "fallido", motivo)
 
-    def _planear(self, candidatas, efemerides) -> dict:
+    def _planear(self, candidatas, efemerides, molde=None) -> dict:
         pasado = [b["plan"] for b in self._bloques("WHERE estado<>'fallido' ORDER BY n DESC LIMIT 30")]
-        plan = programador.planear(pasado, candidatas, efemerides, self.azar)
+        plan = programador.planear(pasado, candidatas, efemerides, self.azar, molde)
         bid = uuid.uuid4().hex[:8]
         n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
                             (bid, json.dumps(plan, ensure_ascii=False), time.time())).lastrowid
@@ -67,7 +67,7 @@ class Productor:
         return self._bloques("WHERE n=?", n)[0]
 
     # -- Fases
-    def escribir(self, cuantos: int):
+    def escribir(self, cuantos: int, molde: str | None = None):
         pendientes = self._en("planeado")
         if not pendientes and cuantos <= 0:
             return
@@ -102,7 +102,7 @@ class Productor:
                 if pendientes:
                     b = pendientes.pop(0)
                 elif hechos < cuantos:
-                    b = self._planear(candidatas, efem)
+                    b = self._planear(candidatas, efem, molde)
                     u = b["plan"]["noticia"] and b["plan"]["noticia"]["url"]
                     candidatas = [x for x in candidatas if x["url"] != u]
                     efem = [x for x in efem if x["url"] != u]
@@ -275,8 +275,8 @@ class Productor:
     def minutos(self) -> float:
         return sum(p["duracion"] for p in self.alm.cola()) / 60
 
-    def lote(self, cuantos: int):
-        self.escribir(cuantos)
+    def lote(self, cuantos: int, molde: str | None = None):
+        self.escribir(cuantos, molde)
         self.musicar()
         self.locutar()
         self.publicar()

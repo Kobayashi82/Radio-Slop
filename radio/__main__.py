@@ -17,6 +17,7 @@ def main():
     sub.add_parser("cola", help="enseña lo pendiente")
     pro = sub.add_parser("producir", help="llena la cola mientras esté en marcha")
     pro.add_argument("--bloques", type=int, help="prepara solo estos bloques y acaba")
+    pro.add_argument("--molde", help="con --bloques: el molde que deben llevar")
     imp = sub.add_parser("importar", help="mete un audio en la cola")
     imp.add_argument("audio", type=Path)
     imp.add_argument("--tipo", choices=TIPOS, required=True)
@@ -42,7 +43,7 @@ def main():
         for s in (signal.SIGINT, signal.SIGTERM):
             signal.signal(s, lambda *_: p.parar.set())
         try:
-            p.lote(a.bloques) if a.bloques is not None else p.producir()
+            p.lote(a.bloques, a.molde) if a.bloques is not None else p.producir()
         except InterruptedError:
             pass
         return

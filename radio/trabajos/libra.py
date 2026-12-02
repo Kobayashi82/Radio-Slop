@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
+import prosodia  # noqa: E402
 import subs  # noqa: E402
 
 RMS = 0.07
@@ -29,15 +30,24 @@ def recortar(a, sr):
 
 
 def hacer(t, tts, sr):
-    muestreo = replace(tts.cfg.sampling, temperature=float(t.get("temperatura", 0.5)))
+    muestreo = replace(tts.cfg.sampling, temperature=float(t.get("temperatura", 0.75)))
+    tomas, rango = int(t.get("tomas", 4)), float(t.get("rango", 1.25))
     audios = []
     for i, x in enumerate(t["turnos"]):
-        a = tts.synthesize(x["texto"], voice=x["voz"], style=x.get("estilo") or "warm", pace=x.get("ritmo"),
-                           lang=t.get("idioma", "es"), sampling=muestreo, seed=int(t.get("semilla", 3)), gap=0.12)
-        a = recortar(np.asarray(a, np.float32).squeeze(), sr)
-        if len(a) < sr // 10:
+        pruebas = []
+        for k in range(tomas):
+            a = tts.synthesize(x["texto"], voice=x["voz"], style=x.get("estilo") or "warm", pace=x.get("ritmo"),
+                               lang=t.get("idioma", "es"), sampling=muestreo, seed=int(t.get("semilla", 3)) + 31 * k,
+                               gap=0.12)
+            a = recortar(np.asarray(a, np.float32).squeeze(), sr)
+            if len(a) > sr // 10:
+                pruebas.append(a)
+        if not pruebas:
             raise RuntimeError(f"turno {i + 1} vacío")
-        audios.append(a)
+        # La más expresiva, entre las de duración normal: las raras suelen llevar palabras de más o de menos.
+        tipica = float(np.median([len(a) for a in pruebas]))
+        buenas = [a for a in pruebas if 0.85 < len(a) / tipica < 1.18] or pruebas
+        audios.append(prosodia.ampliar(max(buenas, key=lambda a: prosodia.viveza(a, sr)), sr, rango))
     # Cada voz se iguala en conjunto, no turno a turno: quien grita debe sonar más alto.
     nivel = {}
     for x in t["turnos"]:

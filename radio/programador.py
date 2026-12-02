@@ -49,7 +49,7 @@ DEBATES = [
     "si es peor quedarse sin batería o sin cobertura", "si los jefes finales deberían avisar antes",
     "si los móviles plegables son el futuro o una manía", "si coleccionar logros es una afición o un segundo trabajo",
 ]
-MOLDES = {"noticia": 4, "noticia_dos": 3, "efemeride": 2, "debate": 2, "breve": 2, "musical": 2}
+MOLDES = {"noticia": 5, "noticia_dos": 4, "efemeride": 2, "debate": 3, "breve": 1, "musical": 1}
 
 CUERPO = {
     "dato": ["cuenta el dato principal como un cotilleo, sin rodeos", "suelta un dato que sorprenda",
@@ -63,6 +63,13 @@ CUERPO = {
     "detalle": ["añade otro detalle del material que cambia la conversación", "aclara qué no se sabe todavía"],
 }
 
+# Con qué ánimo se puede decir cada paso.
+TONOS = {
+    "dato": ["excited", "cheerful", "dramatic"], "reaccion": ["excited", "wry", "cheerful"],
+    "choque": ["dramatic", "wry", "excited"], "cede": ["wry", "cheerful", "tender"], "detalle": ["calm", "wry", "cheerful"],
+    "salida": ["cheerful", "wry", "tender"], "entrada": ["excited", "cheerful"], "cuerpo": ["cheerful", "wry", "excited", "dramatic"],
+}
+
 
 def elegir(opciones: list, usados: list, azar: random.Random, ventana: int):
     """Una opción que no esté entre las últimas usadas."""
@@ -70,7 +77,8 @@ def elegir(opciones: list, usados: list, azar: random.Random, ventana: int):
     return azar.choice(libres or opciones)
 
 
-def planear(pasado: list[dict], candidatas: list[dict], efemerides: list[dict], azar: random.Random) -> dict:
+def planear(pasado: list[dict], candidatas: list[dict], efemerides: list[dict], azar: random.Random,
+            forzado: str | None = None) -> dict:
     """pasado: planes anteriores, del más nuevo al más viejo. candidatas: noticias aptas y sin usar."""
     pesos = dict(MOLDES)
     if not candidatas:
@@ -86,6 +94,8 @@ def planear(pasado: list[dict], candidatas: list[dict], efemerides: list[dict], 
         molde = azar.choices(list(pesos), list(pesos.values()))[0]
     else:
         molde = "musical" if pasado and pasado[0]["molde"] == "debate" else "debate"
+    if forzado:
+        molde = forzado
     generos = [g for p in pasado for g in p["generos"]]
     temas = [t for p in pasado for t in p["temas"]]
     plan = {"molde": molde, "noticia": None, "asunto": "", "generos": [], "temas": []}
@@ -101,7 +111,7 @@ def planear(pasado: list[dict], candidatas: list[dict], efemerides: list[dict], 
     plan["voces"] = {"noticia": ["maya", otro], "efemeride": ["maya", otro], "debate": ["maya", "sam", "jon"],
                      "noticia_dos": ["maya", "sam", "jon"]}.get(molde, ["maya"])
     # Canciones: la mitad de los bloques con tema llevan una sobre él.
-    con_tema = molde in ("noticia", "noticia_dos", "debate") and azar.random() < 0.65
+    con_tema = molde in ("noticia", "noticia_dos", "debate") and (forzado or azar.random() < 0.65)
     n = 2 if molde in ("musical", "noticia", "noticia_dos", "debate") else 1
     for i in range(n):
         g = elegir(GENEROS, generos, azar, 14)
@@ -120,7 +130,8 @@ def escaleta(plan: dict, anterior: str | None, primera: str, azar: random.Random
     voces, otros = plan["voces"], [v for v in plan["voces"] if v != "maya"]
 
     def paso(voz, que, parte="cuerpo"):
-        e.append({"voz": voz, "que": que, "parte": parte})
+        tono = next((k for k, v in CUERPO.items() if any(que.startswith(x) for x in v)), parte)
+        e.append({"voz": voz, "que": que, "parte": parte, "estilos": TONOS[tono]})
 
     if anterior:
         paso("maya", f"comenta la canción que acaba de sonar, «{anterior}»: un verso o una ocurrencia sobre su historia, "

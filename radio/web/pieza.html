@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#16130f">
+<title>Radio Slop</title>
+<style>
+  :root { --fondo: #16130f; --panel: #211c16; --linea: #3a3128; --texto: #f5ecdf; --suave: #b3a491; --acento: #ff6a3d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.55 system-ui, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: var(--acento); }
+  h1 { font-size: clamp(1.6rem, 6vw, 2.4rem); line-height: 1.15; margin: 20px 0 4px; overflow-wrap: anywhere; }
+  .suave { color: var(--suave); }
+  audio { width: 100%; margin: 20px 0 14px; }
+  .boton { display: inline-block; padding: 9px 18px; border-radius: 999px; background: var(--acento); color: var(--fondo); font-weight: 700; text-decoration: none; }
+  ul { padding: 0; list-style: none; }
+  #texto { margin-top: 30px; }
+  #texto p { margin: 0; padding: 3px 10px; border-radius: 8px; color: var(--suave); cursor: pointer; }
+  #texto p.ahora { background: var(--panel); color: var(--texto); }
+  #texto b { color: var(--acento); font-weight: 600; }
+  #texto h2 { font-size: .9rem; color: var(--acento); margin: 18px 10px 4px; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <a href="/">Radio Slop en directo</a>
+  <h1 id="titulo"></h1>
+  <div class="suave" id="dato"></div>
+  <audio id="audio" controls preload="metadata"></audio>
+  <a class="boton" id="descargar">Descargar</a>
+  <ul id="fuentes"></ul>
+  <div id="texto"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), id = location.pathname.split('/').pop();
+const el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
+(async () => {
+  const p = await (await fetch('/api/pieza/' + encodeURIComponent(id))).json();
+  document.title = p.titulo + ' · Radio Slop';
+  $('titulo').textContent = p.titulo;
+  $('dato').textContent = [p.tipo === 'cancion' ? 'Canción' : 'Al micrófono', p.genero, Math.floor(p.duracion / 60) + ':' + String(Math.round(p.duracion % 60)).padStart(2, '0')].filter(Boolean).join(' · ');
+  $('audio').src = '/audio/' + p.id;
+  $('descargar').href = '/audio/' + p.id + '?descargar=1';
+  $('fuentes').append(...(p.fuentes || []).filter((f) => /^https?:\/\//.test(f.url)).map((f) => {
+    const li = el('li', ''), a = el('a', f.medio + ': ' + f.titulo); a.href = f.url; a.rel = 'noopener nofollow'; a.target = '_blank'; li.append(a); return li;
+  }));
+  let antes = '';
+  const lineas = p.subtitulos.map(([a, b, t, q]) => {
+    const l = el('p', '');
+    if (q && q !== antes) $('texto').append(el('h2', q[0].toUpperCase() + q.slice(1)));
+    antes = q; l.textContent = t; l.onclick = () => { $('audio').currentTime = a; $('audio').play(); };
+    $('texto').append(l); return { a, b, l };
+  });
+  if (!lineas.length && p.letra) for (const t of p.letra.split('\n')) if (t.trim() && !t.startsWith('[')) $('texto').append(el('p', t));
+  $('audio').ontimeupdate = () => { const t = $('audio').currentTime; for (const x of lineas) x.l.classList.toggle('ahora', t >= x.a && t < x.b); };
+})();
+</script>
+</body>
+</html>

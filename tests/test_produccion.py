@@ -152,3 +152,27 @@ def test_parar_y_seguir_por_donde_iba(pro, monkeypatch):
     assert not otro.a_medias() and len(otro.alm.cola()) == 2
     otro.alm.cerrar()
     otro.db.close()
+
+
+@pytest.mark.parametrize("a,b,si", [
+    ("toca la trompeta", "y la chaqueta", True), ("va a dormir", "de salir", True), ("la mañana", "la sangría", False),
+    ("una canción", "el balcón", True), ("el agua fría", "la melodía", True), ("con el pájaro", "del cántaro", True)])
+def test_rima(a, b, si):
+    assert (g.rima(a) == g.rima(b)) == si
+
+
+def test_estrofa_sin_rima_y_nombres_sin_origen():
+    assert g.sin_rima(["la mesa", "un balón", "la cabeza", "la canción"]) == 0
+    assert g.sin_rima(["la mesa", "un gato", "la lluvia", "el techo"]) >= 2
+    assert g.propios(["un semáforo en Roel, dice"], "nada") == ["Roel"]
+    assert g.propios(["lo vi en Xataka"], "[Xataka] algo") == []
+
+
+def test_fuera_acusaciones_aunque_el_titular_engane():
+    def mete(titulo, texto):
+        return noticias.leer(f"<rss><channel><item><title>{titulo}</title><link>http://x/1</link><pubDate>Wed, 02 Dec 2026 "
+                             f"15:36:00 +0100</pubDate><description>{texto}</description></item></channel></rss>".encode(), "X")
+    largo = "Texto neutro y largo. " * 40
+    assert mete("Un robot aprende a bailar", largo)
+    assert not mete("Los chips que se han colado en China", largo)
+    assert not mete("Un titular inocente", largo + "Fue acusado de contrabando y declaró bajo juramento.")

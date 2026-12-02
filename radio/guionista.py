@@ -68,6 +68,42 @@ def raras(texto: str, conocido: str) -> list[str]:
                    if p.lower() not in base and zipf_frequency(p.lower(), "es") < 1.0})
 
 
+def propios(textos: list[str], conocido: str) -> list[str]:
+    """Nombres propios (mayúscula a mitad de frase) que nadie ha puesto en el material."""
+    base = set(re.findall(r"[^\W\d_]+", conocido.lower()))
+    return sorted({n for t in textos for n in re.findall(r"(?<=[a-záéíóúñü,;] )[A-ZÁÉÍÓÚÑ][^\W\d_]{2,}", t)
+                   if n.lower() not in base})
+
+
+def rima(verso: str) -> str:
+    """Vocales desde la última sílaba tónica: dos versos con las mismas riman en asonante."""
+    letras = re.findall(r"[^\W\d_]+", verso.lower())
+    if not letras:
+        return ""
+    w = re.sub(r"qu(?=[eiéí])", "k", letras[-1])
+    w = re.sub(r"gu(?=[eiéí])", "g", w).replace("ü", "u")
+    w = re.sub(r"y$", "i", w)
+    grupos = [m for m in re.finditer(r"[iu]?[aeoáéó][iu]?(?![aeoáéó])|[iuíú]+|[aeoáéó]", w)]
+    if not grupos:
+        return w
+    con_tilde = [i for i, g in enumerate(grupos) if re.search("[áéíóú]", g[0])]
+    i = con_tilde[-1] if con_tilde else (len(grupos) - 1 if len(grupos) == 1 or not re.search("[aeiouns]$", w)
+                                         else len(grupos) - 2)
+    limpio = []
+    for g in grupos[i:]:
+        v = g[0].translate(str.maketrans("áéíóú", "aeiou"))
+        fuerte = re.findall("[aeo]", v)
+        limpio.append(fuerte[0] if fuerte else v[-1])
+    return "".join([limpio[0], limpio[-1]] if len(limpio) > 1 else limpio)
+
+
+def sin_rima(versos: list[str]) -> int:
+    """Cuántos versos de la estrofa se quedan sin pareja, sin contar los que repiten la misma palabra."""
+    finales = [(re.findall(r"[^\W\d_]+", v.lower()) or [""])[-1] for v in versos]
+    r = [rima(v) for v in versos]
+    return sum(not any(i != j and r[i] == r[j] and finales[i] != finales[j] for j in range(len(r))) for i in range(len(r)))
+
+
 def defectos(turnos: list[dict], fuente: str, permitido: str) -> list[tuple[int, str]]:
     """(gravedad, motivo). De 10 en adelante, no se emite."""
     d: list[tuple[int, str]] = []
@@ -77,6 +113,8 @@ def defectos(turnos: list[dict], fuente: str, permitido: str) -> list[tuple[int,
         d.append((10, f"cifras que no están en el material: {', '.join(sorted(inventadas))}"))
     if x := raras(todo, material):
         d.append((2 * len(x), f"palabras raras: {', '.join(x)}"))
+    if x := propios([t["texto"] for t in turnos], material):
+        d.append((4 * len(x), f"nombres sin origen: {', '.join(x)}"))
     for patron, peso in ((VETADAS, 3), (HORAS, 6)):
         if x := patron.findall(todo):
             d.append((peso * len(x), f"expresiones vetadas: {', '.join(x)}"))
@@ -102,9 +140,10 @@ def dirigir(turnos: list[dict], acordes: random.Random) -> list[dict]:
     """Pasa la dirección que pide el modelo a la del motor de voz, sin dejar que se quede plana."""
     salida, gestos = [], 0
     for i, t in enumerate(turnos):
-        estilo = t["estilo"]
-        if len(salida) >= 2 and salida[-1]["estilo"] == estilo == salida[-2]["estilo"]:
-            estilo = acordes.choice([e for e in ("wry", "cheerful", "excited", "calm") if e != estilo])
+        # Ni la misma voz repite ánimo dos veces seguidas, ni toda la mesa suena igual.
+        estilo, suyo = t["estilo"], next((s["estilo"] for s in reversed(salida) if s["voz"] == t["voz"]), "")
+        if estilo == suyo:
+            estilo = acordes.choice([e for e in t.get("estilos") or ("wry", "cheerful", "excited", "dramatic") if e != suyo])
         corto = len(t["texto"].split()) <= 12
         pausa = t["pausa"]
         if pausa == "pisa" and (not corto or not salida or salida[-1]["voz"] == t["voz"]):
@@ -118,6 +157,31 @@ def dirigir(turnos: list[dict], acordes: random.Random) -> list[dict]:
 
 
 # -- Escritura
+CORRECTOR = ("Eres corrector de español de España. Señalas solo errores de verdad: palabras que no existen, conjugaciones o "
+             "concordancias mal, calcos del inglés, expresiones de América y frases que no tienen sentido. No tocas el estilo, "
+             "las bromas ni lo que está bien.")
+
+
+def corregir(m: "Modelo", frases: list[str]) -> list[str]:
+    """Segunda lectura: cambia solo las frases con errores, y solo si el cambio es pequeño."""
+    lista = "\n".join(f"{i}. {f}" for i, f in enumerate(frases))
+    r = m.json(CORRECTOR, f"Repasa estas frases. Devuelve solo las que tengan errores, ya corregidas y con su número; si todas "
+               f"están bien, ninguna.\n\n{lista}",
+               objeto({"cambios": {"type": "array", "maxItems": len(frases), "items": objeto(
+                   {"n": {"type": "integer"}, "error": {"type": "string"}, "corregida": {"type": "string"}})}}),
+               maximo=1500, temperatura=0.2)
+    salida = list(frases)
+    for x in r["cambios"]:
+        i, nueva = x["n"], " ".join(x["corregida"].split())
+        if not 0 <= i < len(frases) or not nueva or nueva == frases[i]:
+            continue
+        a, b = len(frases[i].split()), len(nueva.split())
+        if abs(a - b) <= max(2, a * 0.35) and not numeros(nueva) - numeros(frases[i]):
+            log.info("corregido (%s): «%s» → «%s»", x["error"][:60], frases[i], nueva)
+            salida[i] = nueva
+    return salida
+
+
 def clasificar(m: Modelo, noticias: list[dict]) -> list[dict]:
     """Se queda con las aptas, ordenadas por interés."""
     if not noticias:
@@ -127,7 +191,7 @@ def clasificar(m: Modelo, noticias: list[dict]) -> list[dict]:
         "Eres el jefe de contenidos de una radio divertida sobre inteligencia artificial, videojuegos y tecnología.",
         "Valora estos titulares. apta: solo si trata de IA, videojuegos, sus estudios, tecnología, ciencia o espacio, y se "
         "puede comentar con humor; no son aptas las compras, guías, trucos, cine y series, sucesos, política, ni nada que "
-        f"deje mal a una persona concreta. interes: de 0 a 10, si da para una charla entretenida.\n\n{lista}",
+        f"deje mal a una persona o empresa concreta, ni acusaciones, pleitos, despidos o geopolítica. interes: de 0 a 10, si da para una charla entretenida.\n\n{lista}",
         objeto({"valoracion": {"type": "array", "minItems": len(noticias), "maxItems": len(noticias), "items": objeto(
             {"n": {"type": "integer"}, "apta": {"type": "boolean"}, "interes": {"type": "integer"}})}}),
         maximo=60 * len(noticias), temperatura=0.2)
@@ -149,37 +213,51 @@ def resumen(m: Modelo, noticia: dict) -> str:
 def cancion(m: Modelo, genero: dict, tema: str, evitar: list[str]) -> dict:
     """Título, estilo (en inglés, para ACE-Step) y letra."""
     secciones = {"estrofa1": 4, "estribillo": 4, "estrofa2": 4, "puente": 2, "final": 1}
-    esquema = objeto({"titulo": {"type": "string"}, "ambiente": {"type": "string"}, **{
-        k: {"type": "array", "minItems": n, "maxItems": n + (1 if n > 1 else 0), "items": {"type": "string"}}
-        for k, n in secciones.items()}})
+    esquema = objeto({"idea": {"type": "string"}, "titulo": {"type": "string"}, "ambiente": {"type": "string"}, **{
+        k: {"type": "array", "minItems": n, "maxItems": n, "items": {"type": "string"}} for k, n in secciones.items()}})
     mejor = None
-    for _ in range(3):
+    for toma in range(5):
         r = m.json(
-            "Eres letrista. Escribes en español de España letras que se cantan bien: versos de 5 a 9 palabras, con rima, "
-            "imágenes concretas y una idea clara. Huyes de lo genérico: nada de neón, piel, fuego, silencio, alma, "
-            "corazón roto, sombras ni ciudad vacía.",
+            "Eres letrista. Escribes en español de España letras que se cantan bien y cuentan algo: versos de 5 a 9 palabras, "
+            "gramática impecable, imágenes concretas y un pequeño giro al final. Huyes de lo genérico: nada de neón, piel, "
+            "fuego, silencio, alma, corazón roto, sombras ni ciudad vacía.\n"
+            "Rima obligatoria en cada grupo de cuatro: el 1 con el 3 y el 2 con el 4, o el 1 con el 2 y el 3 con el 4; los dos "
+            "del puente riman entre sí. No rimes una palabra consigo misma.\n"
+            "Ejemplo de estrofa (otro tema): «Mi vecino toca la trompeta / a las tres de la mañana, / no distingue una corchea "
+            "/ de una jarra de sangría» NO rima bien; «Mi vecino toca la trompeta / cuando el barrio va a dormir, / con la boina "
+            "y la chaqueta / y sin ganas de salir» SÍ.",
             f"Escribe una canción de {genero['nombre']}. Tema: {tema}\n"
-            "El estribillo, pegadizo y con el gancho del título. Con sentido del humor si el tema lo pide. No nombres a "
-            "personas reales ni afirmes hechos sobre empresas. titulo: de 1 a 5 palabras, distinto de: "
-            f"{', '.join(evitar) or 'ninguno'}. ambiente: en inglés, de 5 a 10 palabras sobre la energía y el humor.",
-            esquema, maximo=900, temperatura=0.85)
+            "idea: en una frase, qué cuenta y cuál es el giro. El estribillo, pegadizo, con el título dentro. Con humor si el "
+            "tema lo pide. No nombres a personas reales ni afirmes hechos sobre empresas. titulo: de 2 a 5 palabras, que se "
+            f"entienda y salga del tema, distinto de: {', '.join(evitar) or 'ninguno'}. ambiente: in English, 5 to 10 words "
+            "about energy and mood.",
+            esquema, maximo=1000, temperatura=0.8)
         titulo = r["titulo"].strip(" «»\"'.")
-        versos = [v.strip() for k in secciones for v in r[k]]
-        fallos = 3 * len(raras(" ".join(versos), tema)) + 5 * (titulo.lower() in (e.lower() for e in evitar))
-        fallos += 4 * sum(not 2 <= len(v.split()) <= 13 for v in versos) + 2 * (len(versos) - len(set(versos)))
-        fallos += 6 * bool(re.search(r"[\[\]{}<>*]", " ".join(versos))) + 8 * (not titulo)
+        for k in secciones:
+            r[k] = [v.strip(" ,;") for v in r[k]]
+        versos = [v for k in secciones for v in r[k]]
+        fallos = 4 * len(raras(" ".join(versos), tema)) + 6 * (titulo.lower() in (e.lower() for e in evitar))
+        fallos += 3 * sum(not 3 <= len(v.split()) <= 11 for v in versos[:-1]) + 3 * (len(versos) - len(set(versos)))
+        fallos += 6 * bool(re.search(r"[\[\]{}<>*/]", " ".join(versos))) + 8 * (not titulo)
+        fallos += 2 * sum(sin_rima(r[k]) for k in ("estrofa1", "estribillo", "estrofa2", "puente"))
+        log.info("letra «%s», toma %d: %d", titulo, toma + 1, fallos)
         if mejor is None or fallos < mejor[0]:
-            s = lambda etiqueta, k: f"[{etiqueta}]\n" + "\n".join(x.strip() for x in r[k])  # noqa: E731
-            letra = "\n\n".join(["[Intro]", s("Verse 1", "estrofa1"), s("Chorus", "estribillo"), s("Verse 2", "estrofa2"),
-                                 s("Chorus", "estribillo"), s("Bridge", "puente"), s("Chorus", "estribillo"),
-                                 s("Outro", "final")])
-            mejor = (fallos, {"titulo": titulo, "estilo": f"{genero['estilo']}, {r['ambiente'].strip(' .')}, Spanish lyrics",
-                              "letra": letra, "genero": genero["nombre"]})
-        if fallos <= 3:
+            mejor = (fallos, titulo, r, versos)
+        if fallos <= 4:
             break
-    if mejor[0] >= 20:
-        raise ValueError(f"la letra no pasa la revisión ({mejor[0]})")
-    return mejor[1]
+    fallos, titulo, r, versos = mejor
+    if fallos >= 24:
+        raise ValueError(f"la letra no pasa la revisión ({fallos})")
+    nuevos = iter(corregir(m, versos))
+    for k in secciones:
+        r[k] = [next(nuevos) for _ in r[k]]
+
+    def s(etiqueta, k):
+        return f"[{etiqueta}]\n" + "\n".join(r[k])
+    letra = "\n\n".join(["[Intro]", s("Verse 1", "estrofa1"), s("Chorus", "estribillo"), s("Verse 2", "estrofa2"),
+                         s("Chorus", "estribillo"), s("Bridge", "puente"), s("Chorus", "estribillo"), s("Outro", "final")])
+    return {"titulo": titulo, "estilo": f"{genero['estilo']}, {r['ambiente'].strip(' .')}, Spanish lyrics", "letra": letra,
+            "genero": genero["nombre"], "idea": r["idea"]}
 
 
 EJEMPLO = """Ejemplo del tono (otro tema; no copies nada de él):
@@ -193,16 +271,18 @@ MAYA: Eso dice mi vecina de los zapatos."""
 def charla(m: Modelo, escaleta: list[dict], material: str, canciones: str, evitar: list[str],
            voces: list[str], azar: random.Random) -> list[dict]:
     """Un turno por cada paso de la escaleta. Escribe varias tomas y se queda con la mejor."""
-    turno = objeto({"estilo": {"enum": ESTILOS}, "ritmo": {"enum": ["normal", "rapido", "lento"]},
-                    "pausa": {"enum": list(PAUSAS)}, "gesto": {"enum": GESTOS}, "texto": {"type": "string"}})
-    esquema = objeto({f"t{i}": turno for i in range(1, len(escaleta) + 1)})
+    esquema = objeto({f"t{i}": objeto({
+        "texto": {"type": "string"}, "estilo": {"enum": p["estilos"]}, "ritmo": {"enum": ["normal", "rapido", "lento"]},
+        "pausa": {"enum": list(PAUSAS)}, "gesto": {"enum": GESTOS}}) for i, p in enumerate(escaleta, 1)})
     sistema = (
         CASA + "\n" + "\n".join(REPARTO[v] for v in voces) + "\n\n"
         "Escribes lo que dicen, para ser oído: español de España, con tuteo y «vosotros» para la audiencia, frases cortas y "
-        "naturales, como habla la gente. Es una conversación, no un resumen: cada turno reacciona a lo que acaban de decir. "
+        "naturales, como habla la gente, con exclamaciones, preguntas y frases a medias cuando toca. Es una conversación, no un "
+        "resumen: cada turno reacciona a lo que acaban de decir, y la mayoría no pasa de 25 palabras. "
         "Nada de emojis, acotaciones, listas ni saludos con la hora. Los hechos salen solo del material; las opiniones y "
         "bromas son de los personajes. Las cifras, con dígitos y solo si están en el material. Cita el medio como mucho una "
-        "vez. No digas que lees una noticia ni una fuente.\n"
+        "vez. No digas que lees una noticia ni una fuente. No te refieras a programas o días anteriores. No nombres sitios, "
+        "personas ni marcas que no estén en el material.\n"
         "Dirección de cada turno: estilo (variado, según la intención), ritmo, pausa antes de hablar (pisa: interrumpe; larga: "
         "silencio cómico) y gesto (casi siempre vacío; una risa de verdad vale más que cinco).\n\n" + EJEMPLO)
     pasos = "\n".join(f"t{i} — {p['voz'].upper()}: {p['que']}" for i, p in enumerate(escaleta, 1))
@@ -212,7 +292,7 @@ def charla(m: Modelo, escaleta: list[dict], material: str, canciones: str, evita
     mejor = None
     for toma in range(4):
         r = m.json(sistema, usuario, esquema, maximo=260 * len(escaleta))
-        turnos = [{**r[f"t{i}"], "voz": p["voz"], "parte": p["parte"],
+        turnos = [{**r[f"t{i}"], "voz": p["voz"], "parte": p["parte"], "estilos": p["estilos"],
                    "texto": re.sub(r"^(?:maya|sam|jon)\s*:\s*", "", " ".join(r[f"t{i}"]["texto"].split()), flags=re.I)}
                   for i, p in enumerate(escaleta, 1)]
         d = defectos(turnos, material, canciones + " " + " ".join(voces) + " Radio Slop")
@@ -224,4 +304,7 @@ def charla(m: Modelo, escaleta: list[dict], material: str, canciones: str, evita
             break
     if any(g >= 10 for g, _ in mejor[1]) or mejor[0] > 16:
         raise ValueError(f"la charla no pasa la revisión: {mejor[1]}")
-    return dirigir(mejor[2], azar)
+    turnos = mejor[2]
+    for t, texto in zip(turnos, corregir(m, [t["texto"] for t in turnos])):
+        t["texto"] = texto
+    return dirigir(turnos, azar)

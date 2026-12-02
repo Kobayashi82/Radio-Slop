@@ -24,8 +24,12 @@ HORAS = 36
 VETO = re.compile(
     r"\b(ofertas?|rebaj\w+|descuento\w*|chollo\w*|black friday|cyber \w+|regalazo|barat[oa]s?|por menos de|euros|lidl|"
     r"muert\w+|mue?re\w*|fallec\w+|asesin\w+|suicid\w+|viola\w+|abus\w+|acos\w+|guerra|atentado|incendio|"
-    r"deten\w+|juici\w+|condena\w*|denunci\w+|acusa\w*|fraude|estafa\w*|infidelidad|espionaje|"
+    r"contraband\w+|colad[oa]s? en|esp[ií]a\w*|sancion\w+|demanda\w*|despid\w+|despedid\w+|hackead\w+|robad?\w*|ee\.? ?uu|"
+    r"capitolio|legislador\w*|comit[eé]|bajo juramento|lista negra|polémic\w+|deten\w+|juici\w+|condena\w*|denunci\w+|acusa\w*|fraude|estafa\w*|infidelidad|espionaje|"
     r"elecciones|congreso|senado|gobierno|presidente|trump|s[aá]nchez|horóscopo)\b", re.I)
+# Y aunque el titular sea inocente: el texto va de acusaciones o tribunales.
+GRAVE = re.compile(r"contraband\w+|bajo juramento|acusad?[oa]?s?|acusaci[oó]n\w*|seguridad nacional|lista negra|tribunal\w*|"
+                   r"querella\w*|juzgado\w*|fiscal[ií]a?|v[ií]ctima\w*|asesin\w+|fallec\w+", re.I)
 SOBRA = [
     re.compile(r"\{\"videoId.*?\}", re.S), re.compile(r"\bEn (?:Xataka|Vida ?Extra|3DJuegos)\s*\|.*", re.S),
     re.compile(r"- La noticia\b.*", re.S), re.compile(r"The post\b.*", re.S), re.compile(r"Imagen(?:es)? \|[^.]*"),
@@ -63,7 +67,7 @@ def leer(xml: bytes, medio: str) -> list[dict]:
         except (TypeError, ValueError):
             continue
         texto = limpiar(i.findtext(CONTENIDO) or i.findtext("description") or "")
-        if titulo and url.startswith("http") and len(texto) > 600 and not VETO.search(titulo):
+        if titulo and url.startswith("http") and len(texto) > 600 and not VETO.search(titulo) and len(GRAVE.findall(texto)) < 2:
             salida.append({"url": url, "medio": medio, "titulo": titulo, "texto": texto[:4500], "fecha": fecha})
     return salida
 
@@ -92,7 +96,7 @@ def efemerides() -> list[dict]:
     hoy = datetime.now()
     url = f"https://es.wikipedia.org/api/rest_v1/feed/onthisday/events/{hoy:%m}/{hoy:%d}"
     try:
-        r = httpx.get(url, timeout=20, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"})
+        r = httpx.get(url, timeout=20, follow_redirects=True, headers={"User-Agent": "RadioSlop/0.1"})
         r.raise_for_status()
         eventos = r.json()["events"]
     except (httpx.HTTPError, ValueError, KeyError) as e:

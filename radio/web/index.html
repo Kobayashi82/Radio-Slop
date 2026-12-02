@@ -29,6 +29,14 @@
   .estado { font-size: .85rem; color: var(--suave); min-height: 1.4em; }
   .barra { height: 4px; background: var(--linea); }
   .barra i { display: block; height: 100%; width: 0; background: var(--acento); }
+  #ver { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--linea); background: none; color: var(--suave); cursor: pointer; display: grid; place-items: center; }
+  #ver:hover, #ver[aria-expanded=true] { color: var(--acento); border-color: var(--acento); }
+  #ver svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  #ver[hidden] { display: none; }
+  #completo { max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  #completo p { margin: 0; padding: 2px 0; color: var(--suave); }
+  #completo p.ahora { color: var(--texto); font-weight: 600; }
+  #completo h3 { margin: 12px 0 0; font-size: .85rem; color: var(--acento); font-weight: 600; }
   .vol { display: flex; align-items: center; gap: 12px; padding: 0 20px 20px; color: var(--suave); font-size: .85rem; }
   .vol input { flex: 1; max-width: 240px; accent-color: var(--acento); }
   section { margin-top: 36px; }
@@ -38,18 +46,23 @@
   .subs p { margin: 2px 0 0; font-size: clamp(1.15rem, 4.6vw, 1.55rem); line-height: 1.3; font-weight: 600; text-wrap: balance; min-height: 2.6em; }
   .subs p.canta { font-style: italic; }
   ul { list-style: none; margin: 0; padding: 0; }
+  #hist { max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  #hist li:first-child { border-top: 0; }
   #hist li { display: flex; gap: 14px; padding: 9px 0; border-top: 1px solid var(--linea); }
   #hist time { flex: none; width: 3.2em; color: var(--suave); font-variant-numeric: tabular-nums; }
   #hist span { min-width: 0; overflow-wrap: anywhere; }
   #hist small { color: var(--suave); }
   a { color: var(--acento); }
+  #hist a { color: inherit; text-decoration-color: var(--linea); text-underline-offset: 4px; }
+  #hist a:hover { color: var(--acento); }
+  #oyentes { margin-top: 12px; opacity: .75; }
   footer { margin-top: 44px; color: var(--suave); font-size: .85rem; }
 </style>
 </head>
 <body>
 <main>
-  <header><h1>Radio <span>Slop</span></h1><div class="aire" id="oyentes"></div></header>
-  <p class="lema">Nadie al micrófono. Todo generado por IA en un PC de casa.</p>
+  <header><h1>Radio <span>Slop</span></h1></header>
+  <p class="lema">Nadie al micrófono. Todo generado por IA.</p>
   <div class="radio">
     <div class="subs"><b id="quien"></b><p id="sub"></p></div>
     <canvas id="onda" width="1520" height="240" aria-hidden="true"></canvas>
@@ -61,12 +74,14 @@
         <div class="titulo" id="titulo">Radio Slop</div>
         <div class="estado" id="estado" role="status"></div>
       </div>
+      <button id="ver" aria-label="Ver el texto completo" title="Texto completo" aria-expanded="false" aria-controls="completo" hidden><svg viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h10"/></svg></button>
     </div>
+    <div id="completo" tabindex="0" hidden></div>
     <label class="vol">Volumen <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9"></label>
   </div>
   <section id="sec-fuentes" hidden><h2>Fuentes</h2><ul id="fuentes"></ul></section>
   <section><h2>Ya ha sonado</h2><ul id="hist"></ul></section>
-  <footer>Las voces, los textos y la música son de IA. Puede equivocarse: para las noticias, consulta siempre la fuente.</footer>
+  <footer>Las voces, los textos y la música son de IA. Puede equivocarse: para las noticias, consulta siempre la fuente.<div id="oyentes"></div></footer>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -104,7 +119,7 @@ async function conecta() {
   pinta();
 }
 function otraVez() { if (dormida) return; clearTimeout(reintento); $('estado').textContent = 'Se ha cortado. Reconectando…'; reintento = setTimeout(conecta, 2500); }
-audio.onplaying = () => { $('estado').textContent = ''; pinta(); estado(); };
+audio.onplaying = () => { $('estado').textContent = ''; pinta(); estado(); if (!audio.muted) ondas(); };
 audio.onwaiting = () => { $('estado').textContent = 'Cargando…'; };
 audio.onerror = audio.onended = otraVez;
 // Auriculares, teclas o el sistema pueden pausarla: se vuelve al directo.
@@ -115,11 +130,18 @@ function duerme() {
   audio.pause(); audio.removeAttribute('src'); audio.load();
   $('estado').textContent = 'Desconectada por llevar un rato en silencio. Pulsa el altavoz.';
 }
+// Las barras: si el navegador ya deja sonar, desde el principio; si no, con el primer clic. El audio no se pasa por el
+// analizador hasta que está en marcha, porque parado lo dejaría mudo.
 function ondas() {
-  if (ctx) return ctx.resume();
   try {
-    ctx = new AudioContext(); analizador = ctx.createAnalyser(); analizador.fftSize = 256;
-    ctx.createMediaElementSource(audio).connect(analizador); analizador.connect(ctx.destination);
+    ctx ??= new AudioContext();
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    const engancha = () => {
+      if (analizador || ctx.state !== 'running') return;
+      analizador = ctx.createAnalyser(); analizador.fftSize = 256;
+      ctx.createMediaElementSource(audio).connect(analizador); analizador.connect(ctx.destination);
+    };
+    ctx.onstatechange = engancha; engancha();
   } catch { analizador = null; }
 }
 $('play').onclick = () => {
@@ -127,14 +149,35 @@ $('play').onclick = () => {
   if (dormida || audio.paused) { audio.muted = false; conecta(); } else audio.muted = !audio.muted;
   pinta();
 };
-addEventListener('pointerdown', ondas, { once: true });
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, ondas, { once: true });
 
 // Instante de la emisión que se está oyendo aquí.
 function oye() {
   if (base !== null && !audio.paused) return base + audio.currentTime;
   return pausada ? reloj : reloj + (performance.now() - recibido) / 1000 - 3;
 }
+let lineas = [], marcada = null;
+function texto(x) {
+  const subs = x?.subtitulos || [], caja = $('completo');
+  $('ver').hidden = !subs.length;
+  $('ver').title = x?.tipo === 'cancion' ? 'Letra completa' : 'Texto completo';
+  $('ver').setAttribute('aria-label', 'Ver ' + $('ver').title.toLowerCase());
+  let antes = ''; marcada = null; lineas = []; caja.replaceChildren(); caja.scrollTop = 0;
+  for (const l of subs) {
+    if (l[3] && l[3] !== antes) { const h = document.createElement('h3'); h.textContent = l[3][0].toUpperCase() + l[3].slice(1); caja.append(h); }
+    antes = l[3];
+    const p = document.createElement('p'); p.textContent = l[2]; caja.append(p); lineas.push(p);
+  }
+  caja.hidden = !subs.length || $('ver').getAttribute('aria-expanded') !== 'true';
+}
+function abre(si) {
+  $('ver').setAttribute('aria-expanded', si); $('completo').hidden = !si; marcada = null;
+  try { localStorage.setItem('completo', si ? '1' : ''); } catch {}
+}
+$('ver').onclick = () => abre($('ver').getAttribute('aria-expanded') !== 'true');
+try { if (localStorage.getItem('completo')) $('ver').setAttribute('aria-expanded', 'true'); } catch {}
 function ficha(x) {
+  texto(x);
   $('tipo').textContent = x ? TIPOS[x.tipo] : 'En directo';
   $('titulo').textContent = x ? x.titulo : 'Radio Slop';
   document.title = x ? x.titulo + ' · Radio Slop' : 'Radio Slop';
@@ -154,7 +197,14 @@ function sigue() {
   x ??= linea[0] ?? null;
   if (x?.emision !== actual?.emision) { ficha(x); historial(); }
   actual = x;
-  const s = x && x.subtitulos.filter((l) => t - x.inicio >= l[0] && t - x.inicio < l[1]).pop();
+  let n = -1;
+  x?.subtitulos.forEach((l, i) => { if (t - x.inicio >= l[0] && t - x.inicio < l[1]) n = i; });
+  const s = n >= 0 ? x.subtitulos[n] : null;
+  if (s && lineas[n] && lineas[n] !== marcada) {
+    marcada?.classList.remove('ahora'); marcada = lineas[n]; marcada.classList.add('ahora');
+    const caja = $('completo');
+    if (!caja.hidden && !caja.matches(':hover')) caja.scrollTop = marcada.offsetTop - caja.offsetTop - caja.clientHeight / 2;
+  }
   pon('sub', s ? s[2] : '');
   pon('quien', s && s[3] ? s[3][0].toUpperCase() + s[3].slice(1) : '');
   $('sub').className = x?.tipo === 'cancion' ? 'canta' : '';
@@ -181,7 +231,9 @@ async function historial() {
       const li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'), m = document.createElement('small');
       t.textContent = new Date(x.inicio * 1000).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
       m.textContent = ' · ' + TIPOS[x.tipo] + (x.repeticion ? ' (repetición)' : '');
-      s.append(x.titulo, m); li.append(t, s); return li;
+      let n = x.titulo;
+      if (x.pagina) { n = document.createElement('a'); n.href = '/p/' + x.id; n.target = '_blank'; n.textContent = x.titulo; }
+      s.append(n, m); li.append(t, s); return li;
     }));
   } catch {}
 }

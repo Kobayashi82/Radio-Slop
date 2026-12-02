@@ -154,8 +154,11 @@ class Almacen:
         return (p, e["id"], e["posicion"]) if p and p["estado"] != "descartada" else None
 
     def historial(self, n: int = 30) -> list[dict]:
-        return self._filas("SELECT e.inicio, e.repeticion, p.id, p.tipo, p.titulo, p.duracion, p.info FROM emisiones e "
+        return self._filas("SELECT e.inicio, e.repeticion, p.estado, p.id, p.tipo, p.titulo, p.duracion, p.info FROM emisiones e "
                            "JOIN piezas p ON p.id=e.pieza WHERE e.fin IS NOT NULL ORDER BY e.id DESC LIMIT ?", n)
+
+    def emitida(self, pid: str) -> dict | None:
+        return self._una("SELECT * FROM piezas WHERE id=? AND estado='emitida'", pid)
 
     def ruta_audio(self, pieza: dict) -> Path:
         return self.datos / pieza["carpeta"] / pieza["audio"]

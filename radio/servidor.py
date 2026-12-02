@@ -4,11 +4,11 @@ import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse, StreamingResponse
 
 from . import audio
-from .almacen import Almacen
+from .almacen import Almacen, slug
 from .config import Config
 from .emisor import Emisor
 
@@ -79,8 +79,38 @@ def crear(cfg: Config) -> FastAPI:
 
     @app.get("/api/historial")
     def historial():
-        return [{**publica(h), "inicio": h["inicio"], "repeticion": bool(h["repeticion"])}
+        return [{**publica(h), "inicio": h["inicio"], "repeticion": bool(h["repeticion"]), "pagina": h["estado"] == "emitida"}
                 for h in almacen.historial(30)]
+
+    # Solo lo que ya ha sonado: lo que está en cola no se puede oír antes.
+    def ya_emitida(pid: str) -> dict:
+        p = almacen.emitida(pid)
+        if not p:
+            raise HTTPException(404)
+        return p
+
+    @app.get("/api/pieza/{pid}")
+    def pieza(pid: str):
+        p = ya_emitida(pid)
+        info = json.loads(p["info"])
+        return {**publica(p), "letra": info.get("letra", ""), "genero": info.get("genero", ""),
+                "subtitulos": info.get("subtitulos", [])}
+
+    @app.get("/audio/{pid}")
+    def archivo(pid: str, descargar: bool = False):
+        p = ya_emitida(pid)
+        ruta = almacen.ruta_audio(p)
+        if not ruta.exists():
+            raise HTTPException(404)
+        tipo = {".mp3": "audio/mpeg", ".wav": "audio/wav"}.get(ruta.suffix, "application/octet-stream")
+        nombre = f"radio-slop_{slug(p['titulo'])}{ruta.suffix}"
+        return FileResponse(ruta, media_type=tipo, filename=nombre,
+                            content_disposition_type="attachment" if descargar else "inline")
+
+    @app.get("/p/{pid}")
+    def pagina(pid: str):
+        ya_emitida(pid)
+        return FileResponse(WEB / "pieza.html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/")
     def portada():

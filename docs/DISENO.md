@@ -1,7 +1,7 @@
 # Cómo funciona Radio Slop
 
 El código decide y el modelo de lenguaje escribe. Nada se genera en directo: solo se emite lo que ya está terminado en
-disco. La emisora habla y canta en inglés; la web está en español.
+disco. La emisora, la web y la app están en inglés.
 
 ## Partes
 

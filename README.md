@@ -7,7 +7,7 @@ y presentan canciones; todo lo que dicen, lo que suena y cómo suena lo hacen mo
 - **Música:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
 - **Voces:** [Libra TTS](https://github.com/ekambrar100/Libra-TTS)
 
-Se emite en inglés y la web está en español: directo con subtítulos, letra, historial, peticiones, votos y ajustes de
+Todo está en inglés, web incluida: directo con subtítulos, letra, historial, peticiones, votos y ajustes de
 temas, medios y estilos. Los detalles, en [cómo funciona](docs/DISENO.md).
 
 ## Usarla

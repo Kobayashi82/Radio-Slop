@@ -38,14 +38,18 @@ GENEROS = [
     _g("alt rock de los 90", "90s alternative rock, crunchy guitars, dynamic verse and chorus, raspy female vocal, defiant", 1),
     _g("soul lento", "slow soul, hammond organ, gentle horns, intimate female vocal, vinyl warmth", 1),
     _g("ska alegre", "third wave ska, horns, offbeat guitar, walking bass, gravelly male vocal, joyful", 1),
+    _g("instrumental indie", "instrumental, dreamy lo-fi indie, slow reverb-soaked clean electric guitars, simple laid-back drums, warm bass, "
+       "hazy, melancholic, late night, no vocals", 0.8, True),
+    _g("instrumental electrónica", "instrumental, melodic french electronica, warm analog synth arpeggios, steady soft kick, emotional rising "
+       "chords, lush pads, nostalgic, uplifting, travelling, no vocals", 0.8, True),
+    _g("instrumental hipnótica", "instrumental, hypnotic french electro, round pulsing bass, steady mid-tempo beat, minimal warm synths, sensual, "
+       "dreamy, slow build, no vocals", 0.8, True),
     _g("instrumental de campo", "instrumental, calm ambient orchestral video game music, solo soft piano with long pauses, distant flute, "
-       "warm string pad, harp, sparse, tender, wide open field at dawn, no drums, 60 bpm", 0.5, True),
+       "warm string pad, harp, sparse, tender, wide open field at dawn, no drums, 60 bpm", 0.4, True),
     _g("instrumental de cuna", "instrumental, gentle lullaby, ocarina melody, music box, soft harp arpeggios, felt piano, reverb, nostalgic "
-       "fantasy adventure, peaceful, slow waltz, no drums, 66 bpm", 0.5, True),
+       "fantasy adventure, peaceful, slow waltz, no drums, 66 bpm", 0.4, True),
     _g("instrumental ambiental", "instrumental, ambient post-rock, slow swelling guitars, soft synth pads, distant piano, floating, snow, "
-       "no vocals, 70 bpm", 0.5, True),
-    _g("instrumental electrónica", "instrumental, melodic downtempo electronica, warm analog arpeggios, soft kick, dreamy, travelling by "
-       "train at night, no vocals, 98 bpm", 0.5, True),
+       "no vocals, 70 bpm", 0.4, True),
 ]
 TEMAS = [
     "driving home alone after a party, the city asleep", "carrying something heavy across an empty country for someone far away",

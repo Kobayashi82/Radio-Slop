@@ -1,4 +1,4 @@
-"""Peticiones de oyentes. Lo que escriben es solo un tema: se limpia, lo aprueba una persona y nunca se lee tal cual."""
+"""Peticiones de oyentes. Lo que escriben es solo un tema: se limpia, lo modera el modelo y nunca se lee tal cual."""
 import hashlib
 import re
 import secrets
@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS peticiones (
   id INTEGER PRIMARY KEY, creada REAL NOT NULL, origen TEXT NOT NULL, tema TEXT NOT NULL, genero TEXT NOT NULL,
   apodo TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'pendiente', intentos INTEGER NOT NULL DEFAULT 0);
 """
-ESPERA, MAX_PENDIENTES, MAX_DIA = 600, 60, 8
+MAX_PENDIENTES = 30  # sin límite por persona: la radio es para casa
 ENLACE = re.compile(r"https?:|www\.|\w\.(?:com|es|net|org|io|tv|gg|me)\b|@\w", re.I)
 NOMBRES = {g["nombre"] for g in GENEROS}
 _sal = secrets.token_bytes(16)  # el origen se guarda troceado y la sal cambia en cada arranque: no se guardan IP
@@ -55,18 +55,19 @@ class Peticiones:
         with self._lock:
             def cuenta(donde, *a):
                 return self._db.execute(f"SELECT COUNT(*) FROM peticiones WHERE {donde}", a).fetchone()[0]
-            if cuenta("origen=? AND creada>?", origen, ahora - ESPERA):
-                raise Rechazo("Solo una petición cada 10 minutos.")
-            if cuenta("origen=? AND creada>?", origen, ahora - 86400) >= MAX_DIA:
-                raise Rechazo("Por hoy ya has pedido bastante. ¡Gracias!")
-            if cuenta("estado='pendiente'") >= MAX_PENDIENTES:
+            if cuenta("estado='aprobada'") >= MAX_PENDIENTES:
                 raise Rechazo("Hay muchas peticiones en cola. Prueba más tarde.")
-            return self._db.execute("INSERT INTO peticiones(creada,origen,tema,genero,apodo) VALUES (?,?,?,?,?)",
+            return self._db.execute("INSERT INTO peticiones(creada,origen,tema,genero,apodo,estado) VALUES (?,?,?,?,?,'aprobada')",
                                     (ahora, origen, tema, genero, apodo)).lastrowid
 
     def lista(self) -> list[dict]:
         return self._filas("SELECT id,creada,tema,genero,apodo,estado FROM peticiones "
                            "ORDER BY estado='pendiente' DESC, estado='aprobada' DESC, id DESC LIMIT 100")
+
+    def estado(self, pid: int) -> dict | None:
+        f = self._filas("SELECT estado, (SELECT COUNT(*) FROM peticiones q WHERE q.estado='aprobada' AND q.id<p.id) delante "
+                        "FROM peticiones p WHERE id=?", pid)
+        return f[0] if f else None
 
     def poner(self, pid: int, estado: str) -> bool:
         with self._lock:

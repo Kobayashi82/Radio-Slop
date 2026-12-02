@@ -148,7 +148,7 @@ class Productor:
             if not x:
                 self.peticiones.poner(pet["id"], "rechazada")
                 raise ValueError("la petición no es apta")
-            pet |= {"tema_en": x["tema"], "idioma": x["idioma"], "estilo": x["estilo"]}
+            pet |= {"tema_en": x["tema"] or self.azar.choice(programador.TEMAS), "idioma": x["idioma"], "estilo": x["estilo"]}
         titulos = self.alm.titulos(60) + [c["titulo"] for x in self._en("escrito", "musicado", "locutado")
                                          for c in x["guion"]["canciones"]]
         generos = {g["nombre"]: g for g in programador.GENEROS}

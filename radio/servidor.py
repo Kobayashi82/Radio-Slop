@@ -110,10 +110,26 @@ def crear(cfg: Config) -> FastAPI:
         if ip in cfg.proxies and (cadena := r.headers.get("x-forwarded-for")):
             ip = cadena.split(",")[-1].strip()  # la que añade nuestro proxy; las demás las puede inventar el cliente
         try:
-            await asyncio.to_thread(peticiones.nueva, ip, d.get("tema", ""), d.get("genero", ""), d.get("apodo", ""))
+            pid = await asyncio.to_thread(peticiones.nueva, ip, d.get("tema", ""), d.get("genero", ""), d.get("apodo", ""))
         except Rechazo as e:
-            return JSONResponse({"error": str(e)}, status_code=429 if "10 minutos" in str(e) else 400)
-        return {"ok": True}
+            return JSONResponse({"error": str(e)}, status_code=400)
+        return {"ok": True, "id": pid}
+
+    @app.get("/api/peticion/{pid}")
+    def como_va(pid: int):
+        # Solo en qué punto está: lo que escribió cada cual no se enseña.
+        e = peticiones.estado(pid)
+        if not e:
+            raise HTTPException(404)
+        if e["estado"] != "usada":
+            return e
+        bloque = almacen.bloque_de_peticion(pid)
+        cola, espera = almacen.cola(), 0.0
+        for p in cola:
+            if p["id"] == f"{bloque}-charla":
+                return {"estado": "en cola", "minutos": round(espera / 60)}
+            espera += p["duracion"]
+        return {"estado": "sonada" if almacen.emitida(f"{bloque}-charla") else "preparando"}
 
     # Solo lo que ya ha sonado: lo que está en cola no se puede oír antes.
     def ya_emitida(pid: str) -> dict:

@@ -121,6 +121,13 @@ class Almacen:
             self._db.execute("COMMIT")
             return True
 
+    def bloque_de_peticion(self, pid: int) -> str | None:
+        try:
+            f = self._una("SELECT id FROM bloques WHERE json_extract(plan,'$.peticion.id')=? ORDER BY n DESC LIMIT 1", pid)
+        except sqlite3.OperationalError:  # aún no se ha producido nada
+            return None
+        return f["id"] if f else None
+
     def descartar(self, pid: str):
         with self._lock:
             self._db.execute("UPDATE piezas SET estado='descartada' WHERE id=?", (pid,))

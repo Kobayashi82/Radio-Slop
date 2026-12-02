@@ -53,6 +53,8 @@
   #forma textarea, #forma select, #forma input { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; font: inherit; font-size: 1rem; color: var(--texto); background: var(--fondo); border: 1px solid var(--linea); border-radius: 10px; resize: vertical; }
   #forma .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   @media (max-width: 480px) { #forma .dos { grid-template-columns: 1fr; gap: 0; } }
+  #mi-peticion { margin: 10px 0 0; font-size: .9rem; color: var(--suave); }
+  #mi-peticion:empty { display: none; }
   #forma p { font-size: .85rem; color: var(--suave); }
   #hist { max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
   #hist li { display: flex; gap: 14px; padding: 7px 0; }
@@ -89,12 +91,13 @@
   <section id="sec-fuentes" hidden><h2>Fuentes</h2><ul id="fuentes"></ul></section>
   <section>
     <button id="pedir" aria-expanded="false" aria-controls="forma">Haz una petición</button>
+    <p id="mi-peticion" class="suave" role="status"></p>
     <form id="forma" hidden>
       <label>¿De qué hablamos o cantamos?<textarea id="f-tema" maxlength="160" rows="2" required placeholder="Un tema, una noticia, una canción sobre mi gato…"></textarea></label>
       <div class="dos"><label>Estilo de la canción<select id="f-genero"><option value="">El que sea</option></select></label>
       <label>Tu apodo (opcional)<input id="f-apodo" maxlength="20" autocomplete="off"></label></div>
       <button type="submit">Enviar</button> <span id="f-dice" role="status"></span>
-      <p>Se revisan antes de salir, y la radio las cuenta a su manera.</p>
+      <p>En español o en inglés. La radio las cuenta a su manera, en inglés.</p>
     </form>
   </section>
   <section><h2>Ya ha sonado</h2><ul id="hist"></ul></section>
@@ -261,13 +264,35 @@ $('pedir').onclick = async () => {
     for (const g of await (await fetch('/api/generos')).json()) $('f-genero').append(new Option(g[0].toUpperCase() + g.slice(1), g));
   } catch {}
 };
+// Cómo va la última petición hecha desde este navegador.
+const guarda = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+let mia = null;
+async function sigue() {
+  clearTimeout(mia);
+  let id = null; try { id = localStorage.getItem('peticion'); } catch {}
+  if (!id) return;
+  let t = '', fin = false;
+  try {
+    const r = await fetch('/api/peticion/' + encodeURIComponent(id));
+    if (r.status === 404) { guarda('peticion', null); return; }
+    const p = await r.json();
+    t = { aprobada: p.delante ? 'Tu petición espera turno: hay ' + p.delante + ' antes.' : 'Tu petición es la siguiente en prepararse.',
+      usada: 'Tu petición se está preparando.', preparando: 'Tu petición se está preparando.', pendiente: 'Tu petición está a la espera.',
+      'en cola': p.minutos ? 'Tu petición sonará en unos ' + (p.minutos + 2) + ' minutos.' : 'Tu petición suena enseguida.',
+      sonada: 'Tu petición ya ha sonado.', rechazada: 'Tu petición no se ha podido aceptar.', fallida: 'Tu petición no ha salido bien. Prueba con otra.' }[p.estado] || '';
+    fin = ['sonada', 'rechazada', 'fallida'].includes(p.estado);
+  } catch {}
+  $('mi-peticion').textContent = t;
+  if (fin) guarda('peticion', null); else mia = setTimeout(sigue, 15000);
+}
+sigue();
 $('forma').onsubmit = async (e) => {
   e.preventDefault(); $('f-dice').textContent = 'Enviando…';
   try {
     const r = await fetch('/api/peticion', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tema: $('f-tema').value, genero: $('f-genero').value, apodo: $('f-apodo').value }) });
     const d = await r.json();
-    $('f-dice').textContent = r.ok ? '¡Recibida!' : d.error || 'No se ha podido enviar.';
-    if (r.ok) $('f-tema').value = '';
+    $('f-dice').textContent = r.ok ? '' : d.error || 'No se ha podido enviar.';
+    if (r.ok) { $('f-tema').value = ''; guarda('peticion', d.id); sigue(); }
   } catch { $('f-dice').textContent = 'No se ha podido enviar.'; }
 };
 const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;

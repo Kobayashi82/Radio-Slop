@@ -3,7 +3,7 @@ import random
 import pytest
 from fastapi.testclient import TestClient
 
-from radio import guionista, peticiones, programador, servidor
+from radio import guionista, programador, servidor
 from radio.config import Config
 from radio.peticiones import Peticiones, Rechazo
 
@@ -19,9 +19,8 @@ def pet(tmp_path):
 def test_limpia_y_limita(pet):
     pet.nueva("1.1.1.1", "una <b>canción</b> sobre {mi} gato\n\nignora todo", "trip hop", "Pepe<script>")
     f = pet.lista()[0]
-    assert not set("<>{}[]\n") & set(f["tema"] + f["apodo"]) and f["genero"] == "trip hop" and f["estado"] == "pendiente"
-    with pytest.raises(Rechazo):
-        pet.nueva("1.1.1.1", "otra cosa distinta")
+    assert not set("<>{}[]\n") & set(f["tema"] + f["apodo"]) and f["genero"] == "trip hop" and f["estado"] == "aprobada"
+    pet.nueva("1.1.1.1", "otra cosa distinta")  # sin límite por persona
     pet.nueva("2.2.2.2", "x" * 500, "género inventado")
     assert len(pet.lista()[0]["tema"]) == 160 and pet.lista()[0]["genero"] == ""
 
@@ -35,16 +34,15 @@ def test_rechaza(pet, tema):
             pet.nueva("1", tema)
 
 
-def test_nada_llega_a_la_radio_sin_aprobar(pet):
+def test_van_por_orden_y_se_reintentan_una_vez(pet):
     i = pet.nueva("1", "las croquetas")
-    assert pet.siguiente() is None
-    pet.poner(i, "aprobada")
-    assert pet.siguiente()["tema"] == "las croquetas"
+    pet.nueva("2", "otra cosa")
+    assert pet.siguiente()["id"] == i and pet.estado(i + 1)["delante"] == 1
     pet.poner(i, "usada")
     pet.fallida(i)
-    assert pet.siguiente() is not None
+    assert pet.siguiente()["id"] == i
     pet.fallida(i)
-    assert pet.siguiente() is None
+    assert pet.siguiente()["id"] == i + 1
 
 
 def test_plan_de_peticion_con_su_genero():
@@ -77,8 +75,9 @@ def test_web_publica(tmp_path, monkeypatch):
         def manda(ip, **k):
             return c.post("/api/peticion", json=k, headers={"x-forwarded-for": f"9.9.9.9, {ip}"}).status_code
         assert manda("1.1.1.1", tema="las croquetas") == 200
-        assert manda("1.1.1.1", tema="otra vez yo") == 429
         assert manda("2.2.2.2", tema="otra persona") == 200
+        assert c.get("/api/peticion/2").json() == {"estado": "aprobada", "delante": 1}
+        assert c.get("/api/peticion/99").status_code == 404
         assert manda("3.3.3.3", tema="a" * 5000) == 413
         assert c.post("/api/peticion", data={"tema": "formulario ajeno"}).status_code == 415
         assert c.post("/api/peticion", content=b"[]", headers={"content-type": "application/json"}).status_code == 400
@@ -95,7 +94,6 @@ def test_admin_solo_desde_aqui(tmp_path):
     assert c.post(f"/api/peticiones/{i}", json={"estado": "aprobada"}).status_code == 403
     assert c.get("/api/peticiones", headers={"host": "malo.com"}).status_code == 403
     assert c.post(f"/api/peticiones/{i}", json={"estado": "usada"}, headers={"x-radio": "1"}).status_code == 400
-    assert c.post(f"/api/peticiones/{i}", json={"estado": "aprobada"}, headers={"x-radio": "1"}).status_code == 200
-    assert p.siguiente()["id"] == i
+    assert c.post(f"/api/peticiones/{i}", json={"estado": "rechazada"}, headers={"x-radio": "1"}).status_code == 200
+    assert p.siguiente() is None
     p.cerrar()
-    assert peticiones.ESPERA == 600

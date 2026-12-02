@@ -1,30 +1,36 @@
 # Radio Slop
 
-Emisora de radio generada en local por IA y que se escucha desde una web. Un modelo de lenguaje hace de locutor:
-comenta noticias y curiosidades, y escribe la letra y el estilo de las canciones que suenan.
+Emisora de radio generada en local por IA, que se escucha desde una web. Nina y Jon comentan noticias, discuten tonterías
+y presentan canciones; todo lo que dicen, lo que suena y cómo suena lo hacen modelos en tu propio equipo.
 
 - **Guion y letras:** Bonsai 2.5 27B (llama.cpp)
-- **Música:** ACE-Step 1.5
-- **Voces:** [Libra TTS](https://github.com/ekambrar100/Libra-TTS) (en pruebas)
+- **Música:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
+- **Voces:** [Libra TTS](https://github.com/ekambrar100/Libra-TTS)
 
-Ya funcionan la emisión y la web. La producción automática está en desarrollo: [cómo funciona](docs/DISENO.md).
+Se emite en inglés y la web está en español: directo con subtítulos, letra, historial, peticiones, votos y ajustes de
+temas, medios y estilos. Los detalles, en [cómo funciona](docs/DISENO.md).
 
 ## Usarla
 
-Hacen falta [uv](https://docs.astral.sh/uv/) y ffmpeg en el PATH.
-
-```
-uv run python -m radio importar cancion.mp3 --tipo cancion --titulo "Neón perdido"
-uv run python -m radio cola
-uv run python -m radio emitir
-```
-
-La web queda en http://127.0.0.1:8088. Para cambiar el puerto u otros ajustes, crea `config.toml` con las claves de
-[radio/config.py](radio/config.py), por ejemplo:
+Está hecha para Windows y una GPU NVIDIA de 12 GB. Hacen falta [uv](https://docs.astral.sh/uv/), ffmpeg en el PATH y los
+tres modelos instalados. Sus rutas se ponen en `config.toml`, con las claves de [radio/config.py](radio/config.py):
 
 ```toml
 host = "0.0.0.0"
-puerto = 8088
+bonsai = 'D:\modelos\bonsai'
+ace = 'D:\modelos\ace-step'
 ```
+
+`Radio Slop.vbs` la arranca sin ventanas y `Radio Slop - Close.vbs` la cierra. También a mano, en dos terminales:
+
+```
+uv sync
+uv run python -m radio emitir      # emisora y web
+uv run python -m radio producir    # llena la cola
+```
+
+La web queda en http://127.0.0.1:8088. Para ver la cola, `uv run python -m radio cola`.
+
+Las peticiones no tienen límite por persona: piénsalo antes de publicarla en internet.
 
 Pruebas: `uv run python -m pytest`

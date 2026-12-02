@@ -1,38 +1,81 @@
 # Cómo funciona Radio Slop
 
-El código decide y el modelo de lenguaje escribe. Nada de lo que suena se genera en directo: se emite solo lo que ya
-está terminado en disco.
+El código decide y el modelo de lenguaje escribe. Nada se genera en directo: solo se emite lo que ya está terminado en
+disco. La emisora habla y canta en inglés; la web está en español.
 
-## Piezas del programa
+## Partes
 
-| Parte | Qué hace | Estado |
+| Parte | Archivo | Qué hace |
 |---|---|---|
-| Emisor | Encadena piezas con fundidos y las reparte en MP3 a todos los oyentes a la vez | Hecho |
-| Web | Directo siempre en marcha con mute, subtítulos a tiempo, fuentes e historial | Hecho |
-| Trabajos de voz y canciones | Generan audio y tiempos de cada frase o verso (`radio/trabajos/`) | Hecho |
-| Programador | Rellena la parrilla: géneros, secciones, voces y duraciones | En pruebas |
-| Productor | Usa la GPU por turnos: textos, voces y canciones | En pruebas |
-| Noticias | Lee RSS, filtra por tema y descarta lo repetido | En pruebas |
+| Emisor | `radio/emisor.py` | Encadena piezas con fundidos y las reparte a todos los oyentes a la vez |
+| Servidor | `radio/servidor.py` | La web pública, el audio y, en otro puerto, la lista de peticiones |
+| Productor | `radio/productor.py` | Llena la cola usando la GPU por turnos |
+| Programador | `radio/programador.py` | Elige el tipo de bloque, los estilos, los temas y el giro de la charla |
+| Guionista | `radio/guionista.py` | Lo que escribe el modelo y su revisión por código |
+| Noticias | `radio/noticias.py` | Lee RSS, descarta lo vetado y lo repetido, y busca lo que se pide |
+| Peticiones | `radio/peticiones.py` | Lo que piden los oyentes y en qué punto está |
+| Ajustes | `radio/ajustes.py` | Temas, medios, estilos y espacio, elegidos en la web |
+| Almacén | `radio/almacen.py` | Cola, historial, votos y limpieza (SQLite y carpetas) |
+| Trabajos | `radio/trabajos/` | Voz y música; cada uno se ejecuta con su propio Python |
 
 ## Producción
 
-Los modelos no caben juntos en una GPU de 12 GB, así que se trabaja por lotes de unos 20 minutos de radio:
+Los modelos no caben juntos en una GPU de 12 GB, así que se trabaja por lotes cuando quedan menos de 15 minutos en cola:
 
-1. Bonsai escribe guiones, letras, títulos, estilos y la dirección de cada voz, y se cierra.
-2. El motor de voz genera las locuciones y se cierra.
-3. ACE-Step genera las canciones (de 1:30 a 2:00) y se cierra.
+1. Bonsai escribe letras, charlas y la dirección de cada voz, y se cierra.
+2. ACE-Step genera las canciones y se cierra.
+3. Libra genera las voces y se cierra.
 
-Cada pieza avanza por estados (`planeada`, `escrita`, `revisada`, `generada`, `lista`, `emitida`). Al volver de una
-parada, sigue desde el estado en que quedó. La presentación y su canción van juntas: si una falla, se descartan las dos.
+Un lote de cuatro bloques tarda entre 6 y 9 minutos. Cada bloque avanza por estados (`planeado`, `escrito`, `musicado`,
+`locutado`, `publicado`) y cada paso queda en disco: al volver de una parada sigue por donde iba. Si falla la primera
+canción de un bloque, se descarta el bloque entero, porque la charla la presenta.
+
+### Los bloques
+
+Cada bloque es una charla y una o dos canciones:
+
+- **Noticia:** Nina y Jon comentan una. Es lo más habitual.
+- **Debate:** discuten una tontería.
+- **Pensamiento y enlace:** Nina sola, pocas veces.
+- **Petición:** lo que pide alguien, con canción o solo hablado.
+
+La charla comenta la canción que acaba de sonar, sigue con su tema y da paso a la siguiente.
+
+### Cómo se escribe
+
+- **Diálogos:** encargo libre con dos conversaciones de ejemplo, varias versiones y elegir. Cada versión se revisa por
+  código (cifras y nombres que no están en la fuente, palabras que no existen, expresiones vetadas, relleno,
+  repeticiones), se comprueba qué se ha inventado y se puntúa. Si ninguna pasa, el bloque se descarta.
+- **Letras:** texto libre, con las secciones marcadas; se revisan estructura, palabras y tópicos.
+- **Lo que se probó y empeora:** razonar antes de escribir, plantillas por turno, réplica a réplica, número de turnos fijo
+  por gramática y letras que parten de la rima.
+
+### Voz
+
+Cada frase se genera varias veces. Se descartan las que acaban cortadas y se elige la más expresiva. Un turno largo
+cambia de ánimo cada dos frases.
 
 ## Emisión
 
-- **Nunca silencio:** con la cola vacía repite canciones ya emitidas, sin repetir las últimas. Una pieza que no se
-  puede leer se descarta y se pasa a la siguiente.
-- **Sin oyentes:** pasados 30 segundos se queda en pausa donde está y sigue cuando entra alguien.
+- **Formato:** Opus a 80 kbps, o MP3 a 128 si el navegador no puede. En Opus, las páginas Ogg se rehacen para que cada
+  oyente empiece en el segundo cero y los subtítulos cuadren (`radio/ogg.py`).
+- **Nunca silencio:** con la cola vacía repite canciones ya emitidas, salvo las últimas y las que no gustan. Si aún no hay
+  ninguna, la web avisa y el primer lote es de un solo bloque.
+- **Sin oyentes:** pasados 30 segundos se queda en pausa donde está, y sigue cuando entra alguien.
 - **Parar y volver:** una canción continúa casi donde estaba; una locución empieza de nuevo.
-- **Volumen:** cada pieza se mide al entrar en la cola y se iguala (canciones a -16 LUFS, voces a -15).
-- **Noticias:** tienen fecha de caducidad y, pasada, no suenan.
+- **Volumen:** cada pieza se mide y se iguala (canciones a -16 LUFS, voces a -15).
+- **Noticias:** caducan a las 60 horas y, pasadas, su charla no suena.
+
+## Peticiones
+
+Se escriben en español o en inglés. Bonsai las traduce, las modera y decide si piden canción o charla; se canta en inglés
+salvo que pidan otro idioma. Si piden una noticia, se busca en los RSS de los últimos 14 días. Se preparan enseguida y se
+cuelan en la cola donde no rompen ninguna presentación. Lo que escribe un oyente se trata como datos, nunca como órdenes.
+
+## Votos
+
+Un «no me gusta» saca la canción de las repeticiones y baja su estilo; un «me gusta» hace lo contrario. Los votos y los
+ajustes solo se aceptan desde la red local.
 
 ## Archivos
 
@@ -41,15 +84,19 @@ Todo lo generado está en `data/`, que no se sube a Git:
 ```
 data/cola/                       lo terminado y aún no emitido
 data/emision/2026-12-02/
-  151530_locucion_saludo/        audio e info.json
-  151609_cancion_neon-perdido/   la hora es la de emisión
-data/radio.db                    orden, historial y posición
+  212700_locucion_nina-jon/      audio e info.json; la hora es la de emisión
+data/taller/                     copias de trabajo, se borran al publicar
+data/ajustes.json                lo elegido en la web
+data/radio.db                    cola, historial, bloques, peticiones y votos
+data/tts/                        Libra: entorno y modelo
 ```
+
+El audio ocupa unos 85 MB por hora. Al pasar del tope (20 GB por defecto) se borra lo más viejo: primero las charlas,
+luego las canciones sin voto y por último las que no gustan. Las que gustan no se borran. El texto y el historial se
+quedan.
 
 ## Reglas del contenido
 
-- Reparto: Maya lleva el programa; Sam y Jon salen en secciones y diálogos.
-- Temas: IA, videojuegos y sus estudios, y tecnología. Las polémicas de empresas y personajes públicos, con humor;
-  las acusaciones se cuentan como tales. Fuera ofertas, tragedias y burlas a gente corriente.
+- Las polémicas de empresas y personajes públicos, con humor; las acusaciones se cuentan como tales.
+- Fuera ofertas, tragedias y burlas a gente corriente.
 - Los datos salen solo de la fuente, que se cita y se enlaza en la web.
-- La web avisa de que voces, textos y música son de IA.

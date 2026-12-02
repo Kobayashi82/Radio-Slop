@@ -1,0 +1,86 @@
+"""Locuciones y diálogos con Libra. Se ejecuta con el Python del entorno de Libra:
+
+    <env-libra>/Scripts/python.exe libra.py <modelo> trabajos.json
+
+trabajos.json: [{"salida": ".../voz.wav", "turnos": [{"voz": "maya", "estilo": "wry", "ritmo": "fast",
+"pausa": -0.1, "texto": "<laugh> Vale."}]}]
+pausa: segundos desde que acaba el turno anterior; negativa, lo pisa.
+Junto a cada WAV deja un .json con los subtítulos. Lo ya hecho se salta.
+"""
+import json
+import sys
+import time
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+import subs  # noqa: E402
+
+RMS = 0.07
+
+
+def recortar(a, sr):
+    n = sr // 100
+    e = np.array([np.abs(a[i:i + n]).max() for i in range(0, len(a), n)])
+    ix = np.flatnonzero(e > 0.02 * e.max())
+    return a[max(0, ix[0] - 3) * n:(ix[-1] + 6) * n] if len(ix) else a
+
+
+def hacer(t, tts, sr):
+    muestreo = replace(tts.cfg.sampling, temperature=float(t.get("temperatura", 0.5)))
+    audios = []
+    for i, x in enumerate(t["turnos"]):
+        a = tts.synthesize(x["texto"], voice=x["voz"], style=x.get("estilo") or "warm", pace=x.get("ritmo"),
+                           lang=t.get("idioma", "es"), sampling=muestreo, seed=int(t.get("semilla", 3)), gap=0.12)
+        a = recortar(np.asarray(a, np.float32).squeeze(), sr)
+        if len(a) < sr // 10:
+            raise RuntimeError(f"turno {i + 1} vacío")
+        audios.append(a)
+    # Cada voz se iguala en conjunto, no turno a turno: quien grita debe sonar más alto.
+    nivel = {}
+    for x in t["turnos"]:
+        nivel[x["voz"]] = float(np.median([np.sqrt(np.mean(a ** 2))
+                                           for y, a in zip(t["turnos"], audios) if y["voz"] == x["voz"]]))
+    pos, pistas, lineas = 0, [], []
+    for i, (x, a) in enumerate(zip(t["turnos"], audios)):
+        ini = max(0, pos + int(float(x.get("pausa") or 0) * sr)) if i else 0
+        pistas.append((ini, a * (RMS / max(nivel[x["voz"]], 1e-5))))
+        lineas += subs.de_turno(x["texto"], ini / sr, (ini + len(a)) / sr, x["voz"])
+        pos = ini + len(a)
+    mezcla = np.zeros(max(i + len(a) for i, a in pistas) + sr // 4, np.float32)
+    for ini, a in pistas:
+        mezcla[ini:ini + len(a)] += a
+    mezcla *= 0.9 / np.abs(mezcla).max()
+    salida = Path(t["salida"])
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    tts.save(str(salida), mezcla)
+    salida.with_suffix(".json").write_text(json.dumps({"subtitulos": lineas}, ensure_ascii=False, indent=1),
+                                           encoding="utf-8")
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    trabajos = [t for t in json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+                if not Path(t["salida"]).with_suffix(".json").exists()]
+    if not trabajos:
+        return
+    from libra_tts import LibraTTS
+    t0 = time.perf_counter()
+    tts = LibraTTS(sys.argv[1])
+    print(f"@carga {time.perf_counter() - t0:.1f}", flush=True)
+    fallos = 0
+    for t in trabajos:
+        t1 = time.perf_counter()
+        try:
+            hacer(t, tts, tts.sample_rate)
+            print(f"@hecha {time.perf_counter() - t1:.1f} {t['salida']}", flush=True)
+        except Exception as e:
+            fallos += 1
+            print(f"@fallo {t['salida']}: {e!r}", flush=True)
+    sys.exit(2 if fallos else 0)
+
+
+if __name__ == "__main__":
+    main()

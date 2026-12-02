@@ -1,7 +1,6 @@
 """Web pública: página, flujo MP3 y estado (solo lectura)."""
 import asyncio
 import json
-import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -14,13 +13,22 @@ from .config import Config
 from .emisor import Emisor
 
 WEB = Path(__file__).parent / "web"
-PUBLICO = ("letra", "estilo", "texto", "fuentes", "voces")  # lo que la web enseña de info
+PUBLICO = ("estilo", "fuentes", "voces")  # lo que la web enseña de info
 
 
 def publica(p: dict) -> dict:
     info = json.loads(p.get("info") or "{}")
     return {"id": p["id"], "tipo": p["tipo"], "titulo": p["titulo"], "duracion": p["duracion"],
             **{k: info[k] for k in PUBLICO if k in info}}
+
+
+def en_linea(x: dict) -> dict:
+    """Una pieza de la línea de tiempo, con los subtítulos referidos a su propio principio ya recortado."""
+    info = json.loads(x["pieza"].get("info") or "{}")
+    r = x["recorte"]
+    return {**publica(x["pieza"]), "emision": x["emision"], "entra": round(x["entra"], 2),
+            "inicio": round(x["inicio"], 2), "duracion": round(x["duracion"], 2),
+            "subtitulos": [[round(a - r, 2), round(b - r, 2), t, q] for a, b, t, q in info.get("subtitulos", [])]}
 
 
 def crear(cfg: Config) -> FastAPI:
@@ -38,15 +46,19 @@ def crear(cfg: Config) -> FastAPI:
     app.state.emisor, app.state.almacen = emisor, almacen
 
     @app.get("/stream.mp3")
-    async def stream():
+    async def stream(c: str = ""):
+        c = c[:40]
+
         async def mp3():
             # Se entra al empezar a enviar: si el cliente se va antes, no queda un oyente fantasma.
-            cola = emisor.entrar()
+            cola = emisor.entrar(c)
             if cola is None:
                 return
             try:
-                while (b := await cola.get()) is not None:
-                    yield b
+                while (trozo := await cola.get()) is not None:
+                    if c and c not in emisor.conexiones:
+                        emisor.conexiones[c] = trozo[0]
+                    yield trozo[1]
             finally:
                 emisor.salir(cola)
 
@@ -56,12 +68,12 @@ def crear(cfg: Config) -> FastAPI:
             "Cache-Control": "no-store", "X-Accel-Buffering": "no", "icy-name": "Radio Slop"})
 
     @app.get("/api/estado")
-    def estado():
-        p = emisor.actual
+    def estado(c: str = ""):
         return {
-            "ahora": time.time(), "pausada": emisor.pausada, "oyentes": emisor.oyentes,
-            "suena": {**publica(p.pieza), "posicion": round(p.pos / audio.SR, 1),
-                      "duracion": round(len(p.datos) / audio.SR, 1)} if p else None,
+            "pausada": emisor.pausada, "oyentes": emisor.oyentes,
+            "base": emisor.conexiones.get(c[:40]),  # instante de la emisión en que empezó a oír este navegador
+            "reloj": round(emisor.escritas / audio.SR, 2),
+            "linea": [en_linea(x) for x in list(emisor.linea)[-3:]],
             "cola_minutos": round(sum(c["duracion"] for c in almacen.cola()) / 60, 1),
         }
 

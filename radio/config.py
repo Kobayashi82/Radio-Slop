@@ -11,7 +11,7 @@ class Config:
     host: str = "127.0.0.1"
     puerto: int = 8088
     datos: Path = RAIZ / "data"
-    bitrate: str = "192k"
+    bitrate: int = 192  # kbps, constante: con él se calcula qué está oyendo cada uno
     max_oyentes: int = 50
     # Sin oyentes durante estos segundos, la emisión se queda en pausa donde está.
     pausa_sin_oyentes: float = 30

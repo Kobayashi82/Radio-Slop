@@ -27,29 +27,30 @@ def medir(ruta: Path, tipo: str) -> tuple[float, float]:
     return dur, round(max(-15.0, min(15.0, OBJETIVO[tipo] - lufs)), 2)
 
 
-def decodificar(ruta: Path, ganancia: float = 0.0) -> np.ndarray:
-    """Estéreo a 48 kHz, float32 (n, 2), sin los silencios del principio y del final."""
+def decodificar(ruta: Path, ganancia: float = 0.0) -> tuple[np.ndarray, float]:
+    """Estéreo a 48 kHz, float32 (n, 2), sin los silencios de los extremos, y los segundos quitados por delante."""
     r = subprocess.run(
         ["ffmpeg", "-v", "error", "-i", str(ruta), "-af", f"volume={ganancia}dB,alimiter=limit=0.94:level=false",
          "-ar", str(SR), "-ac", "2", "-f", "f32le", "-"], capture_output=True, check=True, creationflags=SIN_VENTANA)
     return recortar(np.frombuffer(r.stdout, np.float32).reshape(-1, 2))
 
 
-def recortar(a: np.ndarray, umbral: float = 0.003) -> np.ndarray:
+def recortar(a: np.ndarray, umbral: float = 0.003) -> tuple[np.ndarray, float]:
     n = SR // 50
     bloques = len(a) // n
     if not bloques:
-        return a
+        return a, 0.0
     picos = np.abs(a[:bloques * n]).reshape(bloques, -1).max(axis=1)
     suenan = np.flatnonzero(picos > umbral)
     if not len(suenan):
-        return a[:0]
-    return a[max(0, suenan[0] - 2) * n:(suenan[-1] + 5) * n]
+        return a[:0], 0.0
+    ini = max(0, suenan[0] - 2) * n
+    return a[ini:(suenan[-1] + 5) * n], ini / SR
 
 
-def codificador(bitrate: str) -> subprocess.Popen:
+def codificador(bitrate: int) -> subprocess.Popen:
     return subprocess.Popen(
         ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "libmp3lame",
-         "-b:a", bitrate, "-reservoir", "0", "-write_xing", "0", "-id3v2_version", "0", "-flush_packets", "1",
+         "-b:a", f"{bitrate}k", "-reservoir", "0", "-write_xing", "0", "-id3v2_version", "0", "-flush_packets", "1",
          "-f", "mp3", "-"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=SIN_VENTANA, bufsize=0)

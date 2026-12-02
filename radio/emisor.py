@@ -26,8 +26,9 @@ def familia(tipo: str) -> str:
 class Pista:
     """Una pieza cargada en memoria, con el punto por el que va."""
 
-    def __init__(self, pieza: dict, datos: np.ndarray, emision: int, desde: int = 0):
+    def __init__(self, pieza: dict, datos: np.ndarray, recorte: float, emision: int, desde: int = 0):
         self.pieza, self.datos, self.emision, self.pos = pieza, datos, emision, desde
+        self.recorte = recorte  # segundos de silencio quitados por delante
         self.fundido = 0  # muestras de la cola que se desvanecen
 
     @property
@@ -51,7 +52,13 @@ class Emisor:
         self.actual: Pista | None = None
         self.pausada = True
         self._oyentes: set[asyncio.Queue] = set()
-        self._reciente: collections.deque[bytes] = collections.deque(maxlen=20)
+        self._reciente: collections.deque[tuple[float, bytes]] = collections.deque(maxlen=20)
+        # Reloj de la emisión: segundos de audio escritos. Como el MP3 es de tasa fija, cada trozo tiene su instante,
+        # y la web sabe qué oye: el instante de su primer trozo más lo que lleva reproducido.
+        self.escritas = 0
+        self._base_mp3 = 0.0
+        self.linea: collections.deque[dict] = collections.deque(maxlen=8)
+        self.conexiones: dict[str, float] = {}
         self._lock = threading.Lock()
         self._parar = threading.Event()
         self._hay_oyentes = threading.Event()
@@ -66,13 +73,14 @@ class Emisor:
     def oyentes(self) -> int:
         return len(self._oyentes)
 
-    def entrar(self) -> asyncio.Queue | None:
+    def entrar(self, cliente: str = "") -> asyncio.Queue | None:
         cola: asyncio.Queue = asyncio.Queue(maxsize=400)
         with self._lock:
             if len(self._oyentes) >= self.cfg.max_oyentes:
                 return None
-            for b in self._reciente:
-                cola.put_nowait(b)
+            for t in self._reciente:
+                cola.put_nowait(t)
+            cola.cliente = cliente
             self._oyentes.add(cola)
             self._hay_oyentes.set()
         return cola
@@ -80,6 +88,7 @@ class Emisor:
     def salir(self, cola: asyncio.Queue):
         with self._lock:
             self._oyentes.discard(cola)
+            self.conexiones.pop(cola.cliente, None)
             self._si_no_queda_nadie()
 
     def _si_no_queda_nadie(self):
@@ -87,7 +96,7 @@ class Emisor:
             self._sin_oyentes_desde = time.monotonic()
             self._hay_oyentes.clear()
 
-    def _repartir(self, datos: bytes):
+    def _repartir(self, datos: tuple[float, bytes]):
         with self._lock:
             if self.pausada:
                 return
@@ -129,11 +138,16 @@ class Emisor:
             self.almacen.posicion(p.emision, p.pos / audio.SR)
 
     def _leer_mp3(self):
+        cod, leidos = None, 0
         while not self._parar.is_set():
-            datos = self._cod.stdout.read(4096)
+            if cod is not self._cod:
+                cod, leidos = self._cod, 0
+            datos = cod.stdout.read(4096)
             if datos:
+                instante = self._base_mp3 + leidos * 8 / (self.cfg.bitrate * 1000)
+                leidos += len(datos)
                 try:
-                    self._bucle.call_soon_threadsafe(self._repartir, datos)
+                    self._bucle.call_soon_threadsafe(self._repartir, (instante, datos))
                 except RuntimeError:  # el bucle ya se ha cerrado
                     return
             else:
@@ -142,11 +156,13 @@ class Emisor:
     def _escribir(self, pcm: bytes):
         try:
             self._cod.stdin.write(pcm)
+            self.escritas += len(pcm) // 4
         except OSError:
             if self._parar.is_set():
                 return
             log.error("El codificador se ha cerrado; arranco otro")
             self._cod.kill()
+            self._base_mp3 = self.escritas / audio.SR
             self._cod = audio.codificador(self.cfg.bitrate)
 
     # -- Emisión
@@ -157,20 +173,22 @@ class Emisor:
                 return None
             pieza, rep = sig
             try:
-                datos = audio.decodificar(self.almacen.ruta_audio(pieza), pieza["ganancia"])
+                datos, recorte = audio.decodificar(self.almacen.ruta_audio(pieza), pieza["ganancia"])
                 if len(datos) < audio.SR // 2:
                     raise ValueError("audio vacío")
             except Exception:
                 log.exception("No se puede emitir «%s»; la descarto", pieza["titulo"])
                 self.almacen.descartar(pieza["id"])
                 continue
-            return Pista(pieza, datos, REPETIDA if rep else NUEVA)
+            return Pista(pieza, datos, recorte, REPETIDA if rep else NUEVA)
         return None
 
     def _estrenar(self, p: Pista):
         if p.emision < 0:
             p.emision = self.almacen.empezar(p.pieza, p.emision == REPETIDA)
         self.actual = p
+        self.linea.append({"pieza": p.pieza, "emision": p.emision, "recorte": p.recorte, "entra": self.escritas / audio.SR,
+                           "inicio": (self.escritas - p.pos) / audio.SR, "duracion": len(p.datos) / audio.SR})
         log.info("Suena: [%s] %s (desde %.0f s)", p.pieza["tipo"], p.pieza["titulo"], p.pos / audio.SR)
 
     def _retomar(self) -> Pista | None:
@@ -179,7 +197,7 @@ class Emisor:
             return None
         pieza, emision, seg = pend
         try:
-            datos = audio.decodificar(self.almacen.ruta_audio(pieza), pieza["ganancia"])
+            datos, recorte = audio.decodificar(self.almacen.ruta_audio(pieza), pieza["ganancia"])
         except Exception:
             log.exception("No se puede retomar «%s»", pieza["titulo"])
             self.almacen.terminar(emision)
@@ -193,7 +211,7 @@ class Emisor:
             n = min(audio.SR, len(datos) - desde)
             datos = datos.copy()
             datos[desde:desde + n] *= np.linspace(0, 1, n, dtype=np.float32)[:, None]
-        return Pista(pieza, datos, emision, desde)
+        return Pista(pieza, datos, recorte, emision, desde)
 
     def _emitir(self):
         while not self._parar.is_set():

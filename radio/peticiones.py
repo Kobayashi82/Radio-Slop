@@ -1,0 +1,83 @@
+"""Peticiones de oyentes. Lo que escriben es solo un tema: se limpia, lo aprueba una persona y nunca se lee tal cual."""
+import hashlib
+import re
+import secrets
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+from .programador import GENEROS
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS peticiones (
+  id INTEGER PRIMARY KEY, creada REAL NOT NULL, origen TEXT NOT NULL, tema TEXT NOT NULL, genero TEXT NOT NULL,
+  apodo TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'pendiente', intentos INTEGER NOT NULL DEFAULT 0);
+"""
+ESPERA, MAX_PENDIENTES, MAX_DIA = 600, 60, 8
+ENLACE = re.compile(r"https?:|www\.|\w\.(?:com|es|net|org|io|tv|gg|me)\b|@\w", re.I)
+NOMBRES = {g["nombre"] for g in GENEROS}
+_sal = secrets.token_bytes(16)  # el origen se guarda troceado y la sal cambia en cada arranque: no se guardan IP
+
+
+class Rechazo(ValueError):
+    pass
+
+
+def limpiar(t: str, maximo: int) -> str:
+    t = re.sub(r"[^\w\s.,;:¿?¡!'’\"«»()+&%/-]", " ", str(t or ""))
+    return " ".join(t.split())[:maximo].strip()
+
+
+class Peticiones:
+    def __init__(self, datos: Path):
+        self._db = sqlite3.connect(Path(datos) / "radio.db", timeout=15, isolation_level=None, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        self._lock = threading.Lock()
+        self._db.executescript(ESQUEMA)
+
+    def cerrar(self):
+        self._db.close()
+
+    def _filas(self, sql, *a) -> list[dict]:
+        with self._lock:
+            return [dict(f) for f in self._db.execute(sql, a)]
+
+    def nueva(self, ip: str, tema: str, genero: str = "", apodo: str = "") -> int:
+        if ENLACE.search(str(tema or "")) or ENLACE.search(str(apodo or "")):
+            raise Rechazo("Sin enlaces ni menciones, por favor.")
+        tema, apodo = limpiar(tema, 160), limpiar(apodo, 20)
+        if len(tema) < 4:
+            raise Rechazo("Cuéntanos un poco más.")
+        genero = genero if genero in NOMBRES else ""
+        origen = hashlib.sha256(_sal + ip.encode()).hexdigest()[:16]
+        ahora = time.time()
+        with self._lock:
+            def cuenta(donde, *a):
+                return self._db.execute(f"SELECT COUNT(*) FROM peticiones WHERE {donde}", a).fetchone()[0]
+            if cuenta("origen=? AND creada>?", origen, ahora - ESPERA):
+                raise Rechazo("Solo una petición cada 10 minutos.")
+            if cuenta("origen=? AND creada>?", origen, ahora - 86400) >= MAX_DIA:
+                raise Rechazo("Por hoy ya has pedido bastante. ¡Gracias!")
+            if cuenta("estado='pendiente'") >= MAX_PENDIENTES:
+                raise Rechazo("Hay muchas peticiones en cola. Prueba más tarde.")
+            return self._db.execute("INSERT INTO peticiones(creada,origen,tema,genero,apodo) VALUES (?,?,?,?,?)",
+                                    (ahora, origen, tema, genero, apodo)).lastrowid
+
+    def lista(self) -> list[dict]:
+        return self._filas("SELECT id,creada,tema,genero,apodo,estado FROM peticiones "
+                           "ORDER BY estado='pendiente' DESC, estado='aprobada' DESC, id DESC LIMIT 100")
+
+    def poner(self, pid: int, estado: str) -> bool:
+        with self._lock:
+            return self._db.execute("UPDATE peticiones SET estado=? WHERE id=?", (estado, pid)).rowcount > 0
+
+    def siguiente(self) -> dict | None:
+        f = self._filas("SELECT * FROM peticiones WHERE estado='aprobada' ORDER BY id LIMIT 1")
+        return f[0] if f else None
+
+    def fallida(self, pid: int):
+        """El bloque no ha salido: se vuelve a intentar una vez."""
+        with self._lock:
+            self._db.execute("UPDATE peticiones SET intentos=intentos+1, estado=CASE WHEN intentos>=1 THEN 'fallida' "
+                             "ELSE 'aprobada' END WHERE id=?", (pid,))

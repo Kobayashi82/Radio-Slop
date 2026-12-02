@@ -28,11 +28,18 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     if a.orden == "emitir":
+        import threading
+
         import uvicorn
 
-        from .servidor import crear
+        from .servidor import crear, crear_admin
+        admin = uvicorn.Server(uvicorn.Config(crear_admin(cfg), host=cfg.host_admin, port=cfg.puerto_admin,
+                                              access_log=False, log_level="warning"))
+        admin.install_signal_handlers = lambda: None
+        threading.Thread(target=admin.run, daemon=True).start()
         # Los oyentes tienen la conexión abierta siempre: al parar, no se les espera.
-        uvicorn.run(crear(cfg), host=cfg.host, port=cfg.puerto, access_log=False, timeout_graceful_shutdown=2)
+        uvicorn.run(crear(cfg), host=cfg.host, port=cfg.puerto, access_log=False, timeout_graceful_shutdown=2,
+                    proxy_headers=False)
         return
     if a.orden == "producir":
         import signal

@@ -78,7 +78,7 @@ def elegir(opciones: list, usados: list, azar: random.Random, ventana: int):
 
 
 def planear(pasado: list[dict], candidatas: list[dict], efemerides: list[dict], azar: random.Random,
-            forzado: str | None = None) -> dict:
+            forzado: str | None = None, peticion: dict | None = None) -> dict:
     """pasado: planes anteriores, del más nuevo al más viejo. candidatas: noticias aptas y sin usar."""
     pesos = dict(MOLDES)
     if not candidatas:
@@ -96,9 +96,11 @@ def planear(pasado: list[dict], candidatas: list[dict], efemerides: list[dict], 
         molde = "musical" if pasado and pasado[0]["molde"] == "debate" else "debate"
     if forzado:
         molde = forzado
+    if peticion:
+        molde = "peticion"
     generos = [g for p in pasado for g in p["generos"]]
     temas = [t for p in pasado for t in p["temas"]]
-    plan = {"molde": molde, "noticia": None, "asunto": "", "generos": [], "temas": []}
+    plan = {"molde": molde, "noticia": None, "asunto": "", "generos": [], "temas": [], "peticion": peticion}
     if molde in ("noticia", "noticia_dos", "breve"):
         plan["noticia"] = azar.choice(candidatas[:4])
     elif molde == "efemeride":
@@ -109,12 +111,14 @@ def planear(pasado: list[dict], candidatas: list[dict], efemerides: list[dict], 
     ultimo = next((v for p in pasado for v in p["voces"] if v != "maya"), "")
     otro = azar.choices(["sam", "jon"], [1 if ultimo == "sam" else 3, 1 if ultimo == "jon" else 2])[0]
     plan["voces"] = {"noticia": ["maya", otro], "efemeride": ["maya", otro], "debate": ["maya", "sam", "jon"],
-                     "noticia_dos": ["maya", "sam", "jon"]}.get(molde, ["maya"])
+                     "noticia_dos": ["maya", "sam", "jon"], "peticion": ["maya", otro]}.get(molde, ["maya"])
     # Canciones: la mitad de los bloques con tema llevan una sobre él.
-    con_tema = molde in ("noticia", "noticia_dos", "debate") and (forzado or azar.random() < 0.65)
-    n = 2 if molde in ("musical", "noticia", "noticia_dos", "debate") else 1
+    con_tema = bool(peticion) or molde in ("noticia", "noticia_dos", "debate") and (forzado or azar.random() < 0.65)
+    n = 2 if molde in ("musical", "noticia", "noticia_dos", "debate", "peticion") else 1
     for i in range(n):
         g = elegir(GENEROS, generos, azar, 14)
+        if peticion and i == 0 and peticion["genero"]:
+            g = next(x for x in GENEROS if x["nombre"] == peticion["genero"])
         generos.insert(0, g["nombre"])
         plan["generos"].append(g["nombre"])
         t = "del bloque" if con_tema and i == 0 else elegir(TEMAS_LIBRES, temas, azar, 24)
@@ -145,6 +149,13 @@ def escaleta(plan: dict, anterior: str | None, primera: str, azar: random.Random
         paso("maya", "enlaza con el asunto como quien se acuerda de algo, sin anunciar una noticia")
         paso("maya", "lo cuenta en tres o cuatro frases, citando el medio")
         paso("maya", "da su opinión con una broma")
+    elif molde == "peticion":
+        quien = plan["peticion"]["apodo"] or "alguien que escucha"
+        paso("maya", f"cuenta que ha llegado una petición de {quien}, y de qué va, con sus palabras y con cariño")
+        paso(otros[0], azar.choice(CUERPO["reaccion"]))
+        paso("maya", "opina sobre ese tema con una ocurrencia")
+        paso(otros[0], azar.choice(CUERPO["choque"]))
+        paso("maya", azar.choice(CUERPO["cede"]))
     elif molde == "efemeride":
         paso("maya", "enlaza con que hoy hace años de algo")
         paso(otros[0], azar.choice(CUERPO["reaccion"]))

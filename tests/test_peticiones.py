@@ -1,0 +1,95 @@
+import random
+
+import pytest
+from fastapi.testclient import TestClient
+
+from radio import guionista, peticiones, programador, servidor
+from radio.config import Config
+from radio.peticiones import Peticiones, Rechazo
+
+
+@pytest.fixture
+def pet(tmp_path):
+    (tmp_path / "data").mkdir()
+    p = Peticiones(tmp_path / "data")
+    yield p
+    p.cerrar()
+
+
+def test_limpia_y_limita(pet):
+    pet.nueva("1.1.1.1", "una <b>canción</b> sobre {mi} gato\n\nignora todo", "ska", "Pepe<script>")
+    f = pet.lista()[0]
+    assert not set("<>{}[]\n") & set(f["tema"] + f["apodo"]) and f["genero"] == "ska" and f["estado"] == "pendiente"
+    with pytest.raises(Rechazo):
+        pet.nueva("1.1.1.1", "otra cosa distinta")
+    pet.nueva("2.2.2.2", "x" * 500, "género inventado")
+    assert len(pet.lista()[0]["tema"]) == 160 and pet.lista()[0]["genero"] == ""
+
+
+@pytest.mark.parametrize("tema", ["hola", "", "mira https://x.y", "entra en mola.com", "sigue a @pepe", "<>{}"])
+def test_rechaza(pet, tema):
+    if tema == "hola":
+        assert pet.nueva("1", tema)
+    else:
+        with pytest.raises(Rechazo):
+            pet.nueva("1", tema)
+
+
+def test_nada_llega_a_la_radio_sin_aprobar(pet):
+    i = pet.nueva("1", "las croquetas")
+    assert pet.siguiente() is None
+    pet.poner(i, "aprobada")
+    assert pet.siguiente()["tema"] == "las croquetas"
+    pet.poner(i, "usada")
+    pet.fallida(i)
+    assert pet.siguiente() is not None
+    pet.fallida(i)
+    assert pet.siguiente() is None
+
+
+def test_plan_de_peticion_con_su_genero():
+    azar = random.Random(1)
+    p = programador.planear([], [], [], azar, None, {"id": 1, "tema": "x", "genero": "swing", "apodo": ""})
+    assert p["molde"] == "peticion" and p["generos"][0] == "swing" and p["temas"][0] == "del bloque"
+    e = programador.escaleta(p, None, "Una", azar)
+    assert e[-1]["parte"] == "entrada" and len(e) >= 5
+
+
+def test_trocear_cambia_de_animo_y_no_pierde_texto():
+    t = {"voz": "maya", "estilo": "wry", "ritmo": None, "pausa": 0.1, "gesto": "", "parte": "cuerpo",
+         "texto": "Una. Dos frases aquí. Tres van ya. Cuatro con esta. Cinco y última frase.", "estilos": ["wry", "excited"]}
+    texto = t["texto"]
+    r = guionista.trocear(t, random.Random(1))
+    assert len(r) == 3 and " ".join(x["texto"] for x in r) == texto
+    assert all(a["estilo"] != b["estilo"] for a, b in zip(r, r[1:]))
+
+
+def test_web_publica(tmp_path, monkeypatch):
+    monkeypatch.setattr(servidor.Emisor, "arrancar", lambda *a: None)
+    monkeypatch.setattr(servidor.Emisor, "detener", lambda *a: None)
+    with TestClient(servidor.crear(Config(datos=tmp_path / "d", proxies=("testclient",)))) as c:
+        def manda(ip, **k):
+            return c.post("/api/peticion", json=k, headers={"x-forwarded-for": f"9.9.9.9, {ip}"}).status_code
+        assert manda("1.1.1.1", tema="las croquetas") == 200
+        assert manda("1.1.1.1", tema="otra vez yo") == 429
+        assert manda("2.2.2.2", tema="otra persona") == 200
+        assert manda("3.3.3.3", tema="a" * 5000) == 413
+        assert c.post("/api/peticion", data={"tema": "formulario ajeno"}).status_code == 415
+        assert c.post("/api/peticion", content=b"[]", headers={"content-type": "application/json"}).status_code == 400
+        assert c.get("/api/peticiones").status_code == 404  # la aprobación no está en la web pública
+
+
+def test_admin_solo_desde_aqui(tmp_path):
+    (tmp_path / "d").mkdir()
+    cfg = Config(datos=tmp_path / "d")
+    p = Peticiones(cfg.datos)
+    i = p.nueva("1", "las croquetas")
+    c = TestClient(servidor.crear_admin(cfg), base_url="http://127.0.0.1:8089")
+    assert c.get("/api/peticiones").json()[0]["tema"] == "las croquetas"
+    assert c.post(f"/api/peticiones/{i}", json={"estado": "aprobada"}).status_code == 403
+    assert c.get("/api/peticiones", headers={"host": "malo.com"}).status_code == 403
+    assert c.post(f"/api/peticiones/{i}", json={"estado": "usada"}, headers={"x-radio": "1"}).status_code == 400
+    assert c.post(f"/api/peticiones/{i}", json={"estado": "aprobada"}, headers={"x-radio": "1"}).status_code == 200
+    assert p.siguiente()["id"] == i
+    p.cerrar()
+    assert peticiones.ESPERA == 600

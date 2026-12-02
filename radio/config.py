@@ -13,6 +13,11 @@ class Config:
     datos: Path = RAIZ / "data"
     bitrate: int = 192  # kbps, constante: con él se calcula qué está oyendo cada uno
     max_oyentes: int = 50
+    # Página para aprobar peticiones. Va en otro puerto, para no publicarla por descuido con la radio.
+    host_admin: str = "127.0.0.1"
+    puerto_admin: int = 8089
+    # Proxies de los que se acepta la IP del visitante (Caddy en el VPS, por el túnel).
+    proxies: tuple = ("127.0.0.1", "10.0.0.1")
     # Sin oyentes durante estos segundos, la emisión se queda en pausa donde está.
     pausa_sin_oyentes: float = 30
     # Al repetir piezas por falta de cola, no se repite ninguna de las últimas N.

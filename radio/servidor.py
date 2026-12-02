@@ -4,13 +4,15 @@ import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Response
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from . import audio
 from .almacen import Almacen, slug
 from .config import Config
 from .emisor import Emisor
+from .peticiones import Peticiones, Rechazo
+from .programador import GENEROS
 
 WEB = Path(__file__).parent / "web"
 PUBLICO = ("estilo", "fuentes", "voces")  # lo que la web enseña de info
@@ -34,16 +36,18 @@ def en_linea(x: dict) -> dict:
 def crear(cfg: Config) -> FastAPI:
     almacen = Almacen(cfg.datos)
     emisor = Emisor(almacen, cfg)
+    peticiones = Peticiones(cfg.datos)
 
     @asynccontextmanager
     async def vida(_app):
         emisor.arrancar(asyncio.get_running_loop())
         yield
         await asyncio.to_thread(emisor.detener)
+        peticiones.cerrar()
         almacen.cerrar()
 
     app = FastAPI(title="Radio Slop", lifespan=vida, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.emisor, app.state.almacen = emisor, almacen
+    app.state.emisor, app.state.almacen, app.state.peticiones = emisor, almacen, peticiones
 
     @app.get("/stream.mp3")
     async def stream(c: str = ""):
@@ -82,6 +86,35 @@ def crear(cfg: Config) -> FastAPI:
         return [{**publica(h), "inicio": h["inicio"], "repeticion": bool(h["repeticion"]), "pagina": h["estado"] == "emitida"}
                 for h in almacen.historial(30)]
 
+    @app.get("/api/generos")
+    def generos():
+        return sorted(g["nombre"] for g in GENEROS)
+
+    @app.post("/api/peticion")
+    async def peticion(r: Request):
+        # Exigir JSON impide que otra web la mande por el visitante sin que se note.
+        if not r.headers.get("content-type", "").startswith("application/json"):
+            raise HTTPException(415)
+        cuerpo = b""
+        async for trozo in r.stream():
+            cuerpo += trozo
+            if len(cuerpo) > 2048:
+                raise HTTPException(413)
+        try:
+            d = json.loads(cuerpo)
+            if not isinstance(d, dict):
+                raise ValueError
+        except ValueError:
+            raise HTTPException(400) from None
+        ip = r.client.host if r.client else "?"
+        if ip in cfg.proxies and (cadena := r.headers.get("x-forwarded-for")):
+            ip = cadena.split(",")[-1].strip()  # la que añade nuestro proxy; las demás las puede inventar el cliente
+        try:
+            await asyncio.to_thread(peticiones.nueva, ip, d.get("tema", ""), d.get("genero", ""), d.get("apodo", ""))
+        except Rechazo as e:
+            return JSONResponse({"error": str(e)}, status_code=429 if "10 minutos" in str(e) else 400)
+        return {"ok": True}
+
     # Solo lo que ya ha sonado: lo que está en cola no se puede oír antes.
     def ya_emitida(pid: str) -> dict:
         p = almacen.emitida(pid)
@@ -115,5 +148,36 @@ def crear(cfg: Config) -> FastAPI:
     @app.get("/")
     def portada():
         return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+
+    return app
+
+
+def crear_admin(cfg: Config) -> FastAPI:
+    """Aprobar peticiones. Sin contraseña: solo escucha en este PC."""
+    peticiones = Peticiones(cfg.datos)
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    buenos = {f"{h}:{cfg.puerto_admin}" for h in ("127.0.0.1", "localhost", cfg.host_admin)}
+
+    @app.middleware("http")
+    async def solo_aqui(r: Request, sigue):
+        # Que una web cualquiera no pueda usar el navegador para llegar aquí.
+        if r.headers.get("host") not in buenos or (r.method != "GET" and r.headers.get("x-radio") != "1"):
+            return Response(status_code=403)
+        return await sigue(r)
+
+    @app.get("/")
+    def pagina():
+        return FileResponse(WEB / "admin.html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/api/peticiones")
+    def lista():
+        return peticiones.lista()
+
+    @app.post("/api/peticiones/{pid}")
+    async def poner(pid: int, r: Request):
+        estado = (await r.json()).get("estado")
+        if estado not in ("aprobada", "rechazada") or not peticiones.poner(pid, estado):
+            raise HTTPException(400)
+        return {"ok": True}
 
     return app

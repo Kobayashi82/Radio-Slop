@@ -16,9 +16,11 @@
   audio { width: 100%; margin: 20px 0 14px; }
   .boton { display: inline-block; padding: 9px 18px; border-radius: 999px; background: var(--acento); color: var(--fondo); font-weight: 700; text-decoration: none; }
   ul { padding: 0; list-style: none; }
-  #texto { margin-top: 30px; }
+  #texto { position: relative; margin-top: 26px; max-height: 24rem; overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px; background: var(--panel); border: 1px solid var(--linea); border-radius: 14px; scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  #texto:empty { display: none; }
+  @media (prefers-reduced-motion: reduce) { #texto { scroll-behavior: auto; } }
   #texto p { margin: 0; padding: 3px 10px; border-radius: 8px; color: var(--suave); cursor: pointer; }
-  #texto p.ahora { background: var(--panel); color: var(--texto); }
+  #texto p.ahora { background: var(--linea); color: var(--texto); }
   #texto b { color: var(--acento); font-weight: 600; }
   #texto h2 { font-size: .9rem; color: var(--acento); margin: 18px 10px 4px; font-weight: 600; }
 </style>
@@ -54,7 +56,15 @@ const el = (t, x) => { const e = document.createElement(t); e.textContent = x; r
     $('texto').append(l); return { a, b, l };
   });
   if (!lineas.length && p.letra) for (const t of p.letra.split('\n')) if (t.trim() && !t.startsWith('[')) $('texto').append(el('p', t));
-  $('audio').ontimeupdate = () => { const t = $('audio').currentTime; for (const x of lineas) x.l.classList.toggle('ahora', t >= x.a && t < x.b); };
+  let antesL = null;
+  $('audio').ontimeupdate = () => {
+    const t = $('audio').currentTime;
+    let l = null;
+    for (const x of lineas) { const si = t >= x.a && t < x.b; x.l.classList.toggle('ahora', si); if (si) l = x.l; }
+    // Sigue sola, salvo que se esté leyendo por otro lado.
+    if (l && l !== antesL && !$('texto').matches(':hover')) $('texto').scrollTop = l.offsetTop - $('texto').clientHeight / 2 + l.clientHeight / 2;
+    if (l) antesL = l;
+  };
 })();
 </script>
 </body>

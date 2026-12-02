@@ -199,3 +199,43 @@ def test_peticion_de_solo_charla(pro, monkeypatch):
     pro._guarda(b, "escrito")
     sigue(pro)
     assert [p["tipo"] for p in pro.alm.cola()] == ["locucion"]
+
+
+def test_votos(pro, tmp_path):
+    f = tmp_path / "x.mp3"
+    f.write_bytes(b"x")
+    for n, gen in (("a", "slowcore"), ("b", "ska alegre")):
+        pro.alm.anadir(f, "cancion", n, 10, info={"genero": gen}, pid=n)
+    assert not pro.alm.votar("a", 1)  # aún no ha sonado
+    for _ in range(2):
+        pro.alm.empezar(pro.alm.cola()[0], False)
+    assert pro.alm.votar("a", 1) and pro.alm.votar("b", -1) and pro.alm.voto("b") == -1
+    g_ = pro.alm.gusto()
+    assert g_["slowcore"] > 1 > g_["ska alegre"] > 0
+    assert {pro.alm.siguiente(0)[0]["id"] for _ in range(20)} == {"a"}
+    assert pro.alm.votar("b", 0) and pro.alm.voto("b") == 0 and "ska alegre" not in pro.alm.gusto()
+
+
+def test_cruce_descarta_lo_que_no_dice_el_titulo():
+    class M:
+        n = 0
+
+        def texto(self, *a, **k):
+            self.n += 1
+            return "NINA: A dog.\nJON: Which dog?" if self.n == 1 else "NINA: So, Wet Dog.\nJON: I felt seen."
+    assert [t["voz"] for t in g.cruce(M(), "x", "Wet Dog felt", "Wet Dog", "", 2, 4)] == ["nina", "jon"]
+
+
+def test_final_brusco():
+    import importlib
+    import sys
+
+    import numpy as np
+    sys.modules.setdefault("parselmouth", type(sys)("parselmouth"))
+    sys.modules.setdefault("parselmouth.praat", type(sys)("parselmouth.praat")).call = None
+    libra = importlib.import_module("radio.trabajos.libra")
+    x = np.sin(np.arange(24000) / 10).astype(np.float32)
+    assert libra.brusco(x, 24000) > 0.5
+    assert libra.brusco(np.concatenate([x, np.zeros(2000, np.float32)]), 24000) < 0.01
+    y = libra.suavizar(x, 24000)
+    assert len(y) == len(x) and abs(y[-1]) < 0.01

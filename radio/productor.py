@@ -65,9 +65,11 @@ class Productor:
         if pet:
             self.peticiones.poner(pet["id"], "usada")
             pet = {k: pet[k] for k in ("id", "tema", "genero", "apodo")}
+        gusto = self.alm.gusto()
+        estilos = [{**g, "peso": g["peso"] * gusto.get(g["nombre"], 1)} for g in ajustes.estilos(self.cfg.datos)]
         usados = [t for p in pasado for t in p["temas"]] + [p["asunto"] for p in pasado]
         libres = [[x for x in l if x not in usados] for l in (self.temas, self.debates)]
-        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, ajustes.estilos(self.cfg.datos))
+        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos)
         bid = uuid.uuid4().hex[:8]
         n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
                             (bid, json.dumps(plan, ensure_ascii=False), time.time())).lastrowid
@@ -142,10 +144,11 @@ class Productor:
                                 "AND json_extract(plan,'$.molde')<>'peticion' ORDER BY n DESC LIMIT 1", b["n"])
         if previos:
             x = previos[0]["guion"]["canciones"][-1]
-            return {"titulo": x["titulo"], "letra": x["letra"]}
+            return {"titulo": x["titulo"], "letra": x["letra"], "estilo": x["estilo"]}
         # Con la cola vacía suenan repeticiones al azar: no se sabe qué habrá justo antes.
         p = self.alm.ultima_cancion() if self.alm.cola() else None
-        return p and {"titulo": p["titulo"], "letra": json.loads(p["info"]).get("letra", "")}
+        return p and {"titulo": p["titulo"], "letra": json.loads(p["info"]).get("letra", ""),
+                      "estilo": json.loads(p["info"]).get("estilo", "")}
 
     def _escribir_bloque(self, m: guionista.Modelo, b: dict):
         plan = b["plan"]
@@ -187,7 +190,7 @@ class Productor:
             canciones.append({**x, "duracion": dur, "actual": propio and bool(nota)})
         # Las peticiones se cuelan en la cola: no se sabe detrás de qué.
         ant = None if pet else self._cancion_anterior(b)
-        turnos = guionista.charla(m, plan, material, ant, canciones[0] if canciones else None, self.azar)
+        turnos = guionista.charla(m, plan, material, ant, canciones, self.azar)
         b["guion"] = {"canciones": canciones, "turnos": turnos, "material": material, "anterior": ant and ant["titulo"]}
 
     def _ruta(self, b: dict, nombre: str):

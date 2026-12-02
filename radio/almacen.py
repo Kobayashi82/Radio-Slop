@@ -19,6 +19,7 @@ CREATE INDEX IF NOT EXISTS piezas_cola ON piezas(estado, orden);
 CREATE TABLE IF NOT EXISTS emisiones (
   id INTEGER PRIMARY KEY, pieza TEXT NOT NULL REFERENCES piezas(id), inicio REAL NOT NULL, fin REAL,
   repeticion INTEGER NOT NULL DEFAULT 0, posicion REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS votos (pieza TEXT PRIMARY KEY REFERENCES piezas(id), valor INTEGER NOT NULL);
 """
 TIPOS = ("cancion", "locucion", "cuna")
 
@@ -85,13 +86,14 @@ class Almacen:
             return cola[0], False
         # Con pocas canciones, se afloja la regla antes que quedarse en silencio.
         vale = ("estado='emitida' AND tipo='cancion' AND COALESCE(json_extract(info,'$.repetible_hasta'),9e12)>"
-                f"{time.time():.0f}")
+                f"{time.time():.0f} AND id NOT IN (SELECT pieza FROM votos WHERE valor<0)")
         total = self._una(f"SELECT COUNT(*) n FROM piezas WHERE {vale}")["n"]
         n = min(sin_repetir, max(total - 1, 0))
         p = self._una(
             f"SELECT * FROM piezas WHERE {vale} AND id NOT IN ("
             "  SELECT e.pieza FROM emisiones e JOIN piezas q ON q.id=e.pieza WHERE q.tipo='cancion'"
-            "  GROUP BY e.pieza ORDER BY MAX(e.id) DESC LIMIT ?) ORDER BY RANDOM() LIMIT 1", n)
+            "  GROUP BY e.pieza ORDER BY MAX(e.id) DESC LIMIT ?) ORDER BY abs(RANDOM() % 1000) + COALESCE((SELECT 500 FROM votos v WHERE v.pieza=piezas.id AND v.valor>0),0) DESC "
+            "LIMIT 1", n)
         return (p, True) if p else None
 
     def ultima_cancion(self) -> dict | None:
@@ -136,6 +138,28 @@ class Almacen:
         except sqlite3.OperationalError:  # aún no se ha producido nada
             return None
         return f["id"] if f else None
+
+    # -- Me gusta / no me gusta
+    def votar(self, pid: str, valor: int) -> bool:
+        p = self.emitida(pid)
+        if not p or p["tipo"] != "cancion" or valor not in (-1, 0, 1):
+            return False
+        with self._lock:
+            if valor:
+                self._db.execute("INSERT OR REPLACE INTO votos VALUES (?,?)", (pid, valor))
+            else:
+                self._db.execute("DELETE FROM votos WHERE pieza=?", (pid,))
+        return True
+
+    def voto(self, pid: str) -> int:
+        f = self._una("SELECT valor FROM votos WHERE pieza=?", pid)
+        return f["valor"] if f else 0
+
+    def gusto(self) -> dict[str, float]:
+        """Por estilo, cuánto más o menos debe salir. Un voto suelto mueve poco; varios, mucho. Nunca llega a cero."""
+        return {f["g"]: max(0.15, min(3.0, (f["si"] + 1.5) / (f["no"] + 1.5))) for f in self._filas(
+            "SELECT json_extract(p.info,'$.genero') g, SUM(v.valor>0) si, SUM(v.valor<0) no FROM votos v "
+            "JOIN piezas p ON p.id=v.pieza GROUP BY g") if f["g"]}
 
     def descartar(self, pid: str):
         with self._lock:

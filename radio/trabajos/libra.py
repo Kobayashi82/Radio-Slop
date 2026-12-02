@@ -26,7 +26,22 @@ def recortar(a, sr):
     n = sr // 100
     e = np.array([np.abs(a[i:i + n]).max() for i in range(0, len(a), n)])
     ix = np.flatnonzero(e > 0.02 * e.max())
-    return a[max(0, ix[0] - 3) * n:(ix[-1] + 6) * n] if len(ix) else a
+    return a[max(0, ix[0] - 3) * n:(ix[-1] + 12) * n] if len(ix) else a
+
+
+def brusco(a, sr):
+    """Cuánto suena todavía al acabar, respecto al resto: alto, si la voz se ha comido el final."""
+    cola = a[-int(0.03 * sr):]
+    return float(np.sqrt(np.mean(cola ** 2)) / (np.sqrt(np.mean(a ** 2)) + 1e-9))
+
+
+def suavizar(a, sr):
+    """Entrada y salida sin golpe."""
+    a = a.copy()
+    i, f = int(0.005 * sr), min(len(a) // 4, int(0.04 * sr))
+    a[:i] *= np.linspace(0, 1, i)
+    a[-f:] *= np.linspace(1, 0, f) ** 1.5
+    return a
 
 
 def hacer(t, tts, sr):
@@ -35,7 +50,10 @@ def hacer(t, tts, sr):
     audios = []
     for i, x in enumerate(t["turnos"]):
         pruebas = []
-        for k in range(tomas):
+        for k in range(tomas * 3):
+            # Con las tomas pedidas basta, si alguna acaba bien.
+            if k >= tomas and any(brusco(a, sr) < 0.12 for a in pruebas):
+                break
             a = tts.synthesize(x["texto"], voice=x["voz"], style=x.get("estilo") or "warm", pace=x.get("ritmo"),
                                lang=t.get("idioma", "es"), sampling=muestreo, seed=int(t.get("semilla", 3)) + 31 * k,
                                gap=0.12)
@@ -45,9 +63,10 @@ def hacer(t, tts, sr):
         if not pruebas:
             raise RuntimeError(f"turno {i + 1} vacío")
         # La más expresiva, entre las de duración normal: las raras suelen llevar palabras de más o de menos.
+        enteras = [a for a in pruebas if brusco(a, sr) < 0.12] or [min(pruebas, key=lambda a: brusco(a, sr))]
         tipica = float(np.median([len(a) for a in pruebas]))
-        buenas = [a for a in pruebas if 0.85 < len(a) / tipica < 1.18] or pruebas
-        audios.append(prosodia.ampliar(max(buenas, key=lambda a: prosodia.viveza(a, sr)), sr, rango))
+        buenas = [a for a in enteras if 0.85 < len(a) / tipica < 1.18] or enteras
+        audios.append(suavizar(prosodia.ampliar(max(buenas, key=lambda a: prosodia.viveza(a, sr)), sr, rango), sr))
     # Cada voz se iguala en conjunto, no turno a turno: quien grita debe sonar más alto.
     nivel = {}
     for x in t["turnos"]:

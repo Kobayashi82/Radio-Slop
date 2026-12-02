@@ -342,24 +342,71 @@ def linea(m: Modelo, encargo: str, conocido: str, obligado: str = "", maximo: in
     return None
 
 
-def comentario(m: Modelo, titulo: str, letra: str) -> str | None:
-    """Sobre la canción que acaba de sonar: va en turno aparte, por si hay que quitarlo."""
-    que = f"Lyrics:\n{letra}" if letra and "[Instrumental]" not in letra else "It was instrumental."
-    return linea(m, f"The song \"{titulo}\" just finished. {que}\n\nIn one or two short sentences, NINA says what she thinks of the person in the song, or "
-                    "what it left her thinking. Dry, kind. She says the title.", "", titulo, 36)
+CRITICA = re.compile(r"\b(bridge|verse|chorus|outro|vocals?|synths?|bass ?line|drum machine|vocoder|crescendo|mix|production|lyrics?|heavy lifting)\b", re.I)
 
 
-def entrada(m: Modelo, charla: str, titulo: str, letra: str) -> str:
-    t = linea(m, f"Conversation:\n{charla or '(none)'}\n\nNext song: \"{titulo}\", about: {letra[:300]}\n\nWrite the one short sentence with which NINA lets "
-                 "the conversation rest and gives way to the song, saying its title. She does not describe the lyrics.", "", titulo, 26)
-    return t or f"This is \"{titulo}\"."
+def cruce(m: Modelo, encargo: str, conocido: str, obligado: str, turnos: str, minimo: int, maximo: int) -> list[dict]:
+    """Unas pocas réplicas entre los dos. Vacío, si no sale nada decente."""
+    for _ in range(5):
+        try:
+            x = leer(m.texto(PERSONAJES + "\nYou write what they say on air, between songs. They are not music critics: they never talk about verses, "
+                             "lines, bridges, instruments, vocals or production. They gossip about the person in the song as if they knew them, side with "
+                             "someone, joke about one odd concrete detail, or admit it got to them. Every turn under 20 words, and each answers the one before. "
+                             "No greetings, no time of day, no stage directions, no \"that was beautiful\".\nExample (other song, do not copy):\nNINA: So he "
+                             "drove four hours to return a sweater. That was \"Lost Property\".\nJON: Nobody returns a sweater. He wanted to be seen returning "
+                             "it.\nNINA: She wasn't even home.\nJON: Then he still has it. Good sweater, too.\n"
+                             "Plain text, NAME: text.", f"{encargo}\n{turnos}", maximo=260))
+        except ValueError:
+            continue
+        x = x[:maximo]
+        d = defectos(x, conocido + " " + encargo)
+        if CRITICA.search(pintar(x)) or any(v.lower() in pintar(x).lower() for v in encargo.splitlines() if 4 < len(v.split()) < 13 and v[-1:] not in ".:?"):
+            continue
+        if len(x) >= minimo and sum(v for v, _ in d) < 6 and obligado.lower() in pintar(x).lower() and all(len(t["texto"].split()) < 30 for t in x):
+            return x
+    return []
 
 
-def charla(m: Modelo, plan: dict, material: str, anterior: dict | None, cancion: dict | None, azar: random.Random) -> list[dict]:
+def datos_de(c: dict) -> str:
+    letra = c["letra"] if c["letra"] and "[Instrumental]" not in c["letra"] else ""
+    return f"Style: {c.get('estilo', '')}. " + (f"Lyrics:\n{letra}" if letra else "It is instrumental.")
+
+
+def comentario(m: Modelo, c: dict) -> list[dict]:
+    """Sobre la canción que acaba de sonar: va en turnos aparte, por si hay que quitarlos."""
+    encargo = f"The song \"{c['titulo']}\" just finished. {datos_de(c)}\n\nThey talk about it for a moment. NINA says its title in her first turn."
+    if x := cruce(m, encargo, "", c["titulo"], "3 or 4 turns, NINA first.", 2, 4):
+        return x
+    t = linea(m, encargo + " One or two short sentences by NINA.", "", c["titulo"], 36)
+    return [{"voz": "nina", "texto": t}] if t else []
+
+
+def entrada(m: Modelo, charla: str, canciones: list[dict]) -> list[dict]:
+    """Da paso a lo que viene: algo de la primera y, si hay otra detrás, su título."""
+    c = canciones[0]
+    gancho = [v for v in c["letra"].splitlines() if v.strip() and not v.startswith("[")][:4]
+    encargo = (f"They were talking:\n{charla or '(nothing)'}\n\nThe next song is \"{c['titulo']}\". Nobody has heard it yet. Style: {c['estilo']}. "
+               + (f"It begins: {' / '.join(gancho)}" if gancho else "It is instrumental.")
+               + "\n\nThey introduce it in a few words: a hint of who it is about, or why it fits what they were saying. Do not list its style or quote it. ")
+    if len(canciones) > 1:
+        encargo += f"After it, without interruption, comes \"{canciones[1]['titulo']}\" ({canciones[1]['estilo'].split(',')[0]}): mention it in passing. "
+    x = cruce(m, encargo, "", c["titulo"], f"2 or 3 turns. NINA has the last one and it says \"{c['titulo']}\".", 2, 3)
+    if x and (x[-1]["voz"] != "nina" or c["titulo"].lower() not in x[-1]["texto"].lower()):
+        x = x[:2] if x[1]["voz"] == "jon" else x[:1]
+        x.append({"voz": "nina", "texto": f"This is \"{c['titulo']}\"."})
+    if x:
+        return x
+    t = linea(m, encargo + "One short sentence by NINA, saying the title.", "", c["titulo"], 30)
+    return [{"voz": "nina", "texto": t or f"This is \"{c['titulo']}\"."}]
+
+
+def charla(m: Modelo, plan: dict, material: str, anterior: dict | None, canciones: list[dict], azar: random.Random) -> list[dict]:
     """Los turnos del bloque, ya dirigidos."""
     turnos: list[dict] = []
-    if anterior and (t := comentario(m, anterior["titulo"], anterior["letra"])):
-        turnos.append({"voz": "nina", "texto": t, "parte": "salida"})
+    cancion = canciones[0] if canciones else None
+    # Casi siempre; los bloques sin comentario dejan sitio para colar peticiones.
+    if anterior and azar.random() < 0.8:
+        turnos += [{**t, "parte": "salida"} for t in comentario(m, anterior)]
     molde, cuerpo = plan["molde"], []
     if molde == "noticia":
         cuerpo = dialogo(m, plan["noticia"]["titulo"], material, plan["giro"], azar)
@@ -387,8 +434,8 @@ def charla(m: Modelo, plan: dict, material: str, anterior: dict | None, cancion:
         cuerpo = [{"voz": "nina", "texto": t}]
     turnos += [{**t, "parte": "cuerpo"} for t in cuerpo]
     if cancion:
-        turnos.append({"voz": "nina", "texto": entrada(m, pintar(cuerpo), cancion["titulo"], cancion["letra"]), "parte": "entrada"})
-    return dirigir(turnos, interpretar(m, turnos) if cuerpo else [], azar, suave=molde in ("pensamiento", "enlace"))
+        turnos += [{**t, "parte": "entrada"} for t in entrada(m, pintar(cuerpo[-6:]), canciones)]
+    return dirigir(turnos, interpretar(m, turnos) if len(turnos) > 1 else [], azar, suave=molde in ("pensamiento", "enlace"))
 
 
 # -- Dirección

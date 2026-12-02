@@ -78,7 +78,7 @@ def crear(cfg: Config) -> FastAPI:
             "pausada": emisor.pausada,
             "base": emisor.conexiones.get(c[:40]),  # instante de la emisión en que empezó a oír este navegador
             "reloj": round(emisor.escritas / audio.SR, 2),
-            "linea": [en_linea(x) for x in list(emisor.linea)[-3:]],
+            "linea": [{**en_linea(x), "voto": almacen.voto(x["pieza"]["id"])} for x in list(emisor.linea)[-3:]],
             "cola_minutos": round(sum(c["duracion"] for c in almacen.cola()) / 60, 1),
         }
 
@@ -119,6 +119,15 @@ def crear(cfg: Config) -> FastAPI:
         except ValueError:
             raise HTTPException(400) from None
         return d
+
+    @app.post("/api/voto")
+    async def voto(r: Request):
+        if not de_casa(r):
+            raise HTTPException(403)
+        d = await cuerpo_json(r)
+        if type(d.get("valor")) is not int or not almacen.votar(str(d.get("id")), d["valor"]):
+            raise HTTPException(400)
+        return {"ok": True}
 
     @app.get("/api/ajustes")
     def ajustes_ver(r: Request):

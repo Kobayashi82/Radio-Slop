@@ -528,11 +528,11 @@ class Director:
             seguir()
 
     def reparto(self) -> dict[Productor, int]:
-        """Cuántos bloques hacen falta en cada emisora. Si una anda corta, la que va justa aprovecha el viaje."""
+        """Cuántos bloques hacen falta en cada emisora. Solo van juntas si las dos andan cortas: si no, la que se oye esperaría el doble."""
         minutos = {p: p.minutos() for p in self.productores}
         if min(minutos.values()) >= self.cfg.cola_minima:
             return {}
-        van = [p for p, m in minutos.items() if m < self.cfg.cola_minima or m < self.cfg.cola_conjunta and m > 0]
+        van = [p for p, m in minutos.items() if m < self.cfg.cola_minima]
         # Si no hay ni qué repetir, un solo bloque, para que suene algo cuanto antes.
         if vacias := [p for p in van if not p.alm.hay_algo()]:
             return {p: 1 for p in vacias}

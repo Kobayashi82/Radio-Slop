@@ -36,8 +36,6 @@ class Config:
     cunas_de_reserva: int = 4
     # Producción: con menos minutos en cola que estos, se prepara otro lote.
     cola_minima: float = 15
-    # Si una emisora pide lote y a otra le queda menos de esto, van juntas: cada modelo se carga una sola vez.
-    cola_conjunta: float = 24
     bloques_por_lote: int = 4
     bonsai: Path = Path(r"E:\ProjectAI\LLM\Llama-CPP (Bonsai)")
     bonsai_modelo: str = "models/Bonsai 2.5 27B/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf"

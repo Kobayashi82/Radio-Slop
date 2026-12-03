@@ -78,8 +78,8 @@ def test_reparto(dos, monkeypatch):
     assert d.reparto() == {}
     minutos[a] = 10
     assert d.reparto() == {a: 4}  # a la otra le sobra
-    minutos[b] = 20
-    assert d.reparto() == {a: 3, b: 3}  # va justa: aprovecha el viaje
+    minutos[b] = 12
+    assert d.reparto() == {a: 3, b: 3}  # cortas las dos: juntas
     minutos[b], algo[b] = 0, False
     assert d.reparto() == {b: 1}  # sin nada que emitir: lo primero
 

@@ -195,6 +195,8 @@ class Productor:
 
     def _publicar_coletillas(self):
         for d in self._coletillas():
+            if not ((d / "voz.wav").exists() and (d / "musica.mp3").exists()):
+                continue  # el lote no ha tenido fases de música o de voz (sin bloques): con el siguiente
             try:
                 p = json.loads((d / "plan.json").read_text(encoding="utf-8"))
                 f = d / "coletilla.mp3"
@@ -430,7 +432,7 @@ class Productor:
                 return self._completar(self._de_biblioteca(c))
         x = None
         if not lib or self.azar.random() * 100 < a["pct_youtube"] or self._poco_youtube(a["pct_youtube"]):
-            x = self._de_youtube(m, lib, claves, nombres, list(gustan.values()))
+            x = self._buscar_youtube(m, lib, claves, nombres, list(gustan.values()))
         if not x and lib and (c := reales.elegir_de_biblioteca(lib, claves, self.azar, artistas, set(gustan))):
             x = self._de_biblioteca(c)
         return self._completar(x) if x else None
@@ -557,7 +559,7 @@ class Productor:
                 "origen": c["ruta"], "duracion": round(c["duration_ms"] / 1000)}
 
     @staticmethod
-    def _de_youtube(r: dict, artista: str, titulo: str) -> dict:
+    def _cancion_youtube(r: dict, artista: str, titulo: str) -> dict:
         return {"titulo": titulo, "artista": artista, "estilo": "", "fuente": {"tipo": "youtube", "id": r["id"]},
                 "clave": f"yt:{r['id']}", "duracion": r["duracion"]}
 
@@ -583,7 +585,7 @@ class Productor:
         for art, tit in ideas[:6]:
             try:
                 if r := reales.encontrar(art, tit):
-                    return self._completar(self._de_youtube(r, art, tit))
+                    return self._completar(self._cancion_youtube(r, art, tit))
             except Exception as e:
                 log.warning("YouTube «%s - %s»: %r", art, tit, e)
         log.info("Petición: no encuentro «%s - %s»", artista, titulo)
@@ -596,7 +598,7 @@ class Productor:
         log.info("Canción real (%s): %s - %s%s", x["fuente"]["tipo"], x["artista"], x["titulo"], "" if x["letra"] else ", sin letra")
         return x | {"genero": programador.REAL, "idioma": self.cfg.i.CODIGO, "actual": False}
 
-    def _de_youtube(self, m: guionista.Modelo, lib: list[dict], claves: set[str], nombres: set[str],
+    def _buscar_youtube(self, m: guionista.Modelo, lib: list[dict], claves: set[str], nombres: set[str],
                     favoritos: list[str] = ()) -> dict | None:
         """Una que proponga el modelo a partir de los artistas del oyente (los de canciones que le gustan, primero) y que
         esté de verdad en YouTube."""
@@ -630,7 +632,7 @@ class Productor:
                     log.warning("YouTube «%s - %s»: %r", artista, titulo, e)
                     continue
                 if r and f"yt:{r['id']}" not in claves:
-                    return self._de_youtube(r, artista, titulo)
+                    return self._cancion_youtube(r, artista, titulo)
                 log.info("YouTube: no encuentro «%s - %s»", artista, titulo)
             log.info("YouTube, tanda %d: %d propuestas, %d ya en las carpetas o recientes, %d buscadas sin suerte",
                      tanda + 1, len(ideas), len(ya), buscadas)

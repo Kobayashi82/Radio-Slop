@@ -239,3 +239,14 @@ def test_lo_de_youtube_que_gusta_se_guarda(tmp_path):
     assert reales.etiquetas(f)["artist"] == "Low Roar" and reales.etiquetas(f)["title"] == "Breathe In?"
     assert f.with_suffix(".lrc").read_text(encoding="utf-8").splitlines()[2:] == ["[00:01.50]Hello there", "[01:01.25]Bye"]
     assert reales.guardar_descubierta(tmp_path / "a.mp3", tmp_path / "Descubiertas", "Low Roar", "Breathe In?", []) is None  # ya está
+
+
+def test_cancion_de_youtube_y_peticion_de_youtube(mixp, monkeypatch):
+    monkeypatch.setattr(guionista, "sugerencias", lambda m, a, e, ev: [("Beach House", "Space Song")])
+    monkeypatch.setattr(reales, "encontrar", lambda a, t: {"id": "abc", "titulo": t, "canal": a, "duracion": 200})
+    monkeypatch.setattr(reales, "letra_lrclib", lambda *a: "")
+    ajustes.guardar(mixp.cfg, {**ajustes.leer(mixp.cfg), "pct_youtube": 100})
+    x = mixp._cancion_real(None, [])
+    assert x["fuente"] == {"tipo": "youtube", "id": "abc"} and x["artista"] == "Beach House" and x["clave"] == "yt:abc"
+    monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("Beach House", "Space Song"))
+    assert mixp._peticion_real(None, "pon Space Song")["clave"] == "yt:abc"

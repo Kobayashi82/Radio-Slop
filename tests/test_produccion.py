@@ -421,6 +421,7 @@ def test_mix_cambia_el_idioma_de_los_locutores(tmp_path, monkeypatch):
     monkeypatch.setattr("radio.audio.medir", lambda f, t: (100.0, 0.0) if f.exists() else (_ for _ in ()).throw(OSError()))
     monkeypatch.setattr("radio.productor.ejecutar", falso_ejecutar())
     monkeypatch.setattr("radio.productor.guionista.charla", lambda m, plan, *a: [turno("Hola", voz=plan["voces"][0])])
+    monkeypatch.setattr("radio.productor.guionista.traducir", lambda m, t: "algo, en español")
     try:
         assert p.cfg.i is mix and ajustes.leer(p.cfg)["voces"] == "en"
         bloque(p, None, "Una")
@@ -446,6 +447,7 @@ def test_mix_cambia_el_idioma_de_los_locutores(tmp_path, monkeypatch):
             info = json.loads(c["info"])
             assert info["idioma"] == "es" and info["voces"] == ["aliya"] and c["titulo"].startswith("Aliya")
         assert all(b["estado"] == "publicado" and "rehablar" not in b["guion"] for b in p._bloques(""))
+        assert all(b["plan"]["asunto"] == "algo, en español" for b in p._bloques(""))
         # Las canciones de IA, casi siempre en inglés.
         lenguas = [p._lengua() for _ in range(300)]
         assert 0.6 < lenguas.count("en") / 300 < 0.95 and set(lenguas) == {"en", "es"}

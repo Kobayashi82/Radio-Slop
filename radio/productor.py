@@ -343,6 +343,11 @@ class Productor:
                     pet["real"] = i.dicha(c)
                 if pet.get("elegido"):
                     pet["elegido"] = ajustes.nombre(self.cfg, pet["genero"])
+            # El titular y los datos (o el asunto), también en el idioma nuevo: salen en la web y en lo que dicen.
+            if nota := plan.get("noticia"):
+                nota["titulo"], g["material"] = guionista.resumen(m, nota)
+            elif plan.get("asunto"):
+                plan["asunto"] = guionista.traducir(m, plan["asunto"])
             # Sin comentar la canción anterior: en medio de la cola ya no se sabe cuál será.
             g["turnos"] = guionista.charla(m, plan, g["material"], None, g["canciones"], self.azar)
             g["anterior"] = None

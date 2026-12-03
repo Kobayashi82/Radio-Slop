@@ -22,6 +22,7 @@ from .peticiones import Peticiones
 from .procesos import ejecutar, servidor
 
 log = logging.getLogger("radio.productor")
+ESPECIAL = 0.12  # Mix: de los bloques, los que son un especial de un artista (si no ha habido uno en los últimos 10)
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS bloques (
   n INTEGER PRIMARY KEY, id TEXT NOT NULL, estado TEXT NOT NULL, plan TEXT NOT NULL, guion TEXT NOT NULL DEFAULT '{}',
@@ -85,6 +86,8 @@ class Productor:
         libres = [[x for x in l if x not in usados] for l in (self.temas, self.vivos, self.debates)]
         reales_ = 1 - ajustes.leer(self.cfg)["pct_ia"] / 100 if self.real else 0.0
         plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, self.cfg.i, reales_)
+        if self.real and not pet and not molde and (esp := self._especial(pasado)):
+            plan |= esp
         bid = uuid.uuid4().hex[:8]
         n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
                             (bid, json.dumps(plan, ensure_ascii=False), time.time())).lastrowid
@@ -208,11 +211,13 @@ class Productor:
                                 "AND json_extract(plan,'$.molde')<>'peticion' ORDER BY n DESC LIMIT 1", b["n"])
         if previos:
             x = previos[0]["guion"]["canciones"][-1]
-            return {"titulo": x["titulo"], "letra": x["letra"], "estilo": x["estilo"]}
+            return {"titulo": x["titulo"], "letra": x["letra"], "estilo": x["estilo"],
+                    **{k: x[k] for k in ("artista", "hechos") if x.get(k)}}
         # Con la cola vacía suenan repeticiones al azar: no se sabe qué habrá justo antes.
         p = self.alm.ultima_cancion() if self.alm.cola() else None
-        return p and {"titulo": p["titulo"], "letra": json.loads(p["info"]).get("letra", ""),
-                      "estilo": json.loads(p["info"]).get("estilo", "")}
+        info = p and json.loads(p["info"])
+        return p and {"titulo": p["titulo"], "letra": info.get("letra", ""), "estilo": info.get("estilo", ""),
+                      **({"artista": info["artista"]} if info.get("artista") else {})}
 
     def _escribir_bloque(self, m: guionista.Modelo, b: dict):
         plan = b["plan"]
@@ -264,7 +269,7 @@ class Productor:
                 canciones.append(pedida)
                 continue
             if nombre == programador.REAL:
-                if x := self._cancion_real(m, canciones):
+                if x := self._cancion_real(m, canciones, plan.get("artista")):
                     titulos.insert(0, x["titulo"])
                     canciones.append(x)
                     continue
@@ -284,6 +289,10 @@ class Productor:
             x = guionista.cancion(m, genero, tema, titulos, pet["idioma"] if pet and propio else self._lengua())
             titulos.insert(0, x["titulo"])
             canciones.append({**x, "duracion": dur, "actual": propio and bool(nota)})
+        if self.real:
+            self._fichas(m, canciones)
+            if plan["molde"] == "especial":
+                material = self._material_especial(plan, canciones)
         # Las peticiones se cuelan en la cola: no se sabe detrás de qué.
         ant = None if pet else self._cancion_anterior(b)
         turnos = guionista.charla(m, plan, material, ant, canciones, self.azar)
@@ -361,6 +370,9 @@ class Productor:
                 nota["titulo"], g["material"] = guionista.resumen(m, nota)
                 if nota["titulo"] == antes:  # el modelo a veces deja el titular como estaba
                     nota["titulo"] = guionista.traducir(m, antes)
+            elif plan["molde"] == "especial":
+                plan |= {"asunto": i.ESPECIAL.format(plan["artista"]), "giro": i.GIRO_ESPECIAL}
+                g["material"] = self._material_especial(plan, g["canciones"])
             elif plan.get("asunto"):
                 plan["asunto"] = guionista.traducir(m, plan["asunto"])
             # Sin comentar la canción anterior: en medio de la cola ya no se sabe cuál será.
@@ -388,18 +400,105 @@ class Productor:
                     artistas.append(c["artista"])
         return claves, nombres, artistas
 
-    def _cancion_real(self, m: guionista.Modelo, ya: list[dict]) -> dict | None:
+    def _cancion_real(self, m: guionista.Modelo, ya: list[dict], artista: str | None = None) -> dict | None:
         a = ajustes.leer(self.cfg)
         claves, nombres, artistas = self._reales_recientes()
         gustan, no = self.alm.votadas()
         claves |= {c["clave"] for c in ya if c.get("clave")} | self.alm.claves_recientes() | no
         lib = reales.Biblioteca(self.cfg).actualizar(a["carpetas"]) if a["carpetas"] else []
+        if artista:  # especial: solo de ese artista, de las carpetas
+            suyas = [c for c in lib if reales.norm(c["artist"]) == reales.norm(artista)]
+            if c := reales.elegir_de_biblioteca(suyas, claves, self.azar, [], set(gustan)):
+                return self._completar(self._de_biblioteca(c))
         x = None
         if not lib or self.azar.random() * 100 < a["pct_youtube"]:
             x = self._de_youtube(m, lib, claves, nombres, list(gustan.values()))
         if not x and lib and (c := reales.elegir_de_biblioteca(lib, claves, self.azar, artistas, set(gustan))):
             x = self._de_biblioteca(c)
         return self._completar(x) if x else None
+
+    # -- Mix: especiales, datos de Wikipedia y votos
+    def _especial(self, pasado: list[dict]) -> dict | None:
+        """De vez en cuando, varias seguidas de un artista de las carpetas (mejor uno que guste) que no haya sonado hace poco."""
+        if any(p["molde"] == "especial" for p in pasado[:10]) or self.azar.random() > ESPECIAL:
+            return None
+        a = ajustes.leer(self.cfg)
+        lib = reales.Biblioteca(self.cfg).actualizar(a["carpetas"]) if a["carpetas"] else []
+        gustan, no = self.alm.votadas()
+        recientes = self.alm.claves_recientes() | no
+        _, _, artistas = self._reales_recientes()
+        evitar = {reales.norm(x) for x in artistas[:15]}
+        por: dict[str, list[dict]] = {}
+        for c in lib:
+            n = reales.norm(c["artist"])
+            if n and n not in evitar and not reales.VARIOS.fullmatch(c["artist"].strip()) and c["sha"] not in recientes \
+                    and reales.MIN_S * 1000 <= c["duration_ms"] <= reales.MAX_S * 1000:
+                por.setdefault(n, []).append(c)
+        aptos = [v for v in por.values() if len(v) >= 3]
+        if not aptos:
+            return None
+        favoritos = {reales.norm(x) for x in gustan.values()}
+        elegido = self.azar.choices(aptos, [3 if reales.norm(v[0]["artist"]) in favoritos else 1 for v in aptos])[0]
+        artista, i = elegido[0]["artist"], self.cfg.i
+        return {"molde": "especial", "artista": artista, "asunto": i.ESPECIAL.format(artista), "noticia": None,
+                "generos": [programador.REAL] * 3, "temas": [""] * 3, "duraciones": [0] * 3,
+                "voces": list(i.LOCUTORES), "giro": i.GIRO_ESPECIAL}
+
+    def _material_especial(self, plan: dict, canciones: list[dict]) -> str:
+        i, suyas = self.cfg.i, [c for c in canciones if c.get("artista")]
+        hechos = list(dict.fromkeys(h for c in suyas for h in c.get("hechos_artista", [])))
+        lineas = [f"- {h}" for h in hechos] + [i.ESPECIAL_HECHOS.format(len(suyas), plan["artista"], ", ".join(f"\"{c['titulo']}\"" for c in suyas))]
+        if any(c.get("gusta") for c in suyas):
+            lineas.append(i.ESPECIAL_GUSTA)
+        return "\n".join(lineas)
+
+    def _fichas(self, m: guionista.Modelo, canciones: list[dict]):
+        """A cada real, sus datos ciertos (Wikipedia) y si al oyente le gusta ella o su artista."""
+        gustan, _ = self.alm.votadas()
+        favoritos = {reales.norm(x) for x in gustan.values()}
+        for c in canciones:
+            if not c.get("artista"):
+                continue
+            c["gusta"] = "cancion" if c.get("clave") in gustan else "artista" if reales.norm(c["artista"]) in favoritos else None
+            if "hechos" in c:
+                continue
+            try:
+                cancion, artista = self._ficha(m, c)
+            except InterruptedError:
+                raise
+            except Exception as e:
+                log.warning("Datos de «%s - %s»: %r", c["artista"], c["titulo"], e)
+                continue
+            c["hechos"], c["hechos_artista"] = (cancion + artista)[:5], artista
+
+    def _ficha(self, m: guionista.Modelo, c: dict) -> tuple[list[str], list[str]]:
+        """Los datos de una canción y de su artista, de Wikipedia; se guardan, para no volver a preguntar."""
+        f = self.cfg.datos / "fichas" / f"{reales.norm(c['artista'])[:80] or 'x'}.json"
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            d = {"canciones": {}}
+        quien, antes = self.cfg.contacto_wikipedia, json.dumps(d)
+
+        def buscar(nombre, pista, que):
+            arts = enciclopedia.articulos(nombre, pista, quien)
+            if arts is None:  # no se ha podido mirar: otra vez será
+                return None
+            for a in arts:
+                if (h := guionista.hechos_de(m, a["texto"], que)) is not None:
+                    return h
+            return []
+        if "artista" not in d and (h := buscar(c["artista"], "band musician", f"the musician or band {c['artista']}")) is not None:
+            d["artista"] = h
+        k = reales.norm(c["titulo"])
+        if k not in d["canciones"] and (h := buscar(c["titulo"], f"{c['artista']} song", f"the song \"{c['titulo']}\" by {c['artista']}")) is not None:
+            d["canciones"][k] = h
+        if json.dumps(d) != antes:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+            log.info("Datos de «%s - %s»: %d de la canción, %d del artista", c["artista"], c["titulo"],
+                     len(d["canciones"].get(k, [])), len(d.get("artista", [])))
+        return d["canciones"].get(k, []), d.get("artista", [])
 
     @staticmethod
     def _de_biblioteca(c: dict) -> dict:

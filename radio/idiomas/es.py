@@ -195,7 +195,16 @@ JON: Exceso de iniciativa."""),
 ABRE = {"noticia": ["Vamos con una noticia.", "Toca noticia.", "Y ahora, las noticias. Más o menos.", "Cambiamos de tema, que hay noticias.", "Traemos una noticia."],
         "debate": ["Vamos a cambiar de tema.", "Toca discutir un rato.", "Y ahora, algo menos musical.", "Otro asunto."],
         "peticion": ["Toca una petición.", "Nos ha escrito alguien.", "Ha llegado un mensaje."],
-        "pensamiento": ["Una cosa que estaba pensando.", "Os cuento una tontería antes de seguir.", "Un pensamiento pequeño, antes de más música."]}
+        "pensamiento": ["Una cosa que estaba pensando.", "Os cuento una tontería antes de seguir.", "Un pensamiento pequeño, antes de más música."],
+        "especial": ["Toca un pequeño especial.", "Ahora vamos a hacer algo distinto.", "Se viene un especial."]}
+# Mix: varias seguidas de un artista de la biblioteca del oyente.
+ESPECIAL = "Especial: {}"
+ESPECIAL_HECHOS = "- Ahora ponen {} canciones seguidas de {}: {}."
+ESPECIAL_GUSTA = "- Al oyente ya le han gustado canciones de este artista."
+GIRO_ESPECIAL = "cuentan qué les gusta de este artista y uno confiesa algo pequeño y gracioso sobre cuándo lo escucha"
+# Lo que dicen si una canción, o su artista, ha tenido votos a favor.
+GUSTA = {"cancion": ["Esta os gustó la última vez.", "Esta la votasteis, así que vuelve.", "Una de las favoritas de por aquí."],
+         "artista": ["De los que más gustan por aquí.", "Alguien por aquí lo vota mucho.", "A petición popular, más o menos."]}
 PRESENTA = ["A continuación, {}.", "Ahora viene {}.", "Volvemos a la música. Esto es {}.", "La siguiente canción se llama {}.", "Venga, música. La próxima es {}.",
             "Y ahora, una canción. Se titula {}."]
 ACABA = ["Esa era {}.", "Acabáis de oír {}.", "Esto ha sido {}.", "Y hasta aquí, {}."]
@@ -317,10 +326,17 @@ def encargo_comentario(c):
 def datos_de(c):
     letra = c["letra"] if c["letra"] and "[Instrumental]" not in c["letra"] else ""
     if c.get("artista"):  # una canción real: nada de datos inventados sobre ella
+        hechos = "".join(f"\n- {h}" for h in c.get("hechos", []))
         return (f"Una canción real de {c['artista']}. No digas nada del artista ni de la canción (año, disco, historia, "
-                "significado) que no esté en esta letra. " + (f"Letra:\n{letra}" if letra else
-                                                              "No tenemos su letra: habla de lo que transmite, no de lo que dice."))
+                "significado) que no esté en esta letra" + (f" o en estos datos ciertos (puedes usar uno):{hechos}\n" if hechos else ". ")
+                + (f"Letra:\n{letra}" if letra else "No tenemos su letra: habla de lo que transmite, no de lo que dice."))
     return f"Letra:\n{letra}" if letra else "Es instrumental."
+
+
+def dato(c, hechos):
+    return ("Escribes una frase para un locutor de radio que presenta una canción, en español de España. Solo datos de la lista.",
+            f"Canción: \"{c['titulo']}\" de {c['artista']}.\nDatos ciertos:\n{hechos}\n\nUna frase corta y natural (menos de 22 palabras) que cuente UNO "
+            "de estos datos, el más interesante, como lo diría un locutor en voz alta. No repitas el título. Solo la frase.")
 
 
 def dicha(c):

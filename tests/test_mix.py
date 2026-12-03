@@ -159,3 +159,50 @@ def test_votos_en_la_biblioteca():
     azar = random.Random(3)
     salen = [reales.elegir_de_biblioteca(c, set(), azar, gustan={"a"}, no={"c"})["sha"] for _ in range(300)]
     assert "c" not in salen and salen.count("a") > 2 * salen.count("b")
+
+
+def test_especial_de_un_artista_con_varias(mixp, tmp_path, monkeypatch):
+    from radio import productor
+    monkeypatch.setattr(productor, "ESPECIAL", 1.0)
+    ajustes.guardar(mixp.cfg, {**ajustes.leer(mixp.cfg), "carpetas": [str(tmp_path)]})
+    lib = [{"title": f"{a}{k}", "artist": a, "sha": f"{a}{k}", "duration_ms": 200000, "album": "", "genre": "", "ruta": "x"}
+           for a, n in (("Low Roar", 3), ("Bon Iver", 2), ("Varios", 5)) for k in range(n)]
+    monkeypatch.setattr(reales.Biblioteca, "actualizar", lambda self, c: lib)
+    e = mixp._especial([])
+    assert e["molde"] == "especial" and e["artista"] == "Low Roar" and e["generos"] == [programador.REAL] * 3
+    assert e["asunto"] == "Special: Low Roar" and mixp._especial([{"molde": "especial"}]) is None
+    c = mixp._cancion_real(None, [], "Low Roar")
+    assert c["artista"] == "Low Roar"
+
+
+def test_datos_de_wikipedia_se_guardan(mixp, monkeypatch):
+    from radio import enciclopedia
+    pedidos = []
+
+    def articulos(nombre, pista, quien):
+        pedidos.append(nombre)
+        return None if "Nadie" in nombre + pista else [{"texto": f"texto de {nombre}"}]
+    monkeypatch.setattr(enciclopedia, "articulos", articulos)
+    monkeypatch.setattr(guionista, "hechos_de", lambda m, t, que: [f"dato de {t}"])
+    c = {"titulo": "Breathe In", "artista": "Low Roar"}
+    assert mixp._ficha(None, c) == (["dato de texto de Breathe In"], ["dato de texto de Low Roar"])
+    assert mixp._ficha(None, c) and pedidos == ["Low Roar", "Breathe In"]  # la segunda vez, de lo guardado
+    # Si Wikipedia no contesta, no se apunta como que no hay nada.
+    assert mixp._ficha(None, {"titulo": "Algo", "artista": "Nadie"}) == ([], [])
+    assert mixp._ficha(None, {"titulo": "Algo", "artista": "Nadie"}) == ([], []) and pedidos.count("Nadie") == 2
+
+
+def test_presentacion_con_dato_y_voto():
+    class Siempre(random.Random):
+        def random(self):
+            return 0.0
+
+    class M:
+        i = en
+
+        def texto(self, *a, **k):
+            return "They recorded it in a church in Iceland."
+    c = {"titulo": "Breathe In", "artista": "Low Roar", "letra": "", "hechos": ["Low Roar recorded the album in a church in Iceland."],
+         "gusta": "cancion"}
+    t = guionista.entrada(M(), c, Siempre(1), "jon")[0]["texto"]
+    assert "church in Iceland" in t and any(g in t for g in en.GUSTA["cancion"]) and "Breathe In" in t

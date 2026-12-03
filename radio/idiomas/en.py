@@ -201,7 +201,16 @@ JON: An excess of initiative."""),
 ABRE = {"noticia": ["Time for some news.", "News time.", "Let's look at the news.", "Here's one from the news.", "And now, the news. Sort of."],
         "debate": ["Let's change the subject.", "Time for an argument.", "And now, for something less musical.", "New subject."],
         "peticion": ["Time for a listener's request.", "We have a message from a listener.", "Somebody wrote to us."],
-        "pensamiento": ["Here's a thought.", "Something I've been thinking about.", "A small thought, before more music."]}
+        "pensamiento": ["Here's a thought.", "Something I've been thinking about.", "A small thought, before more music."],
+        "especial": ["Time for a little special.", "We're doing something different now.", "Small special coming up."]}
+# Mix: varias seguidas de un artista de la biblioteca del oyente.
+ESPECIAL = "Special: {}"
+ESPECIAL_HECHOS = "- Now they play {} songs by {} in a row: {}."
+ESPECIAL_GUSTA = "- The listener has liked songs by this artist before."
+GIRO_ESPECIAL = "they share what they like about this artist and one of them admits something small and funny about listening to them"
+# Lo que dicen si una canción, o su artista, ha tenido votos a favor.
+GUSTA = {"cancion": ["This one went down well last time.", "You liked this one, so it's back.", "A favourite around here."],
+         "artista": ["One of the favourites around here.", "Somebody here keeps voting for this artist.", "By popular demand, more or less."]}
 PRESENTA = ["Up next, {}.", "Coming up, {}.", "Back to the music. This is {}.", "Our next song is called {}.", "Okay, music. The next one is {}.",
             "And now a song. It's called {}."]
 ACABA = ["That was {}.", "You just heard {}.", "That song was {}.", "And that was {}."]
@@ -283,7 +292,7 @@ def cruce():
 
 def de_que_va(c):
     return ("You say what a song is about in plain everyday words, for someone who has not heard it. Only facts in the lyrics.",
-            f"Title: {c['titulo']}" + (f", by {c['artista']}" if c.get("artista") else "") + "\nLyrics:\n{c['letra']}\n\nComplete with 4 to 11 words, only the ending, lowercase: The song is about")
+            f"Title: {c['titulo']}" + (f", by {c['artista']}" if c.get("artista") else "") + f"\nLyrics:\n{c['letra']}\n\nComplete with 4 to 11 words, only the ending, lowercase: The song is about")
 
 
 def interpretar(turnos):
@@ -319,10 +328,17 @@ def encargo_comentario(c):
 def datos_de(c):
     letra = c["letra"] if c["letra"] and "[Instrumental]" not in c["letra"] else ""
     if c.get("artista"):  # una canción real: nada de datos inventados sobre ella
+        hechos = "".join(f"\n- {h}" for h in c.get("hechos", []))
         return (f"A real song by {c['artista']}. Do not state any fact about the artist or the song (year, album, story, "
-                "meaning) that is not in these lyrics. " + (f"Lyrics:\n{letra}" if letra else
-                                                            "We do not have its lyrics: talk about how it feels, not what it says."))
+                "meaning) that is not in these lyrics" + (f" or in these true facts (you may use one):{hechos}\n" if hechos else ". ")
+                + (f"Lyrics:\n{letra}" if letra else "We do not have its lyrics: talk about how it feels, not what it says."))
     return f"Style: {c.get('estilo', '')}. " + (f"Lyrics:\n{letra}" if letra else "It is instrumental.")
+
+
+def dato(c, hechos):
+    return ("You write one line for a radio host who is introducing a song. Only facts from the list.",
+            f"Song: \"{c['titulo']}\" by {c['artista']}.\nTrue facts:\n{hechos}\n\nOne short, natural sentence (under 22 words) telling ONE "
+            "of these facts, the most interesting, as a host would say it out loud. Do not repeat the title. Only the sentence.")
 
 
 def dicha(c):

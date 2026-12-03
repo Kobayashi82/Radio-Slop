@@ -39,7 +39,11 @@ Cada bloque es una charla y una o dos canciones:
 - **Pensamiento y enlace:** Nina sola, pocas veces.
 - **Petición:** lo que pide alguien, con canción o solo hablado.
 
-La charla comenta la canción que acaba de sonar, sigue con su tema y da paso a la siguiente.
+La charla comenta en dos frases la canción que acaba de sonar, avisa de que cambia de asunto («Time for some news»), sigue
+con su tema y presenta la siguiente canción en una frase («Up next, …, about…»). Esos avisos los pone el código.
+
+El estilo se elige en dos pasos: primero la familia (rock, electrónica, soñador…), sin repetir la de la canción anterior, y
+luego el estilo. Los movidos tienen sus propios temas y otro encargo de letra.
 
 ### Cómo se escribe
 
@@ -54,6 +58,11 @@ La charla comenta la canción que acaba de sonar, sigue con su tema y da paso a 
 
 Cada frase se genera varias veces. Se descartan las que acaban cortadas y se elige la más expresiva. Un turno largo
 cambia de ánimo cada dos frases.
+
+## Coletillas
+
+Los audios que haya en `data/cunas` suenan detrás de una canción, con al menos cinco piezas entre una y otra. `uv run python
+-m tools.cunas` prepara candidatas en `data/cunas-candidatas`, con una página para oírlas; hay que cerrar antes el productor.
 
 ## Emisión
 
@@ -85,6 +94,7 @@ Todo lo generado está en `data/`, que no se sube a Git:
 data/cola/                       lo terminado y aún no emitido
 data/emision/2026-12-02/
   212700_locucion_nina-jon/      audio e info.json; la hora es la de emisión
+data/cunas/                      coletillas que suenan
 data/taller/                     copias de trabajo, se borran al publicar
 data/ajustes.json                lo elegido en la web
 data/radio.db                    cola, historial, bloques, peticiones y votos

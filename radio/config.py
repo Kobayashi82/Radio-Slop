@@ -29,6 +29,8 @@ class Config:
     pausa_sin_oyentes: float = 30
     # Al repetir piezas por falta de cola, no se repite ninguna de las últimas N.
     sin_repetir: int = 8
+    # Piezas que suenan, como poco, entre una coletilla y otra. Las coletillas son los audios de data/cunas.
+    piezas_entre_cunas: int = 5
     # Producción: con menos minutos en cola que estos, se prepara otro lote.
     cola_minima: float = 15
     bloques_por_lote: int = 4

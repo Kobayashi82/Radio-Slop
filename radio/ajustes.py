@@ -84,7 +84,7 @@ def asuntos(datos: Path) -> dict[str, str]:
 def estilos(datos: Path) -> list[dict]:
     a = leer(datos)
     return [g for g in GENEROS if g["nombre"] in a["estilos"]] + [
-        {"nombre": p.split(",")[0].lower()[:40], "estilo": p, "peso": 4, "instrumental": "instrumental" in p.lower(), "activo": True}
+        {"nombre": p.split(",")[0].lower()[:40], "estilo": p, "peso": 2, "propio": True, "instrumental": "instrumental" in p.lower(), "activo": True}
         for p in a["propios"]]
 
 

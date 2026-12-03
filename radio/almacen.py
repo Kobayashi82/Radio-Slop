@@ -1,6 +1,7 @@
 """Piezas, cola, historial y posición de la emisión (SQLite + carpetas)."""
 import json
 import os
+import random
 import re
 import shutil
 import sqlite3
@@ -99,6 +100,23 @@ class Almacen:
             "  GROUP BY e.pieza ORDER BY MAX(e.id) DESC LIMIT ?) ORDER BY abs(RANDOM() % 1000) + COALESCE((SELECT 500 FROM votos v WHERE v.pieza=piezas.id AND v.valor>0),0) DESC "
             "LIMIT 1", n)
         return (p, True) if p else None
+
+    def cuna(self, cada: int) -> dict | None:
+        """Una coletilla, si ya toca: los audios de data/cunas, sin repetir la última."""
+        archivos = sorted(f for f in (self.datos / "cunas").glob("*") if f.suffix.lower() in (".mp3", ".wav"))
+        if not archivos:
+            return None
+        ultimas = self._filas("SELECT p.id, p.tipo FROM emisiones e JOIN piezas p ON p.id=e.pieza ORDER BY e.id DESC LIMIT ?", cada)
+        if any(p["tipo"] == "cuna" for p in ultimas):
+            return None
+        antes = self._una("SELECT p.id FROM emisiones e JOIN piezas p ON p.id=e.pieza WHERE p.tipo='cuna' ORDER BY e.id DESC LIMIT 1")
+        otras = [f for f in archivos if not antes or antes["id"] != f"cuna-{f.name}"] or archivos
+        f = random.choice(otras)
+        dur, ganancia = audio.medir(f, "cuna")
+        with self._lock:  # «fija»: ni se archiva ni la borra la limpieza
+            self._db.execute("INSERT OR REPLACE INTO piezas VALUES (?,'cuna','Radio Slop','fija',0,'cunas',?,?,?,'{}',?,NULL)",
+                             (f"cuna-{f.name}", f.name, dur, ganancia, time.time()))
+        return self._una("SELECT * FROM piezas WHERE id=?", f"cuna-{f.name}")
 
     def ultima_cancion(self) -> dict | None:
         """La última que sonará: la del final de la cola o, si no hay, la última emitida."""
@@ -253,7 +271,7 @@ class Almacen:
 
     def historial(self, n: int = 30) -> list[dict]:
         return self._filas("SELECT e.inicio, e.repeticion, p.estado, p.id, p.tipo, p.titulo, p.duracion, p.info FROM emisiones e "
-                           "JOIN piezas p ON p.id=e.pieza WHERE e.fin IS NOT NULL ORDER BY e.id DESC LIMIT ?", n)
+                           "JOIN piezas p ON p.id=e.pieza WHERE e.fin IS NOT NULL AND p.tipo<>'cuna' ORDER BY e.id DESC LIMIT ?", n)
 
     def emitida(self, pid: str) -> dict | None:
         """Lo que ya ha sonado; si está «archivada», queda el texto pero no el audio."""

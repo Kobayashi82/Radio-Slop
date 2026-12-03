@@ -1,12 +1,13 @@
 """Decide qué lleva cada bloque: molde, géneros, temas y ángulo de la charla. Sin modelos."""
 import random
+import re
 
 
 def _g(nombre, estilo, peso=2, instrumental=False, activo=True):
     return {"activo": activo, "nombre": nombre, "estilo": estilo, "peso": peso, "instrumental": instrumental}
 
 
-# El peso manda: lo tranquilo suena más a menudo; lo movido da aire.
+# El peso reparte dentro de cada familia (ver FAMILIAS).
 GENEROS = [
     _g("slowcore", "slow ambient dream pop, slowcore, reverb-drenched clean electric guitar, soft brushed drums, warm bass, whispery "
        "androgynous male vocal, intimate, nocturnal", 4),
@@ -26,16 +27,16 @@ GENEROS = [
     _g("psychedelic pop", "psychedelic pop, phased drums, fat synth bass, falsetto male vocal, groovy, sun-drenched", 3),
     _g("melancholic indie", "lo-fi indie rock, reverberated surf guitar, minimal drums, raw melancholic male vocal, lonely, slow build", 3),
     _g("trip hop", "trip hop, dusty drum break, deep bass, rhodes, smoky female vocal, rainy, cinematic", 2),
-    _g("new wave", "80s new wave, chorus guitar, driving bass, synth strings, cool male vocal, bittersweet", 2),
+    _g("new wave", "80s new wave, chorus guitar, driving bass, gated drums, synth strings, cool male vocal, danceable, bittersweet, 130 bpm", 2),
     _g("baroque pop", "baroque art pop, pounding drums, harp, big reverb, dramatic soaring female vocal, anthemic", 1),
-    _g("indie rock", "indie rock, interlocking clean guitars, tight drums, lazy cool male vocal, catchy, upbeat", 2),
+    _g("indie rock", "indie rock, driving electric guitars, tight punchy drums, energetic bass, cool male vocal, catchy shouted chorus, upbeat, 140 bpm", 2),
     _g("jangle pop", "jangle pop, bright fuzzy guitars, sweet female vocal, noisy chorus, nostalgic, sunny", 2),
     _g("electronic funk", "french touch nu-disco, funky guitar, filtered bass, robot vocoder and male vocal, late night dance floor", 2),
     _g("piano ballad", "piano ballad, close-miked male vocal, slow crescendo, strings, heartbreaking", 2),
-    _g("classic rock", "70s classic rock, warm overdriven guitars, hammond organ, slide guitar solo, soulful male vocal, road trip", 1),
+    _g("classic rock", "70s classic rock, loud overdriven guitar riff, hammond organ, pounding drums, guitar solo, powerful soulful male vocal, road trip, 118 bpm", 2),
     _g("vocal jazz", "1950s vocal jazz, upright bass, brushed drums, piano, smoky female vocal, playful, vintage recording", 1),
     _g("60s pop", "early 60s girl group pop, strings, castanets, tambourine, sweet sad female vocal, echo chamber", 1),
-    _g("90s alt rock", "90s alternative rock, crunchy guitars, dynamic verse and chorus, raspy female vocal, defiant", 1),
+    _g("90s alt rock", "90s alternative rock, crunchy distorted guitars, quiet verse and explosive chorus, hard-hitting drums, raspy female vocal, defiant", 2),
     _g("slow soul", "slow soul, hammond organ, gentle horns, intimate female vocal, vinyl warmth", 1),
     _g("happy ska", "third wave ska, horns, offbeat guitar, walking bass, gravelly male vocal, joyful", 1),
     _g("indie instrumental", "instrumental, dreamy lo-fi indie, slow reverb-soaked clean electric guitars, simple laid-back drums, warm bass, "
@@ -58,6 +59,7 @@ GENEROS = [
     ("reggae", "roots reggae, offbeat guitar, organ, deep bass, warm male vocal"),
     ("flamenco fusion", "modern flamenco fusion, spanish guitar, palmas, passionate female vocal"),
     ("disco", "70s disco, string section, funky guitar, powerful female vocal"),
+    ("rock", "hard-edged guitar rock, big distorted riffs, loud live drums, gritty male vocal, anthemic chorus, guitar solo, 130 bpm"),
     ("pop punk", "pop punk, fast power chords, energetic drums, snotty male vocal"),
     ("heavy metal", "heavy metal, twin guitars, double bass drums, powerful male vocal"),
     ("country folk", "country folk, acoustic guitar, banjo, harmonica, male vocal"),
@@ -69,7 +71,69 @@ GENEROS = [
 # Cómo se agrupan en los ajustes; lo que no está en ninguno es tranquilo.
 MOVIDOS = {"new wave", "baroque pop", "indie rock", "jangle pop", "electronic funk", "classic rock", "90s alt rock", "happy ska", "60s pop",
            "vocal jazz", "shoegaze", "house", "hip hop", "reggae", "flamenco fusion", "disco", "pop punk", "heavy metal", "country folk", "swing",
-           "post-punk", "reggaeton", "psychedelic pop", "night synthwave"}
+           "post-punk", "reggaeton", "psychedelic pop", "night synthwave", "rock"}
+# Primero se elige la familia y luego el estilo: así lo que tiene muchos estilos parecidos no se come la emisión.
+FAMILIAS = {
+    "soñador": (2.5, {"slowcore", "nordic indie", "dream pop", "bedroom pop", "shoegaze", "ambient vocal", "lo-fi", "melancholic indie"}),
+    "electrónica": (2.5, {"french electro pop", "hypnotic electronica", "night synthwave", "electronic funk", "house", "trip hop"}),
+    "rock": (3, {"indie rock", "classic rock", "90s alt rock", "jangle pop", "new wave", "rock", "pop punk", "post-punk", "heavy metal"}),
+    "raíz": (1.5, {"intimate folk", "piano ballad", "country folk"}),
+    "retro": (2.5, {"slow soul", "vocal jazz", "60s pop", "baroque pop", "psychedelic pop", "disco", "swing", "bossa nova"}),
+    "ritmos": (1.5, {"happy ska", "hip hop", "reggae", "flamenco fusion", "reggaeton"}),
+    "instrumental": (0.8, {g["nombre"] for g in GENEROS if g["instrumental"]}),
+}
+PROPIOS = 1.5  # peso de los estilos escritos a mano que no encajan en ninguna familia
+
+
+def familia(g: dict) -> str:
+    if g["instrumental"]:
+        return "instrumental"
+    if f := next((f for f, (_, n) in FAMILIAS.items() if g["nombre"] in n), None):
+        return f
+    # Uno propio: por lo que dice.
+    t = g["estilo"].lower()
+    claves = {"rock": r"\b(rock|punk|metal|grunge)\b", "electrónica": r"\b(electr\w+|synth\w*|house|techno|trance|edm)\b",
+              "raíz": r"\b(folk|country|bluegrass)\b", "ritmos": r"\b(ska|reggae|hip ?hop|rap|latin|salsa|cumbia)\b",
+              "retro": r"\b(soul|jazz|funk|disco|swing|blues)\b", "soñador": r"\b(dream\w*|lo-?fi|ambient|shoegaze)\b"}
+    return next((f for f, r in claves.items() if re.search(r, t)), "propios")
+
+
+def movido(g: dict) -> bool:
+    """Pide letra y temas con energía, no intimistas."""
+    return g["nombre"] in MOVIDOS or g["nombre"] == "on request" or familia(g) in ("rock", "ritmos")
+
+
+def elegir_estilo(estilos: list[dict], usados: list[str], azar: random.Random) -> dict:
+    """usados: nombres, del más nuevo al más viejo."""
+    recientes = usados[:min(12, max(1, len(estilos) // 2))]
+    # Que no vuelva un estilo cercano, ni suene la misma familia dos veces seguidas.
+    por = {g["nombre"]: familia(g) for g in GENEROS + estilos}
+    ultima = por.get(usados[0]) if usados else None
+    libres = [g for g in estilos if g["nombre"] not in recientes] or estilos
+    libres = [g for g in libres if familia(g) != ultima] or libres
+    grupos: dict[str, list[dict]] = {}
+    for g in libres:
+        grupos.setdefault(familia(g), []).append(g)
+
+    def peso(f):
+        # Con uno o dos estilos encendidos, la familia sale menos; los votos la mueven.
+        n = sum(familia(g) == f for g in estilos)
+        votos = sum(g.get("gusto", 1) for g in grupos[f]) / len(grupos[f])
+        return FAMILIAS.get(f, (PROPIOS,))[0] * min(1, (n + 1) / 4) * votos
+    f = azar.choices(list(grupos), [peso(f) for f in grupos])[0]
+    return azar.choices(grupos[f], [g["peso"] * g.get("gusto", 1) for g in grupos[f]])[0]
+
+
+TEMAS_VIVOS = [
+    "stealing your own car back", "a band whose van only turns left", "dancing at a wedding where you know nobody", "quitting a job by karaoke",
+    "a kitchen fire that makes two neighbours friends", "the worst tattoo in the family", "racing a thunderstorm on a bicycle",
+    "a grandmother who wins at arcade games", "spending the rent on a drum kit", "a getaway driver stuck in a parade",
+    "the girl who answers every insult with the truth", "a Saturday that refuses to end", "a fight with a vending machine, round two",
+    "a town that bans loud music and the kid who does not hear about it", "leaving the party through the window", "a love letter sent to the whole office",
+    "the roller rink's last night open", "a boxer who is afraid of pigeons", "singing in traffic with the windows down", "two exes in the same bumper car",
+    "jumping into the fountain on a dare", "a summer job at a haunted house", "a shortcut that takes all night", "telling the boss what you dreamed about him",
+    "a rooftop, a speaker and the neighbours joining in", "a pirate radio on a fishing boat",
+]
 TEMAS = [
     "driving home alone after a party, the city asleep", "carrying something heavy across an empty country for someone far away",
     "a satellite that keeps saying hello after everyone forgot it", "a night drive with someone you will not see again",
@@ -117,7 +181,7 @@ def elegir(opciones: list, usados: list, azar: random.Random, ventana: int):
 
 
 def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, forzado: str | None = None,
-            peticion: dict | None = None, temas_libres: list[str] | None = None,
+            peticion: dict | None = None, temas_libres: list[str] | None = None, vivos_libres: list[str] | None = None,
             debates: list[str] | None = None, estilos: list[dict] | None = None) -> dict:
     """pasado: planes anteriores, del más nuevo al más viejo. candidatas: noticias aptas y sin usar."""
     pesos = dict(MOLDES)
@@ -152,12 +216,13 @@ def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, for
         estilos = estilos or [g for g in GENEROS if g["activo"]]
         con_voz = [g for g in estilos if not g["instrumental"]] or [g for g in GENEROS if g["activo"] and not g["instrumental"]]
         inst = any(g["instrumental"] for g in estilos if g["nombre"] in plan["generos"])
-        g = elegir(estilos if i and not inst else con_voz, generos, azar, min(12, max(1, len(con_voz) // 2)))
+        g = elegir_estilo(estilos if i and not inst else con_voz, generos, azar)
         if peticion and i == 0 and peticion["genero"]:
             g = next((x for x in GENEROS + estilos if x["nombre"] == peticion["genero"]), g)
         generos.insert(0, g["nombre"])
         plan["generos"].append(g["nombre"])
-        t = "del bloque" if con_tema and i == 0 and molde != "pensamiento" else elegir(temas_libres or TEMAS, temas, azar, 30)
+        t = "del bloque" if con_tema and i == 0 and molde != "pensamiento" else elegir(
+            (vivos_libres or TEMAS_VIVOS) if movido(g) else (temas_libres or TEMAS), temas, azar, 20)
         temas.insert(0, t)
         plan["temas"].append(t)
         plan["duraciones"].append(azar.randint(115, 150))

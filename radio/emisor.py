@@ -209,6 +209,8 @@ class Emisor:
     # -- Emisión
     def _cargar(self) -> Pista | None:
         while not self._parar.is_set():
+            if p := self._cuna():
+                return p
             sig = self.almacen.siguiente(self.cfg.sin_repetir)
             if not sig:
                 return None
@@ -223,6 +225,19 @@ class Emisor:
                 continue
             return Pista(pieza, datos, recorte, REPETIDA if rep else NUEVA)
         return None
+
+    def _cuna(self) -> Pista | None:
+        """Una coletilla detrás de una canción, de vez en cuando."""
+        if not self.actual or self.actual.pieza["tipo"] != "cancion":
+            return None
+        pieza = None
+        try:
+            if not (pieza := self.almacen.cuna(self.cfg.piezas_entre_cunas)):
+                return None
+            return Pista(pieza, *audio.decodificar(self.almacen.ruta_audio(pieza), pieza["ganancia"]), REPETIDA)
+        except Exception:
+            log.exception("No se puede emitir la coletilla %s", pieza and pieza["id"])
+            return None
 
     def _estrenar(self, p: Pista):
         if p.emision < 0:

@@ -38,6 +38,7 @@ class Productor:
         self.peticiones = Peticiones(cfg.datos)
         self.azar = random.Random()
         self.temas: list[str] = []  # ideas inventadas para este lote; vacías, se usan las de la lista
+        self.vivos: list[str] = []  # lo mismo, para las canciones movidas
         self.debates: list[str] = []
         self.taller = cfg.datos / "taller"
         self.urgente = False  # haciendo solo peticiones; lo demás espera
@@ -96,9 +97,9 @@ class Productor:
             self.peticiones.poner(pet["id"], "usada")
             pet = {k: pet[k] for k in ("id", "tema", "genero", "apodo")}
         gusto = self.alm.gusto()
-        estilos = [{**g, "peso": g["peso"] * gusto.get(g["nombre"], 1)} for g in ajustes.estilos(self.cfg.datos)]
+        estilos = [{**g, "gusto": gusto.get(g["nombre"], 1)} for g in ajustes.estilos(self.cfg.datos)]
         usados = [t for p in pasado for t in p["temas"]] + [p["asunto"] for p in pasado]
-        libres = [[x for x in l if x not in usados] for l in (self.temas, self.debates)]
+        libres = [[x for x in l if x not in usados] for l in (self.temas, self.vivos, self.debates)]
         plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos)
         bid = uuid.uuid4().hex[:8]
         n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
@@ -141,6 +142,7 @@ class Productor:
                     viejos = [p for b in self._bloques("ORDER BY n DESC LIMIT 12") for p in b["plan"]["temas"] + [b["plan"]["asunto"]]]
                     ejemplos, mios = self.azar.sample, [v for k, v in asuntos.items() if k.startswith("own")]
                     self.temas = guionista.ocurrencias(m, "situations for intimate songs", ejemplos(programador.TEMAS, 8), viejos)
+                    self.vivos = guionista.ocurrencias(m, "situations for loud, energetic, funny or defiant songs", ejemplos(programador.TEMAS_VIVOS, 8), viejos)
                     self.debates = guionista.ocurrencias(m, "silly questions for two friends to argue about" + (f", some of them about {', '.join(mios)}" if mios else ""), ejemplos(programador.DEBATES, 6), viejos)
                 except InterruptedError:
                     raise
@@ -213,17 +215,20 @@ class Productor:
                         plan["noticia"], material = nota, guionista.resumen(m, nota)
         titulos = self.alm.titulos(60) + [c["titulo"] for x in self._en("escrito", "musicado", "locutado")
                                          for c in x["guion"]["canciones"]]
-        generos = {g["nombre"]: g for g in ajustes.estilos(self.cfg.datos) + programador.GENEROS}
+        generos = {g["nombre"]: g for g in programador.GENEROS + ajustes.estilos(self.cfg.datos)}
         canciones = []
         for nombre, tema, dur in zip(plan["generos"], plan["temas"], plan["duraciones"]):
             propio = tema == "del bloque"
             if propio:
-                tema = pet["tema_en"] if pet else ("someone ordinary living something inspired by this, with tenderness and a bit of irony: "
+                animo = "energy and a lot of humor" if programador.movido(generos[nombre]) else "tenderness and a bit of irony"
+                tema = pet["tema_en"] if pet else (f"someone ordinary living something inspired by this, with {animo}: "
                                                 + (plan["asunto"] or nota["titulo"]))
             genero = generos[nombre]
+            if genero.get("propio"):
+                genero = {**genero, "estilo": guionista.vestir(m, genero["estilo"])}
             if pet and pet["estilo"] and not pet["genero"]:
                 genero = {**genero, "nombre": "on request", "estilo": pet["estilo"], "instrumental": False}
-            x = guionista.cancion(m, genero, tema, titulos, self.azar, pet["idioma"] if pet and propio else "en")
+            x = guionista.cancion(m, genero, tema, titulos, pet["idioma"] if pet and propio else "en")
             titulos.insert(0, x["titulo"])
             canciones.append({**x, "duracion": dur, "actual": propio and bool(nota)})
         # Las peticiones se cuelan en la cola: no se sabe detrás de qué.

@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+
     <!-- Sin cifrar, solo para la red de casa: lo de fuera se obliga a https en el código. -->
     <application android:label="Radio Slop" android:icon="@mipmap/ic_launcher" android:theme="@style/Tema"
         android:usesCleartextTraffic="true" android:allowBackup="false">
@@ -21,5 +25,14 @@
             </intent-filter>
         </activity>
         <service android:name=".RadioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <!-- El aviso de Bluetooth solo lo puede mandar el sistema. -->
+        <receiver android:name=".Vuelta" android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

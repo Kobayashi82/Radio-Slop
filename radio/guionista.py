@@ -11,6 +11,8 @@ import time
 import httpx
 from wordfreq import zipf_frequency
 
+from .programador import movido
+
 log = logging.getLogger("radio.guionista")
 ESTILOS = ["warm", "cheerful", "excited", "calm", "wry", "tender", "serious"]
 GESTOS = ["", "<chuckle>", "<laugh>", "<sigh>"]
@@ -198,7 +200,7 @@ def ocurrencias(m: Modelo, que: str, ejemplos: list[str], evitar: list[str]) -> 
                    maximo=500, temperatura=1.0)["l"]
     except ValueError:
         return []
-    return [x.strip(" .-") for x in r if 3 <= len(x.split()) <= 18 and not raras(x, "") and not TOPICOS.search(x)]
+    return [x.replace("*", "").strip(" .-") for x in r if 3 <= len(x.split()) <= 18 and not raras(x, "") and not TOPICOS.search(x)]
 
 
 # -- Charlas
@@ -344,10 +346,20 @@ def linea(m: Modelo, encargo: str, conocido: str, obligado: str = "", maximo: in
     return None
 
 
-CRITICA = re.compile(r"\b(bridge|verse|chorus|outro|vocals?|synths?|bass ?line|drum machine|vocoder|crescendo|mix|production|lyrics?|heavy lifting)\b", re.I)
+# Lo que avisa de que se cambia de asunto lo pone el código: el modelo se lo salta.
+ABRE = {"noticia": ["Time for some news.", "News time.", "Let's look at the news.", "Here's one from the news.", "And now, the news. Sort of."],
+        "debate": ["Let's change the subject.", "Time for an argument.", "And now, for something less musical.", "New subject."],
+        "peticion": ["Time for a listener's request.", "We have a message from a listener.", "Somebody wrote to us."],
+        "pensamiento": ["Here's a thought.", "Something I've been thinking about.", "A small thought, before more music."]}
+PRESENTA = ["Up next, {}.", "Coming up, {}.", "Back to the music. This is {}.", "Our next song is called {}.", "Okay, music. The next one is {}.",
+            "And now a song. It's called {}."]
+ACABA = ["That was {}.", "You just heard {}.", "That song was {}.", "And that was {}."]
 
 
-def cruce(m: Modelo, encargo: str, conocido: str, obligado: str, turnos: str, minimo: int, maximo: int) -> list[dict]:
+CRITICA = re.compile(r"\b(bridge|verse|chorus|outro|vocals?|synths?|bass ?line|drum machine|vocoder|crescendo|mix|production|lyrics?|heavy lifting|specific|specifically)\b", re.I)
+
+
+def cruce(m: Modelo, encargo: str, conocido: str, obligado: str, turnos: str, minimo: int, maximo: int, largo: int = 30) -> list[dict]:
     """Unas pocas réplicas entre los dos. Vacío, si no sale nada decente."""
     for _ in range(5):
         try:
@@ -364,7 +376,7 @@ def cruce(m: Modelo, encargo: str, conocido: str, obligado: str, turnos: str, mi
         d = defectos(x, conocido + " " + encargo)
         if CRITICA.search(pintar(x)) or any(v.lower() in pintar(x).lower() for v in encargo.splitlines() if 4 < len(v.split()) < 13 and v[-1:] not in ".:?"):
             continue
-        if len(x) >= minimo and sum(v for v, _ in d) < 6 and obligado.lower() in pintar(x).lower() and all(len(t["texto"].split()) < 30 for t in x):
+        if len(x) >= minimo and sum(v for v, _ in d) < 6 and obligado.lower() in pintar(x).lower() and all(len(t["texto"].split()) <= largo for t in x):
             return x
     return []
 
@@ -374,32 +386,34 @@ def datos_de(c: dict) -> str:
     return f"Style: {c.get('estilo', '')}. " + (f"Lyrics:\n{letra}" if letra else "It is instrumental.")
 
 
-def comentario(m: Modelo, c: dict) -> list[dict]:
+def comentario(m: Modelo, c: dict, azar: random.Random) -> list[dict]:
     """Sobre la canción que acaba de sonar: va en turnos aparte, por si hay que quitarlos."""
-    encargo = f"The song \"{c['titulo']}\" just finished. {datos_de(c)}\n\nThey talk about it for a moment. NINA says its title in her first turn."
-    if x := cruce(m, encargo, "", c["titulo"], "3 or 4 turns, NINA first.", 2, 4):
-        return x
-    t = linea(m, encargo + " One or two short sentences by NINA.", "", c["titulo"], 36)
-    return [{"voz": "nina", "texto": t}] if t else []
+    encargo = (f"The song \"{c['titulo']}\" just finished. {datos_de(c)}\n\nThe title has just been announced: do not say it again. They make one quick remark about it. It must make sense to someone who "
+               "did not follow the lyrics.")
+    primero, otro = azar.sample(["nina", "jon"], 2)
+    titulo = azar.choice(ACABA).format(f"\"{c['titulo']}\"")
+    x = cruce(m, encargo, "", "", f"Exactly 2 turns, {primero.upper()} first. Under 14 words each.", 2, 2, 16)
+    if not x or [t["voz"] for t in x] != [primero, otro]:
+        return [{"voz": primero, "texto": titulo}]
+    return [{**x[0], "texto": f"{titulo} {x[0]['texto']}"}, x[1]]
 
 
-def entrada(m: Modelo, charla: str, canciones: list[dict]) -> list[dict]:
-    """Da paso a lo que viene: algo de la primera y, si hay otra detrás, su título."""
-    c = canciones[0]
-    gancho = [v for v in c["letra"].splitlines() if v.strip() and not v.startswith("[")][:4]
-    encargo = (f"They were talking:\n{charla or '(nothing)'}\n\nThe next song is \"{c['titulo']}\". Nobody has heard it yet. Style: {c['estilo']}. "
-               + (f"It begins: {' / '.join(gancho)}" if gancho else "It is instrumental.")
-               + "\n\nThey introduce it in a few words: a hint of who it is about, or why it fits what they were saying. Do not list its style or quote it. ")
-    if len(canciones) > 1:
-        encargo += f"After it, without interruption, comes \"{canciones[1]['titulo']}\" ({canciones[1]['estilo'].split(',')[0]}): mention it in passing. "
-    x = cruce(m, encargo, "", c["titulo"], f"2 or 3 turns. NINA has the last one and it says \"{c['titulo']}\".", 2, 3)
-    if x and (x[-1]["voz"] != "nina" or c["titulo"].lower() not in x[-1]["texto"].lower()):
-        x = x[:2] if x[1]["voz"] == "jon" else x[:1]
-        x.append({"voz": "nina", "texto": f"This is \"{c['titulo']}\"."})
-    if x:
-        return x
-    t = linea(m, encargo + "One short sentence by NINA, saying the title.", "", c["titulo"], 30)
-    return [{"voz": "nina", "texto": t or f"This is \"{c['titulo']}\"."}]
+def entrada(m: Modelo, c: dict, azar: random.Random, ultima: str) -> list[dict]:
+    """Presenta la siguiente en una frase: título y, si sale bien, de qué va."""
+    quien = "nina" if ultima == "jon" else "jon"
+    frase = azar.choice(PRESENTA).format(f"\"{c['titulo']}\"")
+    if not c["letra"] or "[Instrumental]" in c["letra"]:
+        return [{"voz": quien, "texto": frase + " No words in this one."}]
+    for _ in range(4):
+        t = " ".join(m.texto("You say what a song is about in plain everyday words, for someone who has not heard it. Only facts in the lyrics.",
+                             f"Title: {c['titulo']}\nLyrics:\n{c['letra']}\n\nComplete with 4 to 11 words, only the ending, lowercase: The song is about",
+                             maximo=40, temperatura=0.6).split()).replace("*", "").strip(" .\"“”")
+        t = re.sub(r"^(?:the song is |it'?s |it is )?about\s+", "", t, flags=re.I)
+        if t.split()[0].lower() in ("a", "an", "the", "someone", "somebody", "two", "how", "when"):
+            t = t[0].lower() + t[1:]
+        if 3 <= len(t.split()) <= 13 and not re.search(r"[.!?:\n]", t) and sum(v for v, _ in defectos([{"texto": t}], c["letra"] + c["titulo"])) < 5:
+            return [{"voz": quien, "texto": f"{frase[:-1]}, about {t}."}]
+    return [{"voz": quien, "texto": frase}]
 
 
 def charla(m: Modelo, plan: dict, material: str, anterior: dict | None, canciones: list[dict], azar: random.Random) -> list[dict]:
@@ -408,7 +422,7 @@ def charla(m: Modelo, plan: dict, material: str, anterior: dict | None, cancione
     cancion = canciones[0] if canciones else None
     # Casi siempre; los bloques sin comentario dejan sitio para colar peticiones.
     if anterior and azar.random() < 0.8:
-        turnos += [{**t, "parte": "salida"} for t in comentario(m, anterior)]
+        turnos += [{**t, "parte": "salida"} for t in comentario(m, anterior, azar)]
     molde, cuerpo = plan["molde"], []
     if molde == "noticia":
         cuerpo = dialogo(m, plan["noticia"]["titulo"], material, plan["giro"], azar)
@@ -436,9 +450,15 @@ def charla(m: Modelo, plan: dict, material: str, anterior: dict | None, cancione
         if not t:
             raise ValueError("sin pensamiento")
         cuerpo = [{"voz": "nina", "texto": t}]
+    if cuerpo:
+        # Lo dice quien no abre el tema, salvo que esté a solas o sea cosa suya.
+        quien = cuerpo[0]["voz"]
+        if molde == "noticia":
+            quien = "jon" if quien == "nina" else "nina"
+        cuerpo = [{"voz": quien, "texto": azar.choice(ABRE[molde])}] + cuerpo
     turnos += [{**t, "parte": "cuerpo"} for t in cuerpo]
     if cancion:
-        turnos += [{**t, "parte": "entrada"} for t in entrada(m, pintar(cuerpo[-6:]), canciones)]
+        turnos += [{**t, "parte": "entrada"} for t in entrada(m, canciones[0], azar, cuerpo[-1]["voz"] if cuerpo else "jon")]
     return dirigir(turnos, interpretar(m, turnos) if len(turnos) > 1 else [], azar, suave=molde in ("pensamiento", "enlace"))
 
 
@@ -513,7 +533,20 @@ def revisar_letra(letra: str, tema: str, idioma: str = "en") -> int:
     return f + 4 * (len(distintos) < 0.5 * len(versos))
 
 
-def cancion(m: Modelo, genero: dict, tema: str, evitar: list[str], azar: random.Random, idioma: str = "en") -> dict:
+def vestir(m: Modelo, estilo: str) -> str:
+    """Un estilo escrito en dos palabras, con instrumentos, voz y ánimo: si no, ACE-Step lo hace todo igual."""
+    if len(estilo.split()) > 6:
+        return estilo
+    for _ in range(3):
+        t = " ".join(m.texto("You describe music for a music generator. Only a comma-separated list, no sentences.",
+                             f"Kind of music: {estilo}. Write 10 to 16 words: one concrete subgenre first, then instruments, kind of voice, mood and "
+                             "tempo. Keep everything the listener asked for.", maximo=60, temperatura=1.0).split()).strip(" .")
+        if 6 <= len(t.split()) <= 24 and not re.search(r"[^\w ,'&/-]", t):
+            return t if estilo.lower() in t.lower() else f"{estilo}, {t}"
+    return estilo
+
+
+def cancion(m: Modelo, genero: dict, tema: str, evitar: list[str], idioma: str = "en") -> dict:
     """Título, estilo y letra para ACE-Step."""
     usados = {e.lower() for e in evitar}
     mejor = None
@@ -523,9 +556,9 @@ def cancion(m: Modelo, genero: dict, tema: str, evitar: list[str], azar: random.
                         f"A piece inspired by: {tema}. Style: {genero['estilo'].split(',')[1].strip()}. Only the title.", maximo=20, temperatura=1.0)
             titulo, letra, f = t.splitlines()[0], "[Instrumental]", 0
         else:
-            quien = LETRISTA if genero["nombre"] != "on request" else LETRISTA.replace(
+            quien = LETRISTA if not movido(genero) else LETRISTA.replace(
                 "slow, intimate indie music", f"this kind of music, and faithful to its mood ({genero['estilo']})").replace(
-                ", few lines, lots of space, repetition that hurts a little", ", catchy repetition")
+                ", few lines, lots of space, repetition that hurts a little", ", attitude, a chorus people can shout, catchy repetition")
             x = m.texto(quien, f"Write a {genero['estilo'].split(',')[0]} song about: {tema}. First line: the title only, 1 to 5 words"
                         + (f", different from: {', '.join(evitar[:30])}" if evitar else "") + ". Then the lyrics with these tags on their own lines: "
                         "[Verse 1] 4 lines, [Chorus] 4 lines, [Verse 2] 4 lines, [Chorus] same, [Bridge] 2 lines, [Outro] 2 lines. Lines of 4 to 9 "

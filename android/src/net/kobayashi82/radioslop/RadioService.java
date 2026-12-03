@@ -35,7 +35,7 @@ import java.util.UUID;
 
 /** Suena en segundo plano: notificación, pantalla de bloqueo, auriculares, llamadas y cambios de red. */
 public class RadioService extends Service {
-    static final String SUENA = "suena", PARA = "para", ALTERNA = "alterna", RED = "red";
+    static final String SUENA = "suena", PARA = "para", ALTERNA = "alterna", VUELVE = "vuelve", RED = "red";
     private static final int AVISO = 1, ENTRAR = 2;
 
     /** Lo que ve la pantalla. */
@@ -52,7 +52,7 @@ public class RadioService extends Service {
     private PowerManager.WakeLock despierto;
     private WifiManager.WifiLock wifi;
     private ConnectivityManager.NetworkCallback cambios;
-    private volatile boolean quiero;
+    private static volatile boolean quiero;
     private boolean porLlamada;
     private volatile Thread bucle;
     private volatile String titulo = "Radio Slop";
@@ -61,6 +61,10 @@ public class RadioService extends Service {
     static double instante() {
         Reproductor r = actual;
         return r == null || inicio < 0 ? -1 : inicio + r.sonado();
+    }
+
+    static boolean quiere() {
+        return quiero;
     }
 
     static String bandas() {
@@ -87,9 +91,12 @@ public class RadioService extends Service {
         sesion = new MediaSession(this, "RadioSlop");
         sesion.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { empezar(); }
-            @Override public void onPause() { parar(); }
-            @Override public void onStop() { parar(); }
+            @Override public void onPause() { if (quiero) Vuelta.cortada(RadioService.this); parar(); }
+            @Override public void onStop() { if (quiero) Vuelta.cortada(RadioService.this); parar(); }
         });
+        // Con la app cerrada, el botón del coche llega a Vuelta.
+        sesion.setMediaButtonReceiver(PendingIntent.getBroadcast(this, 0, new Intent(Intent.ACTION_MEDIA_BUTTON).setClass(this, Vuelta.class),
+                Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
         sesion.setActive(true);
         registerReceiver(auriculares, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         cambios = new ConnectivityManager.NetworkCallback() {
@@ -104,7 +111,10 @@ public class RadioService extends Service {
     }
 
     private final BroadcastReceiver auriculares = new BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { parar(); }
+        @Override public void onReceive(Context c, Intent i) {
+            if (quiero) Vuelta.cortada(RadioService.this);
+            parar();
+        }
     };
 
     @Override
@@ -112,8 +122,9 @@ public class RadioService extends Service {
         String que = i == null || i.getAction() == null ? "" : i.getAction();
         primerPlano();
         if (que.equals(SUENA)) empezar();
-        else if (que.equals(PARA)) parar();
-        else if (que.equals(ALTERNA)) { if (quiero) parar(); else empezar(); }
+        else if (que.equals(PARA)) { Vuelta.olvida(this); parar(); }
+        else if (que.equals(ALTERNA)) { if (quiero) { Vuelta.olvida(this); parar(); } else empezar(); }
+        else if (que.equals(VUELVE)) hilo.postDelayed(this::empezar, 2000); // a que el sonido salga ya por el coche
         else if (!quiero) parar();
         return START_NOT_STICKY;
     }
@@ -125,6 +136,7 @@ public class RadioService extends Service {
 
     private synchronized void empezar() {
         porLlamada = false;
+        Vuelta.olvida(this);
         if (quiero) return;
         if (Build.VERSION.SDK_INT >= 26) {
             foco = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)

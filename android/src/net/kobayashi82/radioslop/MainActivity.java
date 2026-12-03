@@ -46,8 +46,12 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         red = new Red(this);
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        // Bluetooth: para saber que se ha vuelto al coche y seguir sonando.
+        java.util.List<String> faltan = new java.util.ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 33) faltan.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (Build.VERSION.SDK_INT >= 31) faltan.add(Manifest.permission.BLUETOOTH_CONNECT);
+        faltan.removeIf(x -> checkSelfPermission(x) == PackageManager.PERMISSION_GRANTED);
+        if (!faltan.isEmpty()) requestPermissions(faltan.toArray(new String[0]), 1);
         cambios = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network n) { hilo.postDelayed(() -> { if (visible && web != null) ir(false); }, 1500); }
         };

@@ -367,3 +367,35 @@ def test_wikipedia(monkeypatch):
     n = len(pedidos)
     assert w.buscar("ocarina", "a@b.c") == [] and len(pedidos) == n  # rechazados: no se insiste
     monkeypatch.setattr(w, "_hasta", 0.0)
+
+
+def test_entrada_y_comentario_cortos():
+    class M:
+        def __init__(self, *r):
+            self.r = list(r)
+
+        def texto(self, *a, **k):
+            return self.r.pop(0)
+    c = {"titulo": "Wet Dog", "letra": "[Verse 1]
+A dog in the rain", "estilo": "e"}
+    e = g.entrada(M("About a dog that waits in the rain."), c, random.Random(1), "jon")
+    assert len(e) == 1 and e[0]["voz"] == "nina" and e[0]["texto"].endswith('"Wet Dog", about a dog that waits in the rain.')
+    azar = random.Random(1)
+    for _ in range(4):
+        x = g.comentario(M(*["NINA: Poor dog.
+JON: He liked the rain."] * 5), c, azar)
+        assert len(x) in (1, 2) and '"Wet Dog".' in x[0]["texto"]
+
+
+def test_familias():
+    azar, usados = random.Random(3), []
+    estilos = [x for x in programador.GENEROS if x["activo"]]
+    for _ in range(300):
+        x = programador.elegir_estilo(estilos, usados, azar)
+        usados.insert(0, x["nombre"])
+    por = {x["nombre"]: programador.familia(x) for x in estilos}
+    f = [por[n] for n in usados]
+    assert all(a != b for a, b in zip(f, f[1:]))
+    assert f.count("rock") > 45 and f.count("soñador") < 120
+    assert not set(por.values()) & {"propios"}
+    assert programador.familia({"nombre": "x", "estilo": "Stoner rock", "instrumental": False}) == "rock"

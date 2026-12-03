@@ -39,6 +39,8 @@ Las peticiones no tienen límite por persona: piénsalo antes de publicarla en i
 en `/app.apk`. Suena con la pantalla apagada. En casa va directa a la radio, tras comprobar que es la suya; fuera usa la
 dirección pública, y si hay un control de acceso como Authelia, se entra desde la propia app.
 
+Si la radio se para al perder el Bluetooth del coche, vuelve a sonar al reconectarse.
+
 Si publicas la radio detrás de ese control, pon `proxy_con_acceso = true` para poder votar y ajustar desde fuera. No lo
 pongas si el proxy deja pasar a cualquiera.
 

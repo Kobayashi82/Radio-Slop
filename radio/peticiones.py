@@ -65,9 +65,12 @@ class Peticiones:
                            "ORDER BY estado='pendiente' DESC, estado='aprobada' DESC, id DESC LIMIT 100")
 
     def estado(self, pid: int) -> dict | None:
-        f = self._filas("SELECT estado, (SELECT COUNT(*) FROM peticiones q WHERE q.estado='aprobada' AND q.id<p.id) delante "
+        f = self._filas("SELECT estado, creada, (SELECT COUNT(*) FROM peticiones q WHERE q.estado='aprobada' AND q.id<p.id) delante "
                         "FROM peticiones p WHERE id=?", pid)
         return f[0] if f else None
+
+    def usadas(self, n: int = 8) -> list[dict]:
+        return self._filas("SELECT id, creada FROM peticiones WHERE estado='usada' ORDER BY id DESC LIMIT ?", n)
 
     def poner(self, pid: int, estado: str) -> bool:
         with self._lock:

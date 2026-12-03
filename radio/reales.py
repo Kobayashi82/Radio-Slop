@@ -223,3 +223,24 @@ def letra_lrclib(cfg: Config, artista: str, titulo: str, duracion_s: float) -> s
     except (httpx.HTTPError, ValueError) as e:
         log.warning("LRCLIB %s - %s: %r", artista, titulo, e)
         return ""
+
+
+# ---------- Lo descubierto que gusta ----------
+
+def guardar_descubierta(audio: Path, carpeta: Path, artista: str, titulo: str, subtitulos: list) -> Path | None:
+    """Una canción de YouTube con voto a favor pasa a la biblioteca: mp3 con sus etiquetas y, si la hay, su letra (.lrc)."""
+    nombre = re.sub(r'[<>:"/\|?*\x00-\x1f]+', "", f"{artista} - {titulo}").strip(" .")[:150]
+    destino = Path(carpeta) / f"{nombre}.mp3"
+    if not nombre or destino.exists() or not Path(audio).exists():
+        return None
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tmp = destino.with_suffix(".tmp.mp3")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(audio), "-map", "0:a", "-c", "copy", "-map_metadata", "-1",
+                    "-metadata", f"title={titulo}", "-metadata", f"artist={artista}", "-id3v2_version", "3", str(tmp)],
+                   check=True, timeout=120, creationflags=SIN_VENTANA)
+    tmp.replace(destino)
+    lineas = [f"[{int(s[0] // 60):02d}:{s[0] % 60:05.2f}]{s[2]}" for s in subtitulos if len(s) > 2 and s[2]]
+    if lineas:
+        destino.with_suffix(".lrc").write_text("\n".join([f"[ar:{artista}]", f"[ti:{titulo}]", *lineas]) + "\n", encoding="utf-8")
+    log.info("Guardada en la biblioteca: %s", destino)
+    return destino

@@ -78,7 +78,7 @@ def test_web_publica(tmp_path, monkeypatch):
             return c.post("/api/peticion", json=k, headers={"x-forwarded-for": f"9.9.9.9, {ip}"}).status_code
         assert manda("1.1.1.1", tema="las croquetas") == 200
         assert manda("2.2.2.2", tema="otra persona") == 200
-        assert c.get("/api/peticion/2").json() == {"estado": "aprobada", "delante": 1}
+        assert c.get("/api/peticion/2").json() == {"estado": "aprobada", "delante": 1, "minutos": 12}  # 6 de la primera y 6 de esta
         assert c.get("/api/peticion/99").status_code == 404
         a = c.get("/api/ajustes", headers={"x-forwarded-for": "8.8.8.8"}).json()
         assert not a["editable"] and len(a["temas"]) >= 5

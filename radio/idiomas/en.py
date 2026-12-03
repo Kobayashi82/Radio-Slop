@@ -202,11 +202,18 @@ ABRE = {"noticia": ["Time for some news.", "News time.", "Let's look at the news
         "debate": ["Let's change the subject.", "Time for an argument.", "And now, for something less musical.", "New subject."],
         "peticion": ["Time for a listener's request.", "We have a message from a listener.", "Somebody wrote to us."],
         "pensamiento": ["Here's a thought.", "Something I've been thinking about.", "A small thought, before more music."],
+        "resumen": ["Time to look back at the week.", "Weekly recap time.", "Let's see what you liked this week."],
         "especial": ["Time for a little special.", "We're doing something different now.", "Small special coming up."]}
 # Mix: varias seguidas de un artista de la biblioteca del oyente.
 ESPECIAL = "Special: {}"
 ESPECIAL_HECHOS = "- Now they play {} songs by {} in a row: {}."
 ESPECIAL_GUSTA = "- The listener has liked songs by this artist before."
+# Una vez por semana: lo que más ha gustado.
+RESUMEN = "this week's favourites"
+RESUMEN_HECHOS = "- The songs the listener liked most this week, most played first:"
+RESUMEN_SUENA = "- To finish, the favourite plays again: {}."
+NUESTRA = "\"{}\", one of the station's own songs"
+GIRO_RESUMEN = "they look back at the week like proud parents, and one of them pretends to have predicted every hit"
 GIRO_ESPECIAL = "they share what they like about this artist and one of them admits something small and funny about listening to them"
 # Lo que dicen si una canción, o su artista, ha tenido votos a favor.
 GUSTA = {"cancion": ["This one went down well last time.", "You liked this one, so it's back.", "A favourite around here."],

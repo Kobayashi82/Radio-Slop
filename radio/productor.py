@@ -88,6 +88,8 @@ class Productor:
         plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, idi or self.cfg.i, reales_)
         if self.real and not pet and not molde and (esp := self._especial(pasado, idi or self.cfg.i)):
             plan |= esp
+        elif not pet and not molde and (res := self._resumen(idi or self.cfg.i)):
+            plan |= res
         bid = uuid.uuid4().hex[:8]
         n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
                             (bid, json.dumps(plan, ensure_ascii=False), time.time())).lastrowid
@@ -269,6 +271,10 @@ class Productor:
                 canciones.append(pedida)
                 continue
             if nombre == programador.REAL:
+                if plan.get("favorita") and not canciones and (x := self._favorita(plan["favorita"])):
+                    titulos.insert(0, x["titulo"])
+                    canciones.append(x)
+                    continue
                 if x := self._cancion_real(m, canciones, plan.get("artista")):
                     titulos.insert(0, x["titulo"])
                     canciones.append(x)
@@ -293,6 +299,8 @@ class Productor:
             self._fichas(m, canciones)
             if plan["molde"] == "especial":
                 material = self._material_especial(plan, canciones)
+        if plan["molde"] == "resumen":
+            material = self._material_resumen(plan, canciones)
         # Las peticiones se cuelan en la cola: no se sabe detrás de qué.
         ant = None if pet else self._cancion_anterior(b)
         turnos = guionista.charla(m, plan, material, ant, canciones, self.azar)
@@ -373,6 +381,9 @@ class Productor:
             elif plan["molde"] == "especial":
                 plan |= {"asunto": i.ESPECIAL.format(plan["artista"]), "giro": i.GIRO_ESPECIAL}
                 g["material"] = self._material_especial(plan, g["canciones"])
+            elif plan["molde"] == "resumen":
+                plan |= {"asunto": i.RESUMEN, "giro": i.GIRO_RESUMEN}
+                g["material"] = self._material_resumen(plan, g["canciones"])
             elif plan.get("asunto"):
                 plan["asunto"] = guionista.traducir(m, plan["asunto"])
             # Sin comentar la canción anterior: en medio de la cola ya no se sabe cuál será.
@@ -443,6 +454,38 @@ class Productor:
         return {"molde": "especial", "artista": artista, "asunto": i.ESPECIAL.format(artista), "noticia": None,
                 "generos": [programador.REAL] * 3, "temas": [""] * 3, "duraciones": [0] * 3,
                 "voces": list(i.LOCUTORES), "giro": i.GIRO_ESPECIAL}
+
+    def _resumen(self, i) -> dict | None:
+        """Una vez por semana, si hay de qué: lo que más ha gustado estos días. En Mix vuelve a sonar la favorita, si está a mano."""
+        hace = time.time() - 7 * 86400
+        if self.db.execute("SELECT 1 FROM bloques WHERE json_extract(plan,'$.molde')='resumen' AND creado>?", (hace,)).fetchone():
+            return None
+        if self.db.execute("SELECT COUNT(*) FROM bloques WHERE creado<?", (hace,)).fetchone()[0] == 0:
+            return None  # la emisora aún no lleva una semana
+        gustadas = [{"titulo": p["titulo"], **{k: v for k, v in json.loads(p["info"]).items() if k in ("artista", "clave", "fuente")}}
+                    for p in self.alm.gustadas(hace)]
+        if len(gustadas) < 3:
+            return None
+        plan = {"molde": "resumen", "asunto": i.RESUMEN, "noticia": None, "voces": list(i.LOCUTORES), "giro": i.GIRO_RESUMEN,
+                "gustadas": gustadas}
+        if self.real and (fav := next((g for g in gustadas if g.get("clave")), None)):
+            plan |= {"favorita": fav, "generos": [programador.REAL], "temas": [""], "duraciones": [0]}
+        return plan
+
+    def _favorita(self, fav: dict) -> dict | None:
+        """La favorita de la semana, otra vez: de las carpetas (o de lo guardado de YouTube) si sigue ahí."""
+        a = ajustes.leer(self.cfg)
+        lib = reales.Biblioteca(self.cfg).actualizar(a["carpetas"]) if a["carpetas"] else []
+        n = reales.norm(fav.get("artista", "") + fav["titulo"])
+        c = next((c for c in lib if c["sha"] == fav["clave"]), None) or next((c for c in lib if reales.norm(c["artist"] + c["title"]) == n), None)
+        return self._completar(self._de_biblioteca(c)) if c else None
+
+    def _material_resumen(self, plan: dict, canciones: list[dict]) -> str:
+        i = self.cfg.i
+        lineas = [f"- {i.dicha(g) if g.get('artista') else i.NUESTRA.format(g['titulo'])}" for g in plan["gustadas"]]
+        sigue = canciones[0] if canciones else None
+        return (i.RESUMEN_HECHOS + "\n" + "\n".join(lineas)
+                + ("\n" + i.RESUMEN_SUENA.format(i.dicha(sigue)) if sigue and plan.get("favorita") and sigue.get("artista") else ""))
 
     def _material_especial(self, plan: dict, canciones: list[dict]) -> str:
         i, suyas = self.cfg.i, [c for c in canciones if c.get("artista")]

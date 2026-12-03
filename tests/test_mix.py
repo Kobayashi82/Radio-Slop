@@ -206,3 +206,36 @@ def test_presentacion_con_dato_y_voto():
          "gusta": "cancion"}
     t = guionista.entrada(M(), c, Siempre(1), "jon")[0]["texto"]
     assert "church in Iceland" in t and any(g in t for g in en.GUSTA["cancion"]) and "Breathe In" in t
+
+
+def test_resumen_semanal(mixp, tmp_path, monkeypatch):
+    import time as t
+    hace = t.time() - 8 * 86400
+    mixp.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES ('viejo','publicado','{\"molde\":\"debate\"}',?)", (hace,))
+    assert mixp._resumen(en) is None  # aún no hay votos
+    musica = tmp_path / "m"
+    musica.mkdir()
+    for k, (titulo, info) in enumerate([("Breathe In", {"artista": "Low Roar", "clave": "sha1", "fuente": "biblioteca"}),
+                                        ("La casa", {}), ("Otra", {"artista": "X", "clave": "yt:1", "fuente": "youtube"})]):
+        _tono(musica / f"{k}.mp3", 5, 300 + k)
+        pid = mixp.alm.anadir(musica / f"{k}.mp3", "cancion", titulo, 5, 0, info)
+        mixp.alm.empezar(mixp.alm.pieza(pid), False)
+        mixp.alm.votar(pid, 1)
+        if k == 0:
+            primera = mixp.alm.pieza(pid)
+    mixp.alm.empezar(primera, True)  # la más oída
+    r = mixp._resumen(en)
+    assert r["molde"] == "resumen" and len(r["gustadas"]) == 3 and r["favorita"]["clave"] == "sha1" and r["generos"] == [programador.REAL]
+    m = mixp._material_resumen(r, [{"titulo": "Breathe In", "artista": "Low Roar"}])
+    assert "\"Breathe In\" by Low Roar" in m and "one of the station's own songs" in m and "favourite plays again" in m
+    mixp.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES ('r','publicado','{\"molde\":\"resumen\"}',?)", (t.time(),))
+    assert mixp._resumen(en) is None  # una por semana
+
+
+def test_lo_de_youtube_que_gusta_se_guarda(tmp_path):
+    _tono(tmp_path / "a.mp3", 5)
+    f = reales.guardar_descubierta(tmp_path / "a.mp3", tmp_path / "Descubiertas", "Low Roar", "Breathe In?", [[1.5, 3.0, "Hello there", ""], [61.25, 63, "Bye", ""]])
+    assert f.name == "Low Roar - Breathe In.mp3" and f.exists()
+    assert reales.etiquetas(f)["artist"] == "Low Roar" and reales.etiquetas(f)["title"] == "Breathe In?"
+    assert f.with_suffix(".lrc").read_text(encoding="utf-8").splitlines()[2:] == ["[00:01.50]Hello there", "[01:01.25]Bye"]
+    assert reales.guardar_descubierta(tmp_path / "a.mp3", tmp_path / "Descubiertas", "Low Roar", "Breathe In?", []) is None  # ya está

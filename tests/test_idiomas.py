@@ -19,7 +19,7 @@ def test_los_paquetes_tienen_lo_mismo():
         assert set(i.GRUPOS) == {"calm", "lively", "instrumental"} and set(i.RECHAZOS) == {"enlaces", "corto", "lleno"}
         assert all(set(t.split()) <= set(i.ASUNTOS) for _, t in i.FUENTES.values())
         assert set(i.NOMBRES) <= {g["nombre"] for g in programador.GENEROS} | {"on request"}
-        assert set(i.ABRE) == {"noticia", "debate", "peticion", "pensamiento", "especial"} and not set(i.COLETILLAS_VOCES) & set(i.LOCUTORES)
+        assert set(i.ABRE) == {"noticia", "debate", "peticion", "pensamiento", "especial", "resumen"} and not set(i.COLETILLAS_VOCES) & set(i.LOCUTORES)
 
 
 def test_cada_idioma_revisa_lo_suyo():

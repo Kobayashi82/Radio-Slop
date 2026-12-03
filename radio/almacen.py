@@ -309,6 +309,15 @@ class Almacen:
         return self._filas("SELECT e.inicio, e.repeticion, p.estado, p.id, p.tipo, p.titulo, p.duracion, p.info FROM emisiones e "
                            "JOIN piezas p ON p.id=e.pieza WHERE e.fin IS NOT NULL AND p.tipo<>'cuna' ORDER BY e.id DESC LIMIT ?", n)
 
+    def gustadas(self, desde: float) -> list[dict]:
+        """Las canciones con voto a favor que han sonado desde entonces, las más oídas primero."""
+        return self._filas("SELECT p.id, p.titulo, p.info, COUNT(e.id) veces FROM votos v JOIN piezas p ON p.id=v.pieza "
+                           "JOIN emisiones e ON e.pieza=p.id WHERE v.valor>0 AND p.tipo='cancion' AND e.inicio>? "
+                           "GROUP BY p.id ORDER BY veces DESC, MAX(e.inicio) DESC LIMIT 12", desde)
+
+    def pieza(self, pid: str) -> dict | None:
+        return self._una("SELECT * FROM piezas WHERE id=?", pid)
+
     def emitida(self, pid: str) -> dict | None:
         """Lo que ya ha sonado; si está «archivada», queda el texto pero no el audio."""
         return self._una("SELECT * FROM piezas WHERE id=? AND estado IN ('emitida','archivada')", pid)

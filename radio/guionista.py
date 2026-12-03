@@ -399,7 +399,7 @@ def charla(m: Modelo, plan: dict, material: str, anterior: dict | None, cancione
         cuerpo = dialogo(m, plan["noticia"]["titulo"], material, plan["giro"], azar)
     elif molde == "debate":
         cuerpo = dialogo(m, plan["asunto"], "", plan["giro"], azar)
-    elif molde == "especial":  # Mix: varias seguidas de un artista
+    elif molde in ("especial", "resumen"):  # Mix: varias seguidas de un artista; todas: lo que más ha gustado esta semana
         cuerpo = dialogo(m, plan["asunto"], material, plan["giro"], azar)
     elif molde == "peticion":
         quien = plan["peticion"]["apodo"] or m.i.ALGUIEN

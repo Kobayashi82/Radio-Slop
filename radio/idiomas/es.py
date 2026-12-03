@@ -196,11 +196,18 @@ ABRE = {"noticia": ["Vamos con una noticia.", "Toca noticia.", "Y ahora, las not
         "debate": ["Vamos a cambiar de tema.", "Toca discutir un rato.", "Y ahora, algo menos musical.", "Otro asunto."],
         "peticion": ["Toca una petición.", "Nos ha escrito alguien.", "Ha llegado un mensaje."],
         "pensamiento": ["Una cosa que estaba pensando.", "Os cuento una tontería antes de seguir.", "Un pensamiento pequeño, antes de más música."],
+        "resumen": ["Toca repasar la semana.", "Hora del resumen semanal.", "A ver qué os ha gustado esta semana."],
         "especial": ["Toca un pequeño especial.", "Ahora vamos a hacer algo distinto.", "Se viene un especial."]}
 # Mix: varias seguidas de un artista de la biblioteca del oyente.
 ESPECIAL = "Especial: {}"
 ESPECIAL_HECHOS = "- Ahora ponen {} canciones seguidas de {}: {}."
 ESPECIAL_GUSTA = "- Al oyente ya le han gustado canciones de este artista."
+# Una vez por semana: lo que más ha gustado.
+RESUMEN = "las favoritas de la semana"
+RESUMEN_HECHOS = "- Las canciones que más le han gustado al oyente esta semana, las más oídas primero:"
+RESUMEN_SUENA = "- Para acabar, vuelve a sonar la favorita: {}."
+NUESTRA = "\"{}\", una de las canciones de la casa"
+GIRO_RESUMEN = "repasan la semana como padres orgullosos y uno presume de haber visto venir cada éxito"
 GIRO_ESPECIAL = "cuentan qué les gusta de este artista y uno confiesa algo pequeño y gracioso sobre cuándo lo escucha"
 # Lo que dicen si una canción, o su artista, ha tenido votos a favor.
 GUSTA = {"cancion": ["Esta os gustó la última vez.", "Esta la votasteis, así que vuelve.", "Una de las favoritas de por aquí."],

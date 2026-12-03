@@ -2,19 +2,24 @@
 import asyncio
 import ipaddress
 import json
+import logging
 import sqlite3
+import statistics
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from . import ajustes, audio, casa, idiomas, ogg
+from . import ajustes, audio, casa, idiomas, ogg, reales
 from .almacen import Almacen, slug
 from .config import Config
 from .emisor import Emisor
 from .peticiones import Peticiones, Rechazo
 from .programador import GENEROS
+
+log = logging.getLogger("radio.servidor")
 
 WEB = Path(__file__).parent / "web"
 PUBLICO = ("estilo", "fuentes", "voces")  # lo que la web enseña de info
@@ -196,7 +201,25 @@ def crear(cfg: Config) -> FastAPI:
         d = await cuerpo_json(r)
         if type(d.get("valor")) is not int or not any(e.almacen.votar(str(d.get("id")), d["valor"]) for e in todas.values()):
             raise HTTPException(400)
+        if d["valor"] > 0:
+            asyncio.get_running_loop().run_in_executor(None, descubierta, str(d.get("id")))
         return {"ok": True}
+
+    def descubierta(pid: str):
+        """Lo de YouTube que gusta se queda: a la primera carpeta de música, en Descubiertas."""
+        for e in todas.values():
+            p = e.almacen.emitida(pid) or next((x for x in e.almacen.cola() if x["id"] == pid), None)
+            if not p:
+                continue
+            info = json.loads(p["info"])
+            carpetas = ajustes.leer(e.cfg).get("carpetas") if getattr(e.cfg.web, "MUSICA_REAL", False) else None
+            if info.get("fuente") == "youtube" and carpetas and p["estado"] != "archivada":
+                try:
+                    reales.guardar_descubierta(e.almacen.ruta_audio(p), Path(carpetas[0]) / "Descubiertas", info.get("artista", ""),
+                                               p["titulo"], info.get("subtitulos", []))
+                except Exception as ex:
+                    log.warning("No se ha podido guardar «%s»: %r", p["titulo"], ex)
+            return
 
     @app.get("/api/radio")
     def quien_soy(r: Request, reto: str = ""):
@@ -252,20 +275,36 @@ def crear(cfg: Config) -> FastAPI:
         e = peticiones.estado(pid)
         if not e:
             raise HTTPException(404)
+        ahora = next(iter(list(emisor.linea)[-1:]), None)
+        queda = max(0.0, ahora["inicio"] + ahora["duracion"] - emisor.escritas / audio.SR) if ahora else 0.0
+        # Lo que aún no está hecho: lo que suelen tardar las últimas, menos lo que lleva, más las de delante; y entra tras lo que suena.
+        prod = produccion(de(l))
+        falta = lambda delante: round((max(60.0, prod - (time.time() - e["creada"])) + delante * prod + queda) / 60)  # noqa: E731
+        if e["estado"] in ("pendiente", "aprobada"):
+            return {"estado": e["estado"], "delante": e["delante"], "minutos": falta(e["delante"])}
         if e["estado"] != "usada":
-            return e
+            return {"estado": e["estado"]}
         bloque = almacen.bloque_de_peticion(pid)
-        yo, ahora = f"{bloque}-charla", next(iter(list(emisor.linea)[-1:]), None)
+        yo = f"{bloque}-charla"
         if ahora and ahora["pieza"]["id"] == yo:
             return {"estado": "sonando"}
-        espera = max(0.0, ahora["inicio"] + ahora["duracion"] - emisor.escritas / audio.SR) if ahora else 0.0
+        espera = queda
         for i, p in enumerate(almacen.cola()):
             if p["id"] == yo:
                 return {"estado": "en cola", "bloques": i, "minutos": round(espera / 60)}
             espera += p["duracion"]
         if almacen.emitida(yo):
             return {"estado": "sonada"}
-        return {"estado": "preparando", "bloques": almacen.hueco()[0]}
+        return {"estado": "preparando", "bloques": almacen.hueco()[0], "minutos": falta(0)}
+
+    def produccion(e) -> float:
+        """Lo que suele tardar una petición en estar en la cola (la mediana de las últimas), en segundos."""
+        t = []
+        for p in e.peticiones.usadas():
+            b = e.almacen.bloque_de_peticion(p["id"])
+            if b and (x := e.almacen.pieza(f"{b}-charla")):
+                t.append(x["creada"] - p["creada"])
+        return statistics.median(t) if t else 360.0
 
     # Solo lo que ya ha sonado: lo que está en cola no se puede oír antes.
     def ya_emitida(pid: str) -> tuple[dict, Emisora]:

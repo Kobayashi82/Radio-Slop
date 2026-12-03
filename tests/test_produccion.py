@@ -454,3 +454,22 @@ def test_mix_cambia_el_idioma_de_los_locutores(tmp_path, monkeypatch):
     finally:
         p.alm.cerrar()
         p.db.close()
+
+
+def test_mix_no_rehace_una_charla_que_ya_ha_sonado(tmp_path, monkeypatch):
+    from radio import ajustes
+    p = Productor(Config(datos=tmp_path / "data").emisora("mix"))
+    monkeypatch.setattr("radio.audio.a_mp3", lambda f: f)
+    monkeypatch.setattr("radio.audio.medir", lambda f, t: (100.0, 0.0) if f.exists() else (_ for _ in ()).throw(OSError()))
+    monkeypatch.setattr("radio.productor.ejecutar", falso_ejecutar())
+    try:
+        bloque(p, None, "Una")
+        sigue(p)
+        ajustes.guardar(p.cfg, {**ajustes.leer(p.cfg), "voces": "es"})
+        p.al_dia()
+        assert p._bloques("")[0]["estado"] == "musicado"
+        p.alm.empezar(p.alm.cola()[0], False)  # suena la de antes mientras se rehacía
+        assert not p._por_rehablar() and p._bloques("")[0]["estado"] == "publicado"
+    finally:
+        p.alm.cerrar()
+        p.db.close()

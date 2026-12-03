@@ -307,6 +307,8 @@ class Productor:
             return
         n = 0
         for b in self._en("escrito", "musicado", "locutado"):
+            if self._ya_sono(b):
+                continue
             if b["guion"].get("habla", antes) != habla and not b["guion"].get("rehablar"):
                 b["guion"]["rehablar"] = True
                 for f in ("charla.wav", "charla.json"):
@@ -330,7 +332,17 @@ class Productor:
             log.info("Los locutores de %s ahora hablan «%s»: %d bloques vuelven a escribirse", self.cfg.idioma, habla, n)
 
     def _por_rehablar(self) -> list[dict]:
-        return [b for b in self._turno("escrito") + self._turno("musicado") if b["guion"].get("rehablar")]
+        return [b for b in self._turno("escrito") + self._turno("musicado") if b["guion"].get("rehablar") and not self._ya_sono(b)]
+
+    def _ya_sono(self, b: dict) -> bool:
+        """Lo que se rehacía para cambiarlo en la cola pero ya ha empezado a sonar (con la voz de antes): no se sigue."""
+        if not b["guion"].get("republicar") or self.alm.en_cola(f"{b['id']}-charla"):
+            return False
+        for k in ("republicar", "rehablar"):
+            b["guion"].pop(k, None)
+        self._guarda(b, "publicado")
+        log.info("Bloque %s: su charla ya ha sonado; no se rehace", b["id"])
+        return True
 
     def _rehablar(self, m: guionista.Modelo, b: dict):
         """La charla de un bloque, otra vez y con los otros locutores, para las mismas canciones."""
@@ -531,7 +543,7 @@ class Productor:
         anterior = anterior and anterior["titulo"]
         for b in self._turno("musicado"):
             g = b["guion"]
-            if g.get("rehablar"):  # antes hay que escribirla otra vez
+            if g.get("rehablar") or self._ya_sono(b):  # antes hay que escribirla otra vez, o ya no hace falta
                 continue
             # Si lo que suena antes ya no es lo que se comentaba, fuera el comentario. Lo que vuelve a la cola ya está en ella.
             if g.get("republicar"):

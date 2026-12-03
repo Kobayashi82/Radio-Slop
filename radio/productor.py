@@ -288,7 +288,7 @@ class Productor:
     def _cancion_real(self, m: guionista.Modelo, ya: list[dict]) -> dict | None:
         a = ajustes.leer(self.cfg)
         claves, nombres, artistas = self._reales_recientes()
-        claves |= {c["clave"] for c in ya if c.get("clave")}
+        claves |= {c["clave"] for c in ya if c.get("clave")} | self.alm.claves_recientes()
         lib = reales.Biblioteca(self.cfg).actualizar(a["carpetas"]) if a["carpetas"] else []
         x = None
         if not lib or self.azar.random() * 100 < a["pct_youtube"]:

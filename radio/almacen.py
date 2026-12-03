@@ -80,6 +80,13 @@ class Almacen:
                  json.dumps(info or {}, ensure_ascii=False), ahora, caduca))
         return pid
 
+    def claves_recientes(self, n: int = 300) -> set[str]:
+        """Claves (sha o yt:id) de las canciones reales emitidas hace poco o en cola."""
+        filas = self._filas("SELECT json_extract(p.info,'$.clave') k FROM emisiones e JOIN piezas p ON p.id=e.pieza "
+                            "WHERE p.tipo='cancion' ORDER BY e.id DESC LIMIT ?", n)
+        filas += self._filas("SELECT json_extract(info,'$.clave') k FROM piezas WHERE estado='lista'")
+        return {f["k"] for f in filas if f["k"]}
+
     def cola(self) -> list[dict]:
         return self._filas("SELECT * FROM piezas WHERE estado='lista' AND (caduca IS NULL OR caduca>?) ORDER BY orden",
                            time.time())

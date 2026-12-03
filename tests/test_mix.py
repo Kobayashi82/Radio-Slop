@@ -66,8 +66,8 @@ def mixp(tmp_path):
     p.db.close()
 
 
-def _tono(ruta, segundos=100):
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency=440:duration={segundos}",
+def _tono(ruta, segundos=100, hz=440):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={hz}:duration={segundos}",
                     "-ar", "44100", str(ruta)], check=True)
 
 
@@ -112,3 +112,26 @@ def test_sin_letra_pide_trabajo_y_luego_sigue_sin_ella(mixp, tmp_path):
     mixp.preparar_reales(final=True)  # el trabajo no la ha sacado: sale sin subtítulos
     assert mixp.trabajos_letras() == []
     assert json.loads((mixp.taller / "b2" / "cancion0.json").read_text(encoding="utf-8"))["subtitulos"] == []
+
+
+def test_cola_vacia_de_mix_tira_de_la_biblioteca(tmp_path):
+    from radio.almacen import Almacen
+    from radio.emisor import Emisor
+
+    musica = tmp_path / "musica"
+    musica.mkdir()
+    for n, hz in (("a", 440), ("b", 550)):
+        _tono(musica / f"{n}.mp3", 95, hz)
+    c = Config(datos=tmp_path / "d", letras_datos=tmp_path / "letras").emisora("mix")
+    ajustes.guardar(c, {**ajustes.leer(c), "carpetas": [str(musica)]})
+    alm = Almacen(c.datos)
+    e = Emisor(alm, c)
+    try:
+        uno = e._cargar()
+        alm.terminar(alm.empezar(uno.pieza, False))
+        dos = e._cargar()
+        assert uno.pieza["tipo"] == dos.pieza["tipo"] == "cancion"
+        assert {uno.pieza["titulo"], dos.pieza["titulo"]} == {"a", "b"}  # la segunda no repite la primera
+        assert json.loads(dos.pieza["info"])["fuente"] == "biblioteca"
+    finally:
+        alm.cerrar()

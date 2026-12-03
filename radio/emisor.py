@@ -3,8 +3,10 @@ import asyncio
 import collections
 import json
 import logging
+import random
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 
@@ -89,6 +91,8 @@ class Canal:
                 yield antes, fin, pag
                 antes = fin
 
+
+RUIDO = np.random.default_rng()
 
 class Emisor:
     def __init__(self, almacen: Almacen, cfg: Config):
@@ -212,6 +216,9 @@ class Emisor:
             if p := self._cuna():
                 return p
             sig = self.almacen.siguiente(self.cfg.sin_repetir)
+            # Mix sin cola: antes que repetir, una de las carpetas del oyente.
+            if (not sig or sig[1]) and getattr(self.cfg.i, "MUSICA_REAL", False) and self._relleno():
+                continue
             if not sig:
                 return None
             pieza, rep = sig
@@ -225,6 +232,31 @@ class Emisor:
                 continue
             return Pista(pieza, datos, recorte, REPETIDA if rep else NUEVA)
         return None
+
+    def _relleno(self) -> bool:
+        """Pone en la cola una canción de la biblioteca que no haya sonado hace poco. Dice si lo ha hecho."""
+        from . import ajustes, reales
+
+        try:
+            carpetas = ajustes.leer(self.cfg)["carpetas"]
+            if not carpetas:
+                return False
+            c = reales.elegir_de_biblioteca(reales.Biblioteca(self.cfg).actualizar(carpetas), self.almacen.claves_recientes(),
+                                            random.Random())
+            if not c:
+                return False
+            ruta = Path(c["ruta"])
+            dur, gan = audio.medir(ruta, "cancion")
+            hecha = reales.letra_hecha(self.cfg, c["sha"])
+            letra = reales.texto_de(hecha)
+            self.almacen.anadir(ruta, "cancion", c["title"], dur, gan, {
+                "subtitulos": reales.subtitulos(hecha), "letra": "" if letra == "[Instrumental]" else letra, "estilo": c["genre"],
+                "genero": "@real", "artista": c["artist"], "fuente": "biblioteca", "clave": c["sha"], "relleno": True})
+            log.info("Cola vacía (%s): de relleno, %s - %s", self.cfg.idioma, c["artist"], c["title"])
+            return True
+        except Exception:
+            log.exception("No se puede poner una canción de relleno")
+            return False
 
     def _cuna(self) -> Pista | None:
         """Una coletilla detrás de una canción, de vez en cuando."""
@@ -357,7 +389,9 @@ class Emisor:
                     self._estrenar(proxima)  # da por terminada la anterior
                     act, proxima = proxima, None
 
-            mezcla = act.leer(BLOQUE) if act else np.zeros((BLOQUE, 2), np.float32)
+            # Sin nada que sonar, un ruido inaudible (-80 dB): el silencio puro en Opus ocupa tan poco que el navegador
+            # tarda minutos en reunir lo que necesita para empezar, y luego va con todo ese retraso.
+            mezcla = act.leer(BLOQUE) if act else (RUIDO.standard_normal((BLOQUE, 2)) * 1e-4).astype(np.float32)
             if not act and pausa > 0:
                 pausa -= BLOQUE
             if saliente:

@@ -1,4 +1,5 @@
 """Configuración: valores por defecto, que config.toml (si existe) puede cambiar."""
+import json
 import tomllib
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
@@ -51,7 +52,13 @@ class Config:
 
     @property
     def i(self):
-        """El paquete del idioma de esta emisora."""
+        """El paquete del idioma de esta emisora. En Mix, el de los locutores elegidos en la web."""
+        x = idiomas.cargar(self.idioma)
+        return x.VOCES.get(_voces(self.datos / "ajustes.json"), x) if hasattr(x, "VOCES") else x
+
+    @property
+    def web(self):
+        """El de la página, que no cambia con los locutores."""
         return idiomas.cargar(self.idioma)
 
     def emisora(self, idioma: str) -> "Config":
@@ -60,6 +67,22 @@ class Config:
 
     def emisoras(self) -> list["Config"]:
         return [self.emisora(x) for x in idiomas.TODOS]
+
+
+_leidas: dict[Path, tuple[float, str]] = {}
+
+
+def _voces(ruta: Path) -> str:
+    """El idioma de los locutores guardado en ajustes.json (se mira a menudo: solo se vuelve a leer si ha cambiado)."""
+    try:
+        t = ruta.stat().st_mtime_ns
+        if (x := _leidas.get(ruta)) and x[0] == t:
+            return x[1]
+        v = json.loads(ruta.read_text(encoding="utf-8")).get("voces", "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    _leidas[ruta] = (t, v)
+    return v
 
 
 def cargar(ruta: Path = RAIZ / "config.toml") -> Config:

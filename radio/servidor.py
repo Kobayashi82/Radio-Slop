@@ -150,7 +150,7 @@ def crear(cfg: Config) -> FastAPI:
 
     @app.get("/api/generos")
     def generos(l: str = ""):
-        return sorted(({"id": g["nombre"], "nombre": ajustes.mayuscula(ajustes.nombre(de(l).cfg, g["nombre"]))} for g in GENEROS), key=lambda x: x["nombre"])
+        return sorted(({"id": g["nombre"], "nombre": ajustes.mayuscula(ajustes.nombre(de(l).cfg, g["nombre"], True))} for g in GENEROS), key=lambda x: x["nombre"])
 
     def ip_de(r: Request) -> str:
         ip = r.client.host if r.client else "?"
@@ -276,7 +276,7 @@ def crear(cfg: Config) -> FastAPI:
     def pieza(pid: str):
         p, e = ya_emitida(pid)
         info = json.loads(p["info"])
-        return {**publica(p), "idioma": e.cfg.idioma, "audio": p["estado"] == "emitida", "letra": info.get("letra", ""), "genero": ajustes.nombre(e.cfg, info.get("genero", "")),
+        return {**publica(p), "idioma": e.cfg.idioma, "audio": p["estado"] == "emitida", "letra": info.get("letra", ""), "genero": ajustes.nombre(e.cfg, info.get("genero", ""), True),
                 "subtitulos": info.get("subtitulos", [])}
 
     @app.get("/audio/{pid}")

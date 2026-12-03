@@ -1,3 +1,4 @@
+import json
 import random
 import threading
 
@@ -410,3 +411,44 @@ def test_peticion_con_estilo_elegido_dice_ese():
     p = {"tema_en": "una mujer albañil", "estilo": "", "elegido": "balada de piano"}
     assert "balada de piano" in es.hechos_peticion("Drayana", p, True) and "balada de piano" in en.hechos_peticion("D", p, True)
     assert "upbeat" in en.hechos_peticion("D", {**p, "elegido": "", "estilo": "upbeat pop"}, True)
+
+
+def test_mix_cambia_el_idioma_de_los_locutores(tmp_path, monkeypatch):
+    from radio import ajustes
+    from radio.idiomas import mix, mix_es
+    p = Productor(Config(datos=tmp_path / "data").emisora("mix"))
+    monkeypatch.setattr("radio.audio.a_mp3", lambda f: f)
+    monkeypatch.setattr("radio.audio.medir", lambda f, t: (100.0, 0.0) if f.exists() else (_ for _ in ()).throw(OSError()))
+    monkeypatch.setattr("radio.productor.ejecutar", falso_ejecutar())
+    monkeypatch.setattr("radio.productor.guionista.charla", lambda m, plan, *a: [turno("Hola", voz=plan["voces"][0])])
+    try:
+        assert p.cfg.i is mix and ajustes.leer(p.cfg)["voces"] == "en"
+        bloque(p, None, "Una")
+        sigue(p)
+        bloque(p, "Una", "Dos")
+        antes = [x["id"] for x in p.alm.cola()]
+        ajustes.guardar(p.cfg, {**ajustes.leer(p.cfg), "voces": "es"})
+        assert p.cfg.i is mix_es and p.cfg.web is mix
+        # La página sigue en inglés; los medios, los del idioma en que hablan.
+        web = ajustes.para_web(p.cfg)
+        assert web["voces"] == "es" and "Video games" in [t["nombre"] for t in web["temas"]]
+        assert {m["id"] for m in web["medios"]} == set(mix_es.FUENTES)
+        p.al_dia()
+        b1, b2 = p._bloques("ORDER BY n")
+        assert b1["estado"] == "musicado" and b1["guion"]["republicar"] and b2["estado"] == "escrito" and b2["guion"]["rehablar"]
+        p.al_dia()  # no se marca dos veces
+        p.escribir(None, 0)
+        sigue(p)
+        cola = p.alm.cola()
+        # La charla vieja, en su sitio y con la otra voz; las canciones, las mismas.
+        assert [x["id"] for x in cola][:2] == antes and [x["tipo"] for x in cola] == ["locucion", "cancion", "locucion", "cancion"]
+        for c in (x for x in cola if x["tipo"] == "locucion"):
+            info = json.loads(c["info"])
+            assert info["idioma"] == "es" and info["voces"] == ["aliya"] and c["titulo"].startswith("Aliya")
+        assert all(b["estado"] == "publicado" and "rehablar" not in b["guion"] for b in p._bloques(""))
+        # Las canciones de IA, casi siempre en inglés.
+        lenguas = [p._lengua() for _ in range(300)]
+        assert 0.6 < lenguas.count("en") / 300 < 0.95 and set(lenguas) == {"en", "es"}
+    finally:
+        p.alm.cerrar()
+        p.db.close()

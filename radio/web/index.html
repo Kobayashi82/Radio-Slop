@@ -521,9 +521,9 @@ async function gustos() {
     const reales = a.real ? [seccion('hosts', T.hosts, voces()), seccion('reales', T.reales, texto('g-carpetas', T.carpetas, a.carpetas, 'D:\\Music'), pct('g-ia', T.pctIa, a.pct_ia), pct('g-yt', T.pctYt, a.pct_youtube))] : [];
     if (a.real) { reales[0].querySelector('small').textContent = { en: 'English', es: 'Spanish' }[a.voces] ?? ''; reales[1].querySelector('small').textContent = a.carpetas.length + ' ' + T.nCarpetas; }
     $('gustos').replaceChildren(...reales,
+      seccion('estilos', T.musica, ...Object.entries(a.grupos).map(([g, n]) => chips('estilos', a.estilos.filter((x) => x.grupo === g), n)), texto('g-propios', T.misEstilos, a.propios, T.ejEstilos)),
       seccion('temas', T.temas, chips('temas', a.temas), texto('g-temas', T.misTemas, a.mis_temas, T.ejTemas)),
       seccion('medios', T.medios, chips('medios', a.medios), texto('g-medios', T.misMedios, a.mis_medios, 'https://example.com/feed')),
-      seccion('estilos', T.musica, ...Object.entries(a.grupos).map(([g, n]) => chips('estilos', a.estilos.filter((x) => x.grupo === g), n)), texto('g-propios', T.misEstilos, a.propios, T.ejEstilos)),
       espacio, d);
     if (app) { const b = nodo('button', '', T.direccion); b.type = 'button'; b.onclick = () => app.direccion(); $('gustos').append(b); }
     cuenta();

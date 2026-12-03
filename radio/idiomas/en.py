@@ -4,7 +4,7 @@ import re
 CODIGO, OTRO, WIKI = "en", "es", "en.wikipedia.org"
 LOCUTORES = ("nina", "jon")
 CORRIGE = False  # el modelo comete faltas: se repasa lo que escribe y se elige entre varias letras
-TRADUCE = False  # hay medios en otro idioma
+TRADUCE = True  # hay medios en otro idioma (las peticiones buscan también en los españoles)
 RARA = 1.5  # frecuencia por debajo de la cual una palabra no existe
 MINIMO: dict[str, float] = {}
 PIDE_OTRO = re.compile(r"\b(español|castellano|spanish)\b", re.I)
@@ -260,7 +260,7 @@ def escoger(noticias, tema):
 def resumen(noticia):
     return ("You are a researcher. You only say what the text says.",
             "Extract 4 or 5 concrete facts, the funniest and most telling ones, one short sentence each. The first must say who did what, for "
-               "someone who knows nothing. Make clear who says it when it is an opinion or an accusation. Figures in digits.\n\n"
+               "someone who knows nothing. Make clear who says it when it is an opinion or an accusation. Figures in digits. title: the headline in English (the same, if it already is).\n\n"
                f"{noticia['titulo']}\n{noticia['texto'][:6000]}")
 
 

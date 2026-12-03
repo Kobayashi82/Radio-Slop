@@ -72,21 +72,21 @@
   #votos { position: absolute; right: 10px; bottom: 3px; display: flex; gap: 2px; }
   @media (max-width: 560px) { .mando { padding-bottom: 28px; } }
   #votos[hidden], #votos button[hidden] { display: none; }
-  #lacola { max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; padding: 8px 20px 14px; border-top: 1px solid var(--linea); scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
-  #lacola h3 { margin: 10px 0 2px; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
-  #lacola ul { margin: 0; padding: 0; list-style: none; }
-  #lacola li { display: flex; gap: 14px; padding: 6px 0; }
-  #lacola li > b { flex: none; min-width: 3.2em; font-weight: 400; color: var(--suave); font-variant-numeric: tabular-nums; }
-  #lacola li > span { min-width: 0; overflow-wrap: anywhere; }
-  #lacola small { color: var(--suave); }
-  #lacola p { margin: 4px 0; color: var(--suave); }
-  #lacola li.bloque { justify-content: space-between; }
-  #lacola ul + h3, #lacola p + h3 { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linea); }
-  #lacola h3 .fase { margin-left: 6px; letter-spacing: 0; text-transform: none; font-weight: 400; vertical-align: 1px; }
-  #lacola .fase { flex: none; align-self: flex-start; font-style: normal; font-size: .72rem; color: var(--suave); border: 1px solid var(--linea); border-radius: 5px; padding: 0 6px; white-space: nowrap; }
+  .lista { max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; padding: 8px 20px 14px; border-top: 1px solid var(--linea); scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  .lista h3 { margin: 10px 0 2px; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
+  .lista ul { margin: 0; padding: 0; list-style: none; }
+  .lista li { display: flex; gap: 14px; padding: 6px 0; }
+  .lista li > b { flex: none; min-width: 3.2em; font-weight: 400; color: var(--suave); font-variant-numeric: tabular-nums; }
+  .lista li > span { min-width: 0; overflow-wrap: anywhere; }
+  .lista small { color: var(--suave); }
+  .lista p { margin: 4px 0; color: var(--suave); }
+  .lista li.bloque { justify-content: space-between; }
+  .lista h3 .fase { margin-left: 6px; letter-spacing: 0; text-transform: none; font-weight: 400; vertical-align: 1px; }
+  .lista .fase { flex: none; align-self: flex-start; font-style: normal; font-size: .72rem; color: var(--suave); border: 1px solid var(--linea); border-radius: 5px; padding: 0 6px; white-space: nowrap; }
   #votos button { width: 20px; height: 20px; padding: 3px; border: 0; background: none; color: var(--suave); opacity: .5; cursor: pointer; }
   @media (hover: hover) { #votos button:hover { opacity: 1; color: var(--acento); } }
   #votos button[aria-pressed=true] { opacity: 1; color: var(--acento); }
+  #votos button[aria-expanded=true] { opacity: 1; color: var(--acento); }
   #votos button:focus-visible { outline-width: 1px; outline-offset: 0; }
   #votos svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
   #votos button[aria-pressed=true] svg { fill: currentColor; }
@@ -162,7 +162,8 @@
       <button id="ajustar" class="boton" data-a="ajustes" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="gustos" hidden><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button></div>
       <div id="votos"><button id="si" data-a="si" aria-label="Like" title="Like" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 10.5v9H4v-9zM7 10.5l4-7c1.6 0 2.4 1.1 2.1 2.6l-.6 3.4h5.4c1.4 0 2.3 1.2 2 2.5l-1.3 5.8c-.2 1-1.1 1.7-2.1 1.7H7"/></svg></button>
       <button id="no" data-a="no" aria-label="Dislike" title="Dislike" aria-pressed="false"><svg viewBox="0 0 24 24"><g transform="rotate(180 12 12)"><path d="M7 10.5v9H4v-9zM7 10.5l4-7c1.6 0 2.4 1.1 2.1 2.6l-.6 3.4h5.4c1.4 0 2.3 1.2 2 2.5l-1.3 5.8c-.2 1-1.1 1.7-2.1 1.7H7"/></g></svg></button>
-      <button id="cola" data-a="lacola" aria-label="Queue" title="Queue" aria-expanded="false" aria-controls="lacola" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 6h12M3 11h12M3 16h7M15 14l5 3.5-5 3.5z"/></svg></button></div>
+      <button id="cola" data-a="viene" aria-label="Up next" title="Up next" aria-expanded="false" aria-controls="lacola"><svg viewBox="0 0 24 24"><path d="M3 6h12M3 11h12M3 16h7M15 14l5 3.5-5 3.5z"/></svg></button>
+      <button id="hace" data-a="haciendo" aria-label="Being made" title="Being made" aria-expanded="false" aria-controls="lahace"><svg viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></svg></button></div>
     </div>
     <form id="forma" class="panel" hidden>
       <div class="campo"><span id="l-tema" data-t="que">What should we talk or sing about?</span><textarea aria-labelledby="l-tema" data-p="ejemplo" id="f-tema" maxlength="160" rows="2" required placeholder="A topic, some news, a song about my cat…"></textarea></div>
@@ -173,15 +174,16 @@
     <form id="gustos" class="panel" hidden></form>
     <div id="completo" tabindex="0" hidden></div>
     <ul id="hist" tabindex="0" hidden></ul>
-    <div id="lacola" tabindex="0" hidden></div>
+    <div id="lacola" class="lista" tabindex="0" hidden></div>
+    <div id="lahace" class="lista" tabindex="0" hidden></div>
   </div>
   <section id="sec-fuentes" hidden><h2 data-t="fuentes">Sources</h2><ul id="fuentes"></ul></section>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 const TEXTOS = {
-  en: { lema: 'Nobody at the microphone. Everything made by AI.', quitar: 'Unmute', silenciar: 'Mute', volumen: 'Volume', directo: 'Live', completo: 'Full text', letra: 'Full lyrics', ver: 'Show ', pedir: 'Make a request', historia: 'History', ajustes: 'Settings', si: 'Like', no: 'Dislike', que: 'What should we talk or sing about?', ejemplo: 'A topic, some news, a song about my cat…', quieres: 'What you want', encaje: 'Whatever fits best', charla: 'Just talk about it, no song', estilo: 'A song in the style of…', apodo: 'Your nickname (optional)', enviar: 'Send', fuentes: 'Sources', cancion: 'Song', locucion: 'On the mic', cuna: 'Jingle', escuchar: 'Listen', parar: 'Stop', conectando: 'Connecting…', cortada: 'Connection lost. Reconnecting…', entrar: 'You need to sign in again.', muda: 'Press play to listen.', pulsa: 'Press play to listen.', cargando: 'Loading…', dormida: 'Disconnected after a while on mute. Press play.', nada: 'Nothing to play yet. The first block takes a few minutes', preparando: 'Preparing the show…', apagada: 'The station is off', repetida: ' (repeat)', tope: 'Maximum space in GB (both stations)', espacio: 'Space', de: ' of ', temas: 'Topics', misTemas: 'Your own topics, one per line', ejTemas: 'retro computers', medios: 'Sources', misMedios: 'Your own RSS feeds, one per line', musica: 'Music', misEstilos: 'Your own styles, one per line', ejEstilos: 'celtic folk, fiddle, flute, warm female vocal', direccion: 'Change the station address', guardado: 'Saved. You will notice it from the next batch.', algo: 'Keep at least one topic and one style.', noGuarda: 'Could not save.', noEnvia: 'Could not send it.', cambiar: 'Station', fecha: 'en-GB', reales: 'Real music', carpetas: 'Music folders on this PC, one per line', nCarpetas: 'folders', pctIa: 'AI-made songs (%)', pctYt: 'Of the real ones, found on YouTube (%)', por: ' · ', lacola: 'Queue', viene: 'Up next', haciendo: 'Being made', colaVacia: 'Nothing queued yet.', fases: { planeado: 'writing', escrito: 'preparing songs', musicado: 'recording voices', locutado: 'almost ready' }, espera: 'waiting', moldes: { noticia: 'News', debate: 'Talk', pensamiento: 'Thought', enlace: 'Between songs', peticion: 'Request' } },
-  es: { lema: 'Nadie al micrófono. Todo hecho por IA.', quitar: 'Quitar el silencio', silenciar: 'Silenciar', volumen: 'Volumen', directo: 'En directo', completo: 'Texto completo', letra: 'Letra completa', ver: 'Ver ', pedir: 'Pedir algo', historia: 'Lo que ha sonado', ajustes: 'Ajustes', si: 'Me gusta', no: 'No me gusta', que: '¿De qué hablamos o cantamos?', ejemplo: 'Un tema, una noticia, una canción sobre mi gato…', quieres: 'Qué quieres', encaje: 'Lo que mejor encaje', charla: 'Solo que lo habléis, sin canción', estilo: 'Una canción de estilo…', apodo: 'Tu apodo (opcional)', enviar: 'Enviar', fuentes: 'Fuentes', cancion: 'Canción', locucion: 'Al micro', cuna: 'Sintonía', escuchar: 'Escuchar', parar: 'Parar', conectando: 'Conectando…', cortada: 'Se ha cortado. Reconectando…', entrar: 'Hay que volver a entrar.', muda: 'Pulsa play para escuchar.', pulsa: 'Pulsa play para escuchar.', cargando: 'Cargando…', dormida: 'Desconectada tras un rato en silencio. Pulsa play.', nada: 'Aún no hay nada que emitir. El primer bloque tarda unos minutos', preparando: 'Preparando el programa…', apagada: 'La emisora está apagada', repetida: ' (repetida)', tope: 'Espacio máximo en GB (las dos emisoras)', espacio: 'Espacio', de: ' de ', temas: 'Temas', misTemas: 'Temas tuyos, uno por línea', ejTemas: 'ordenadores antiguos', medios: 'Medios', misMedios: 'RSS tuyos, uno por línea', musica: 'Música', misEstilos: 'Estilos tuyos, uno por línea', ejEstilos: 'folk celta, violín, flauta, voz femenina cálida', direccion: 'Cambiar la dirección de la radio', guardado: 'Guardado. Se notará a partir del próximo lote.', algo: 'Deja al menos un tema y un estilo.', noGuarda: 'No se ha podido guardar.', noEnvia: 'No se ha podido enviar.', cambiar: 'Emisora', fecha: 'es-ES', lacola: 'Cola', viene: 'Lo que viene', haciendo: 'Preparándose', colaVacia: 'Aún no hay nada en cola.', fases: { planeado: 'escribiendo', escrito: 'preparando canciones', musicado: 'grabando voces', locutado: 'casi lista' }, espera: 'en espera', moldes: { noticia: 'Noticia', debate: 'Charla', pensamiento: 'Reflexión', enlace: 'Entre canciones', peticion: 'Petición' } },
+  en: { lema: 'Nobody at the microphone. Everything made by AI.', quitar: 'Unmute', silenciar: 'Mute', volumen: 'Volume', directo: 'Live', completo: 'Full text', letra: 'Full lyrics', ver: 'Show ', pedir: 'Make a request', historia: 'History', ajustes: 'Settings', si: 'Like', no: 'Dislike', que: 'What should we talk or sing about?', ejemplo: 'A topic, some news, a song about my cat…', quieres: 'What you want', encaje: 'Whatever fits best', charla: 'Just talk about it, no song', estilo: 'A song in the style of…', apodo: 'Your nickname (optional)', enviar: 'Send', fuentes: 'Sources', cancion: 'Song', locucion: 'On the mic', cuna: 'Jingle', escuchar: 'Listen', parar: 'Stop', conectando: 'Connecting…', cortada: 'Connection lost. Reconnecting…', entrar: 'You need to sign in again.', muda: 'Press play to listen.', pulsa: 'Press play to listen.', cargando: 'Loading…', dormida: 'Disconnected after a while on mute. Press play.', nada: 'Nothing to play yet. The first block takes a few minutes', preparando: 'Preparing the show…', apagada: 'The station is off', repetida: ' (repeat)', tope: 'Maximum space in GB (both stations)', espacio: 'Space', de: ' of ', temas: 'Topics', misTemas: 'Your own topics, one per line', ejTemas: 'retro computers', medios: 'Sources', misMedios: 'Your own RSS feeds, one per line', musica: 'Music', misEstilos: 'Your own styles, one per line', ejEstilos: 'celtic folk, fiddle, flute, warm female vocal', direccion: 'Change the station address', guardado: 'Saved. You will notice it from the next batch.', algo: 'Keep at least one topic and one style.', noGuarda: 'Could not save.', noEnvia: 'Could not send it.', cambiar: 'Station', fecha: 'en-GB', reales: 'Real music', carpetas: 'Music folders on this PC, one per line', nCarpetas: 'folders', pctIa: 'AI-made songs (%)', pctYt: 'Of the real ones, found on YouTube (%)', por: ' · ', lacola: 'Queue', viene: 'Up next', haciendo: 'Being made', colaVacia: 'Nothing queued yet.', fases: { planeado: 'writing', escrito: 'preparing songs', musicado: 'recording voices', locutado: 'almost ready' }, espera: 'waiting', nadaHaciendo: 'Nothing being made right now.', moldes: { noticia: 'News', debate: 'Talk', pensamiento: 'Thought', enlace: 'Between songs', peticion: 'Request' } },
+  es: { lema: 'Nadie al micrófono. Todo hecho por IA.', quitar: 'Quitar el silencio', silenciar: 'Silenciar', volumen: 'Volumen', directo: 'En directo', completo: 'Texto completo', letra: 'Letra completa', ver: 'Ver ', pedir: 'Pedir algo', historia: 'Lo que ha sonado', ajustes: 'Ajustes', si: 'Me gusta', no: 'No me gusta', que: '¿De qué hablamos o cantamos?', ejemplo: 'Un tema, una noticia, una canción sobre mi gato…', quieres: 'Qué quieres', encaje: 'Lo que mejor encaje', charla: 'Solo que lo habléis, sin canción', estilo: 'Una canción de estilo…', apodo: 'Tu apodo (opcional)', enviar: 'Enviar', fuentes: 'Fuentes', cancion: 'Canción', locucion: 'Al micro', cuna: 'Sintonía', escuchar: 'Escuchar', parar: 'Parar', conectando: 'Conectando…', cortada: 'Se ha cortado. Reconectando…', entrar: 'Hay que volver a entrar.', muda: 'Pulsa play para escuchar.', pulsa: 'Pulsa play para escuchar.', cargando: 'Cargando…', dormida: 'Desconectada tras un rato en silencio. Pulsa play.', nada: 'Aún no hay nada que emitir. El primer bloque tarda unos minutos', preparando: 'Preparando el programa…', apagada: 'La emisora está apagada', repetida: ' (repetida)', tope: 'Espacio máximo en GB (las dos emisoras)', espacio: 'Espacio', de: ' de ', temas: 'Temas', misTemas: 'Temas tuyos, uno por línea', ejTemas: 'ordenadores antiguos', medios: 'Medios', misMedios: 'RSS tuyos, uno por línea', musica: 'Música', misEstilos: 'Estilos tuyos, uno por línea', ejEstilos: 'folk celta, violín, flauta, voz femenina cálida', direccion: 'Cambiar la dirección de la radio', guardado: 'Guardado. Se notará a partir del próximo lote.', algo: 'Deja al menos un tema y un estilo.', noGuarda: 'No se ha podido guardar.', noEnvia: 'No se ha podido enviar.', cambiar: 'Emisora', fecha: 'es-ES', lacola: 'Cola', viene: 'Lo que viene', haciendo: 'Preparándose', colaVacia: 'Aún no hay nada en cola.', fases: { planeado: 'escribiendo', escrito: 'preparando canciones', musicado: 'grabando voces', locutado: 'casi lista' }, espera: 'en espera', nadaHaciendo: 'Ahora no se está preparando nada.', moldes: { noticia: 'Noticia', debate: 'Charla', pensamiento: 'Reflexión', enlace: 'Entre canciones', peticion: 'Petición' } },
 };
 TEXTOS.mix = { ...TEXTOS.en, lema: 'Real songs, picked by AI hosts. Your music and whatever they dig up.', que: 'What should we play or talk about?', ejemplo: 'Skinny Love by Bon Iver, something by Low Roar, a song about my cat…' };
 // El idioma: el de la dirección, el elegido antes o el del navegador. Una app antigua solo tiene la emisora inglesa.
@@ -325,7 +327,7 @@ function texto(x) {
   caja.hidden = !subs.length || abierto !== 'ver';
 }
 // Los cuatro botones abren un panel cada uno; se recuerda el último (menos el de pedir).
-const PANELES = { ver: 'completo', pedir: 'forma', historia: 'hist', ajustar: 'gustos', cola: 'lacola' };
+const PANELES = { ver: 'completo', pedir: 'forma', historia: 'hist', ajustar: 'gustos', cola: 'lacola', hace: 'lahace' };
 let abierto = '';
 function panel(b) {
   abierto = b; marcada = null;
@@ -337,8 +339,8 @@ function panel(b) {
 }
 for (const x of ['ver', 'historia']) $(x).onclick = () => panel(abierto === x ? '' : x);
 // La cola: lo que viene y lo que se está preparando, al día mientras está abierta.
-$('cola').onclick = () => { panel(abierto === 'cola' ? '' : 'cola'); if (abierto === 'cola') cola(); };
-setInterval(() => { if (abierto === 'cola') cola(); }, 5000);
+for (const x of ['cola', 'hace']) $(x).onclick = () => { panel(abierto === x ? '' : x); cola(); };
+setInterval(() => { if (abierto === 'cola' || abierto === 'hace') cola(); }, 5000);
 const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 async function cola() {
   try {
@@ -369,8 +371,8 @@ async function cola() {
     // Todo el lote va por la misma fase: se dice una vez, junto al título.
     const titulo = n('h3', T.haciendo);
     if (una) titulo.append(' ', n('em', T.fases[fases[0]] || fases[0], 'fase'));
-    $('lacola').replaceChildren(n('h3', T.viene), c.cola.length ? viene : n('p', T.colaVacia),
-      ...(c.haciendo.length || c.peticiones.length ? [titulo, hace] : []));
+    $('lacola').replaceChildren(n('h3', T.viene), c.cola.length ? viene : n('p', T.colaVacia));
+    $('lahace').replaceChildren(titulo, c.haciendo.length || c.peticiones.length ? hace : n('p', T.nadaHaciendo));
   } catch {}
 }
 let casa = false, vacia = false;
@@ -582,7 +584,7 @@ function cambia(nueva) {
   ficha(null); pon('sub', ''); pon('quien', ''); $('barra').style.width = '0'; $('hist').replaceChildren();
   // Parar el audio anterior no es un corte: que no salte la reconexión.
   if (!app) { const oir = audio.onpause; audio.onpause = null; if (!dormida) conecta(); setTimeout(() => { audio.onpause = oir; }, 500); }
-  pinta(); estado(); historial(); if (abierto === 'ajustar') gustos(); if (abierto === 'pedir') estilos(); if (abierto === 'cola') cola();
+  pinta(); estado(); historial(); if (abierto === 'ajustar') gustos(); if (abierto === 'pedir') estilos(); if (abierto === 'cola' || abierto === 'hace') cola();
 }
 traduce(); if (app?.idioma) app.idioma(L);
 pinta(); ficha(null); estado(); historial(); setInterval(estado, 3000); setInterval(sigue, 100); dibuja(); conecta();

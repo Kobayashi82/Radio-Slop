@@ -357,7 +357,10 @@ class Productor:
                     pet["elegido"] = ajustes.nombre(self.cfg, pet["genero"])
             # El titular y los datos (o el asunto), también en el idioma nuevo: salen en la web y en lo que dicen.
             if nota := plan.get("noticia"):
+                antes = nota["titulo"]
                 nota["titulo"], g["material"] = guionista.resumen(m, nota)
+                if nota["titulo"] == antes:  # el modelo a veces deja el titular como estaba
+                    nota["titulo"] = guionista.traducir(m, antes)
             elif plan.get("asunto"):
                 plan["asunto"] = guionista.traducir(m, plan["asunto"])
             # Sin comentar la canción anterior: en medio de la cola ya no se sabe cuál será.

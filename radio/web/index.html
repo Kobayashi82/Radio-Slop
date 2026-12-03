@@ -81,6 +81,7 @@
   #lacola small { color: var(--suave); }
   #lacola p { margin: 4px 0; color: var(--suave); }
   #lacola li.bloque { justify-content: space-between; }
+  #lacola h3 .fase { margin-left: 6px; letter-spacing: 0; text-transform: none; font-weight: 400; vertical-align: 1px; }
   #lacola .fase { flex: none; align-self: flex-start; font-style: normal; font-size: .72rem; color: var(--suave); border: 1px solid var(--linea); border-radius: 5px; padding: 0 6px; white-space: nowrap; }
   #votos button { width: 20px; height: 20px; padding: 3px; border: 0; background: none; color: var(--suave); opacity: .5; cursor: pointer; }
   @media (hover: hover) { #votos button:hover { opacity: 1; color: var(--acento); } }
@@ -351,15 +352,18 @@ async function cola() {
       li.append(n('b', mmss(x.duracion)), s); viene.append(li);
     }
     // Cada bloque: qué es, sus canciones debajo y, a la derecha, en qué fase va.
-    const hace = n('ul');
+    const hace = n('ul'), fases = [...new Set(c.haciendo.map((b) => b.estado))], una = fases.length === 1;
     for (const b of c.haciendo) {
       const li = n('li', undefined, 'bloque'), s = n('span');
       s.append(n('small', (T.moldes[b.molde] || b.molde) + (b.tema ? ': ' : '')), b.tema);
       for (const k of b.canciones) { s.append(n('br'), n('small', '♪ ' + k.titulo)); s.append(marca(k.origen)); }
-      li.append(s, n('em', T.fases[b.estado] || b.estado, 'fase')); hace.append(li);
+      li.append(s); if (!una) li.append(n('em', T.fases[b.estado] || b.estado, 'fase')); hace.append(li);
     }
+    // Todo el lote va por la misma fase: se dice una vez, junto al título.
+    const titulo = n('h3', T.haciendo);
+    if (una) titulo.append(' ', n('em', T.fases[fases[0]] || fases[0], 'fase'));
     $('lacola').replaceChildren(n('h3', T.viene), c.cola.length ? viene : n('p', T.colaVacia),
-      ...(c.haciendo.length ? [n('h3', T.haciendo), hace] : []));
+      ...(c.haciendo.length ? [titulo, hace] : []));
   } catch {}
 }
 let casa = false, vacia = false;

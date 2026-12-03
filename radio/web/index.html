@@ -56,13 +56,19 @@
   /* El volumen flota encima del altavoz, en el hueco de arriba: no mueve el texto. */
   .altavoz { flex: none; position: relative; display: flex; align-items: center; }
   .altavoz::before { content: ''; position: absolute; left: -8px; right: -60px; top: -34px; height: 34px; }
-  #vol { position: absolute; left: 0; top: -28px; width: 0; margin: 0; opacity: 0; accent-color: var(--acento); transition: width .18s, opacity .18s; }
-  @media (hover: hover) { .altavoz:hover #vol { width: 130px; opacity: 1; } }
-  .altavoz:has(:focus-visible) #vol { width: 130px; opacity: 1; }
-  @media (hover: none) { #vol { display: none; } }
+  .volumen { position: absolute; left: -4px; top: -34px; display: flex; align-items: center; gap: 4px; opacity: 0; pointer-events: none; transition: opacity .18s; }
+  #vol { width: 0; margin: 0; accent-color: var(--acento); transition: width .18s; }
+  #mudo { width: 24px; height: 24px; padding: 3px; border: 0; border-radius: 5px; background: none; color: var(--suave); cursor: pointer; display: grid; place-items: center; }
+  #mudo svg { width: 18px; height: 18px; fill: currentColor; }
+  #mudo[aria-pressed=true] { color: var(--acento); }
+  @media (hover: hover) { #mudo:hover { color: var(--acento); } }
+  @media (hover: hover) { .altavoz:hover .volumen { opacity: 1; pointer-events: auto; } .altavoz:hover #vol { width: 130px; } }
+  .altavoz:has(:focus-visible) .volumen { opacity: 1; pointer-events: auto; }
+  .altavoz:has(:focus-visible) #vol { width: 130px; }
+  @media (hover: none) { .volumen { display: none; } }
   @media (prefers-reduced-motion: reduce) { #vol { transition: none; } }
   .mando { flex-wrap: wrap; row-gap: 14px; }
-  .enapp #vol { display: none; }
+  .enapp .volumen { display: none; }
   #votos { position: absolute; right: 10px; bottom: 3px; display: flex; gap: 2px; }
   @media (max-width: 560px) { .mando { padding-bottom: 28px; } }
   #votos[hidden], #votos button[hidden] { display: none; }
@@ -140,8 +146,7 @@
     <canvas id="onda" width="1520" height="240" aria-hidden="true"></canvas>
     <div class="barra"><i id="barra"></i></div>
     <div class="mando">
-      <div class="altavoz"><button id="play" data-a="quitar" aria-label="Unmute"><svg viewBox="0 0 24 24"><path id="icono"/></svg></button>
-      <input id="vol" type="range" min="0" max="1" step="0.01" value="0.9" data-a="volumen" aria-label="Volume"></div>
+      <div class="altavoz"><button id="play" data-a="escuchar" aria-label="Listen"><svg viewBox="0 0 24 24"><path id="icono"/></svg></button><div class="volumen"><button id="mudo" type="button" data-a="silenciar" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24"><path id="icono-mudo"/></svg></button><input id="vol" type="range" min="0" max="1" step="0.01" value="0.9" data-a="volumen" aria-label="Volume"></div></div>
       <div class="suena">
         <div class="tipo"><span id="tipo" data-t="directo">Live</span><span id="marca" class="marca" hidden></span></div>
         <div class="titulo" id="titulo">Radio Slop</div>
@@ -171,8 +176,8 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const TEXTOS = {
-  en: { lema: 'Nobody at the microphone. Everything made by AI.', quitar: 'Unmute', silenciar: 'Mute', volumen: 'Volume', directo: 'Live', completo: 'Full text', letra: 'Full lyrics', ver: 'Show ', pedir: 'Make a request', historia: 'History', ajustes: 'Settings', si: 'Like', no: 'Dislike', que: 'What should we talk or sing about?', ejemplo: 'A topic, some news, a song about my cat…', quieres: 'What you want', encaje: 'Whatever fits best', charla: 'Just talk about it, no song', estilo: 'A song in the style of…', apodo: 'Your nickname (optional)', enviar: 'Send', fuentes: 'Sources', cancion: 'Song', locucion: 'On the mic', cuna: 'Jingle', escuchar: 'Listen', parar: 'Stop', conectando: 'Connecting…', cortada: 'Connection lost. Reconnecting…', entrar: 'You need to sign in again.', muda: 'Muted. Press the speaker to listen.', pulsa: 'Press the speaker to listen.', cargando: 'Loading…', dormida: 'Disconnected after a while on mute. Press the speaker.', nada: 'Nothing to play yet. The first block takes a few minutes', preparando: 'Preparing the show…', apagada: 'The station is off', repetida: ' (repeat)', tope: 'Maximum space in GB (both stations)', espacio: 'Space', de: ' of ', temas: 'Topics', misTemas: 'Your own topics, one per line', ejTemas: 'retro computers', medios: 'Sources', misMedios: 'Your own RSS feeds, one per line', musica: 'Music', misEstilos: 'Your own styles, one per line', ejEstilos: 'celtic folk, fiddle, flute, warm female vocal', direccion: 'Change the station address', guardado: 'Saved. You will notice it from the next batch.', algo: 'Keep at least one topic and one style.', noGuarda: 'Could not save.', noEnvia: 'Could not send it.', cambiar: 'Station', fecha: 'en-GB', reales: 'Real music', carpetas: 'Music folders on this PC, one per line', nCarpetas: 'folders', pctIa: 'AI-made songs (%)', pctYt: 'Of the real ones, found on YouTube (%)', por: ' · ', lacola: 'Queue', viene: 'Up next', haciendo: 'Being made', colaVacia: 'Nothing queued yet.', titPeticion: 'A listener request', charlaSuelta: 'Between songs', fases: { planeado: 'writing', escrito: 'music', musicado: 'voices', locutado: 'nearly' } },
-  es: { lema: 'Nadie al micrófono. Todo hecho por IA.', quitar: 'Quitar el silencio', silenciar: 'Silenciar', volumen: 'Volumen', directo: 'En directo', completo: 'Texto completo', letra: 'Letra completa', ver: 'Ver ', pedir: 'Pedir algo', historia: 'Lo que ha sonado', ajustes: 'Ajustes', si: 'Me gusta', no: 'No me gusta', que: '¿De qué hablamos o cantamos?', ejemplo: 'Un tema, una noticia, una canción sobre mi gato…', quieres: 'Qué quieres', encaje: 'Lo que mejor encaje', charla: 'Solo que lo habléis, sin canción', estilo: 'Una canción de estilo…', apodo: 'Tu apodo (opcional)', enviar: 'Enviar', fuentes: 'Fuentes', cancion: 'Canción', locucion: 'Al micro', cuna: 'Sintonía', escuchar: 'Escuchar', parar: 'Parar', conectando: 'Conectando…', cortada: 'Se ha cortado. Reconectando…', entrar: 'Hay que volver a entrar.', muda: 'En silencio. Pulsa el altavoz para escuchar.', pulsa: 'Pulsa el altavoz para escuchar.', cargando: 'Cargando…', dormida: 'Desconectada tras un rato en silencio. Pulsa el altavoz.', nada: 'Aún no hay nada que emitir. El primer bloque tarda unos minutos', preparando: 'Preparando el programa…', apagada: 'La emisora está apagada', repetida: ' (repetida)', tope: 'Espacio máximo en GB (las dos emisoras)', espacio: 'Espacio', de: ' de ', temas: 'Temas', misTemas: 'Temas tuyos, uno por línea', ejTemas: 'ordenadores antiguos', medios: 'Medios', misMedios: 'RSS tuyos, uno por línea', musica: 'Música', misEstilos: 'Estilos tuyos, uno por línea', ejEstilos: 'folk celta, violín, flauta, voz femenina cálida', direccion: 'Cambiar la dirección de la radio', guardado: 'Guardado. Se notará a partir del próximo lote.', algo: 'Deja al menos un tema y un estilo.', noGuarda: 'No se ha podido guardar.', noEnvia: 'No se ha podido enviar.', cambiar: 'Emisora', fecha: 'es-ES', lacola: 'Cola', viene: 'Lo que viene', haciendo: 'Preparándose', colaVacia: 'Aún no hay nada en cola.', titPeticion: 'Una petición', charlaSuelta: 'Entre canciones', fases: { planeado: 'texto', escrito: 'música', musicado: 'voces', locutado: 'casi' } },
+  en: { lema: 'Nobody at the microphone. Everything made by AI.', quitar: 'Unmute', silenciar: 'Mute', volumen: 'Volume', directo: 'Live', completo: 'Full text', letra: 'Full lyrics', ver: 'Show ', pedir: 'Make a request', historia: 'History', ajustes: 'Settings', si: 'Like', no: 'Dislike', que: 'What should we talk or sing about?', ejemplo: 'A topic, some news, a song about my cat…', quieres: 'What you want', encaje: 'Whatever fits best', charla: 'Just talk about it, no song', estilo: 'A song in the style of…', apodo: 'Your nickname (optional)', enviar: 'Send', fuentes: 'Sources', cancion: 'Song', locucion: 'On the mic', cuna: 'Jingle', escuchar: 'Listen', parar: 'Stop', conectando: 'Connecting…', cortada: 'Connection lost. Reconnecting…', entrar: 'You need to sign in again.', muda: 'Press play to listen.', pulsa: 'Press play to listen.', cargando: 'Loading…', dormida: 'Disconnected after a while on mute. Press play.', nada: 'Nothing to play yet. The first block takes a few minutes', preparando: 'Preparing the show…', apagada: 'The station is off', repetida: ' (repeat)', tope: 'Maximum space in GB (both stations)', espacio: 'Space', de: ' of ', temas: 'Topics', misTemas: 'Your own topics, one per line', ejTemas: 'retro computers', medios: 'Sources', misMedios: 'Your own RSS feeds, one per line', musica: 'Music', misEstilos: 'Your own styles, one per line', ejEstilos: 'celtic folk, fiddle, flute, warm female vocal', direccion: 'Change the station address', guardado: 'Saved. You will notice it from the next batch.', algo: 'Keep at least one topic and one style.', noGuarda: 'Could not save.', noEnvia: 'Could not send it.', cambiar: 'Station', fecha: 'en-GB', reales: 'Real music', carpetas: 'Music folders on this PC, one per line', nCarpetas: 'folders', pctIa: 'AI-made songs (%)', pctYt: 'Of the real ones, found on YouTube (%)', por: ' · ', lacola: 'Queue', viene: 'Up next', haciendo: 'Being made', colaVacia: 'Nothing queued yet.', titPeticion: 'A listener request', charlaSuelta: 'Between songs', fases: { planeado: 'writing', escrito: 'music', musicado: 'voices', locutado: 'nearly' } },
+  es: { lema: 'Nadie al micrófono. Todo hecho por IA.', quitar: 'Quitar el silencio', silenciar: 'Silenciar', volumen: 'Volumen', directo: 'En directo', completo: 'Texto completo', letra: 'Letra completa', ver: 'Ver ', pedir: 'Pedir algo', historia: 'Lo que ha sonado', ajustes: 'Ajustes', si: 'Me gusta', no: 'No me gusta', que: '¿De qué hablamos o cantamos?', ejemplo: 'Un tema, una noticia, una canción sobre mi gato…', quieres: 'Qué quieres', encaje: 'Lo que mejor encaje', charla: 'Solo que lo habléis, sin canción', estilo: 'Una canción de estilo…', apodo: 'Tu apodo (opcional)', enviar: 'Enviar', fuentes: 'Fuentes', cancion: 'Canción', locucion: 'Al micro', cuna: 'Sintonía', escuchar: 'Escuchar', parar: 'Parar', conectando: 'Conectando…', cortada: 'Se ha cortado. Reconectando…', entrar: 'Hay que volver a entrar.', muda: 'Pulsa play para escuchar.', pulsa: 'Pulsa play para escuchar.', cargando: 'Cargando…', dormida: 'Desconectada tras un rato en silencio. Pulsa play.', nada: 'Aún no hay nada que emitir. El primer bloque tarda unos minutos', preparando: 'Preparando el programa…', apagada: 'La emisora está apagada', repetida: ' (repetida)', tope: 'Espacio máximo en GB (las dos emisoras)', espacio: 'Espacio', de: ' de ', temas: 'Temas', misTemas: 'Temas tuyos, uno por línea', ejTemas: 'ordenadores antiguos', medios: 'Medios', misMedios: 'RSS tuyos, uno por línea', musica: 'Música', misEstilos: 'Estilos tuyos, uno por línea', ejEstilos: 'folk celta, violín, flauta, voz femenina cálida', direccion: 'Cambiar la dirección de la radio', guardado: 'Guardado. Se notará a partir del próximo lote.', algo: 'Deja al menos un tema y un estilo.', noGuarda: 'No se ha podido guardar.', noEnvia: 'No se ha podido enviar.', cambiar: 'Emisora', fecha: 'es-ES', lacola: 'Cola', viene: 'Lo que viene', haciendo: 'Preparándose', colaVacia: 'Aún no hay nada en cola.', titPeticion: 'Una petición', charlaSuelta: 'Entre canciones', fases: { planeado: 'texto', escrito: 'música', musicado: 'voces', locutado: 'casi' } },
 };
 TEXTOS.mix = { ...TEXTOS.en, lema: 'Real songs, picked by AI hosts. Your music and whatever they dig up.' };
 // El idioma: el de la dirección, el elegido antes o el del navegador. Una app antigua solo tiene la emisora inglesa.
@@ -191,6 +196,7 @@ function traduce() {
   for (const b of $('emisoras').querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.e === L);
   $('idioma').disabled = !!app && !app.idioma;
 }
+const SONAR = 'M8 5v14l11-7z', PARAR = 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z';
 const SUENA = 'M4 9v6h4l5 4V5L8 9zM16 8.5a4.5 4.5 0 0 1 0 7v-2.2a2.5 2.5 0 0 0 0-2.6zM16 4.6a8 8 0 0 1 0 14.8v-2.1a6 6 0 0 0 0-10.6z';
 const MUDO = 'M4 9v6h4l5 4V5L8 9zM15.4 9.8l1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.4-2.1 2.1 2.1 2.1-1.4 1.4-2.1-2.1-2.1 2.1-1.4-1.4 2.1-2.1z';
 // Dentro de la app de Android suena ella, no la página.
@@ -205,9 +211,17 @@ const MUTE_MAX = 10 * 60e3;
 audio.volume = 0.9;
 try { audio.volume = $('vol').value = localStorage.getItem('vol') ?? 0.9; } catch {}
 $("vol").onpointerup = () => $("vol").blur();
-$('vol').oninput = () => { audio.volume = +$('vol').value; try { localStorage.setItem('vol', $('vol').value); } catch {} };
+// Mute: sin sonido pero sin cortar el directo (pausa sí lo corta). Mover la barra lo quita.
+let callada = false;
+function calla(si) {
+  callada = si; audio.volume = si ? 0 : +$('vol').value;
+  $('icono-mudo').setAttribute('d', si ? MUDO : SUENA); $('mudo').setAttribute('aria-pressed', si);
+  $('mudo').setAttribute('aria-label', si ? T.quitar : T.silenciar); $('mudo').title = si ? T.quitar : T.silenciar;
+}
+$('mudo').onclick = () => calla(!callada);
+$('vol').oninput = () => { calla(false); try { localStorage.setItem('vol', $('vol').value); } catch {} };
+calla(false);
 
-const SONAR = 'M8 5v14l11-7z', PARAR = 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z';
 function pinta() {
   if (app) {
     const e = app.estado();
@@ -216,10 +230,12 @@ function pinta() {
     $('estado').textContent = { conectando: T.conectando, cortada: T.cortada, entrar: T.entrar }[e] ?? '';
     return;
   }
-  $('icono').setAttribute('d', audio.muted ? MUDO : SUENA);
-  $('play').setAttribute('aria-label', audio.muted ? T.quitar : T.silenciar);
+  // Play/pausa: suena si está conectada, en marcha y con sonido.
+  const suena = !dormida && !audio.paused && !audio.muted;
+  $('icono').setAttribute('d', suena ? PARAR : SONAR);
+  $('play').setAttribute('aria-label', suena ? T.parar : T.escuchar);
   if (dormida) return;
-  if (audio.muted && audio.paused === false) $('estado').textContent = T.muda;
+  if (audio.muted) $('estado').textContent = T.muda;  // aún no ha sonado: el navegador espera un clic
   else if ($('estado').textContent === T.muda) $('estado').textContent = '';
 }
 // La radio va siempre en marcha: cada conexión entra en el directo.
@@ -246,6 +262,11 @@ audio.onerror = () => { const e = audio.error?.code; if (e === 3 || (e === 4 && 
 // Auriculares, teclas o el sistema pueden pausarla: se vuelve al directo.
 audio.onpause = () => { if (!audio.ended && !audio.error) otraVez(); };
 // Mucho rato en silencio: se suelta la conexión, para no tener la emisora trabajando para nadie.
+// Pausa: se suelta la conexión (nada de datos), pero lo que suena y los subtítulos siguen al día.
+function para() {
+  duerme(); $('estado').textContent = '';
+  pinta();
+}
 function duerme() {
   dormida = true; clearTimeout(reintento); base = null;
   audio.pause(); audio.removeAttribute('src'); audio.load();
@@ -268,7 +289,9 @@ function ondas() {
 $('play').onclick = () => {
   if (app) { app.alternar(); pinta(); return; }
   ondas();
-  if (dormida || audio.paused) { audio.muted = false; conecta(); } else audio.muted = !audio.muted;
+  if (!dormida && !audio.paused && !audio.muted) { para(); return; }
+  audio.muted = false;
+  if (dormida || audio.paused) conecta();  // vuelve en directo, no donde se quedó
   pinta();
 };
 if (!app) for (const e of ['pointerdown', 'keydown']) addEventListener(e, ondas, { once: true });

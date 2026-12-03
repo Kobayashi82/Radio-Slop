@@ -30,6 +30,10 @@ def _sha(p: Path) -> str:
     return h.hexdigest()
 
 
+VARIOS = re.compile(r"(?i)varios|various( artists)?|va|varios artistas|compilation")
+INDICE_V = 2  # sube cuando cambia cómo se leen las etiquetas: se vuelven a leer
+
+
 def etiquetas(p: Path) -> dict:
     """Título, artista, álbum y duración con ffprobe."""
     r = subprocess.run(["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", str(p)],
@@ -37,6 +41,8 @@ def etiquetas(p: Path) -> dict:
     f = json.loads(r.stdout or b"{}").get("format", {})
     tags = {k.casefold(): v for k, v in f.get("tags", {}).items()}
     titulo, artista = tags.get("title") or p.stem, tags.get("artist") or tags.get("album_artist") or ""
+    if VARIOS.fullmatch(artista.strip()):  # recopilatorio: el artista de verdad va en el título
+        artista = ""
     if not artista and " - " in titulo:
         artista, titulo = (s.strip() for s in titulo.split(" - ", 1))
     return {"title": titulo.strip(), "artist": artista.strip(), "album": tags.get("album", "").strip(),
@@ -71,10 +77,10 @@ class Biblioteca:
                     try:
                         st = p.stat()
                         e = self.d.get(str(p)) or del_lote.get(str(p))
-                        if not e or e["mtime"] != st.st_mtime or e["size"] != st.st_size or "genre" not in e:
+                        if not e or e["mtime"] != st.st_mtime or e["size"] != st.st_size or e.get("v") != INDICE_V:
                             e = {"mtime": st.st_mtime, "size": st.st_size,
                                  "sha": e["sha"] if e and e["mtime"] == st.st_mtime and e["size"] == st.st_size else _sha(p),
-                                 **etiquetas(p)}
+                                 **etiquetas(p), "v": INDICE_V}
                             cambios += 1
                     except (OSError, ValueError, subprocess.SubprocessError) as ex:
                         log.warning("Biblioteca: %s: %r", p, ex)

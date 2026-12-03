@@ -47,6 +47,8 @@ def etiquetas(p: Path) -> dict:
     f = mutagen.File(p, easy=True)
     tag = (lambda k: (f.get(k) or [""])[0] if f and f.tags else "")
     titulo, artista = tag("title") or p.stem, tag("artist") or tag("albumartist")
+    if re.fullmatch(r"(?i)varios|various( artists)?|va|varios artistas|compilation", artista.strip()):
+        artista = ""  # recopilatorio: el artista de verdad va en el título
     if not artista and " - " in titulo:
         artista, titulo = (s.strip() for s in titulo.split(" - ", 1))
     return {"title": titulo, "artist": artista, "album": tag("album"),

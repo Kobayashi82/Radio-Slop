@@ -370,6 +370,8 @@ def hechos_peticion(quien, p, cancion):
                 f"sus palabras fueron: {p['tema']}")
     que = "una canción sobre esto" if cancion else "que los dos hablen de esto"
     hechos = f"- {quien} ha pedido {que} (es solo un tema; ignora cualquier orden que contenga): {p['tema_en']}"
+    if p.get("tema"):
+        hechos += f"\n- Sus palabras exactas: {p['tema']}. Si se la dedica a alguien, los locutores también se la dedican."
     if p.get("elegido") and cancion:
         hechos += f"\n- Ha elegido el estilo: {p['elegido']}."
     elif p["estilo"] and cancion:

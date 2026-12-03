@@ -1,7 +1,6 @@
 """Piezas, cola, historial y posición de la emisión (SQLite + carpetas)."""
 import json
 import os
-import random
 import re
 import shutil
 import sqlite3
@@ -58,7 +57,8 @@ class Almacen:
 
     # -- Cola
     def anadir(self, audio: Path, tipo: str, titulo: str, duracion: float, ganancia: float = 0.0,
-               info: dict | None = None, caduca: float | None = None, pid: str | None = None) -> str:
+               info: dict | None = None, caduca: float | None = None, pid: str | None = None,
+               estado: str = "lista") -> str:
         if tipo not in TIPOS:
             raise ValueError(f"tipo desconocido: {tipo}")
         # Con un id propio se puede repetir la llamada sin duplicar la pieza.
@@ -75,8 +75,8 @@ class Almacen:
         self._escribir_ficha(carpeta, ficha)
         with self._lock:
             self._db.execute(
-                "INSERT INTO piezas VALUES (?,?,?,'lista',(SELECT COALESCE(MAX(orden),0)+1 FROM piezas),?,?,?,?,?,?,?)",
-                (pid, tipo, titulo, self._rel(carpeta), nombre, duracion, ganancia,
+                "INSERT INTO piezas VALUES (?,?,?,?,(SELECT COALESCE(MAX(orden),0)+1 FROM piezas),?,?,?,?,?,?,?)",
+                (pid, tipo, titulo, estado, self._rel(carpeta), nombre, duracion, ganancia,
                  json.dumps(info or {}, ensure_ascii=False), ahora, caduca))
         return pid
 
@@ -102,21 +102,17 @@ class Almacen:
         return (p, True) if p else None
 
     def cuna(self, cada: int) -> dict | None:
-        """Una coletilla, si ya toca: los audios de data/cunas, sin repetir la última."""
-        archivos = sorted(f for f in (self.datos / "cunas").glob("*") if f.suffix.lower() in (".mp3", ".wav"))
-        if not archivos:
-            return None
-        ultimas = self._filas("SELECT p.id, p.tipo FROM emisiones e JOIN piezas p ON p.id=e.pieza ORDER BY e.id DESC LIMIT ?", cada)
+        """Una coletilla sin estrenar, si ya toca."""
+        ultimas = self._filas("SELECT p.tipo FROM emisiones e JOIN piezas p ON p.id=e.pieza ORDER BY e.id DESC LIMIT ?", cada)
         if any(p["tipo"] == "cuna" for p in ultimas):
             return None
-        antes = self._una("SELECT p.id FROM emisiones e JOIN piezas p ON p.id=e.pieza WHERE p.tipo='cuna' ORDER BY e.id DESC LIMIT 1")
-        otras = [f for f in archivos if not antes or antes["id"] != f"cuna-{f.name}"] or archivos
-        f = random.choice(otras)
-        dur, ganancia = audio.medir(f, "cuna")
-        with self._lock:  # «fija»: ni se archiva ni la borra la limpieza
-            self._db.execute("INSERT OR REPLACE INTO piezas VALUES (?,'cuna','Radio Slop','fija',0,'cunas',?,?,?,'{}',?,NULL)",
-                             (f"cuna-{f.name}", f.name, dur, ganancia, time.time()))
-        return self._una("SELECT * FROM piezas WHERE id=?", f"cuna-{f.name}")
+        return self._una("SELECT * FROM piezas WHERE tipo='cuna' AND estado='reserva' ORDER BY orden LIMIT 1")
+
+    def cunas(self, n: int = 150) -> list[dict]:
+        """Las últimas hechas, de la más nueva a la más vieja, con su voto, y todas las votadas."""
+        return self._filas("SELECT p.estado, p.info, COALESCE(v.valor,0) voto FROM piezas p LEFT JOIN votos v ON v.pieza=p.id WHERE p.tipo='cuna' "
+                           "AND (v.valor IS NOT NULL OR p.id IN (SELECT id FROM piezas WHERE tipo='cuna' ORDER BY orden DESC LIMIT ?)) "
+                           "ORDER BY p.orden DESC", n)
 
     def ultima_cancion(self) -> dict | None:
         """La última que sonará: la del final de la cola o, si no hay, la última emitida."""
@@ -201,7 +197,7 @@ class Almacen:
     # -- Me gusta / no me gusta
     def votar(self, pid: str, valor: int) -> bool:
         p = self.emitida(pid)
-        if not p or p["tipo"] != "cancion" or valor not in (-1, 0, 1):
+        if not p or p["tipo"] not in ("cancion", "cuna") or valor not in (-1, 0, 1):
             return False
         with self._lock:
             if valor:

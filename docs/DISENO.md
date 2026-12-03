@@ -61,8 +61,11 @@ cambia de ánimo cada dos frases.
 
 ## Coletillas
 
-Los audios que haya en `data/cunas` suenan detrás de una canción, con al menos cinco piezas entre una y otra. `uv run python
--m tools.cunas` prepara candidatas en `data/cunas-candidatas`, con una página para oírlas; hay que cerrar antes el productor.
+«Radio Slop» y una frase, distintas cada vez: con cada lote se hacen dos, hasta tener cuatro de reserva (`radio/coletillas.py`).
+Bonsai escribe muchas frases y las puntúa, la voz rota entre las cinco que no son de los locutores, y el fondo es un trozo de
+una pieza instrumental en uno de los estilos encendidos. Suenan una sola vez, detrás de una canción y con al menos cinco
+piezas entre una y otra. Una frase que no gusta no vuelve, ni nada parecido; las que gustan sirven de ejemplo. Si una falla,
+no sale. `uv run python -m tools.cunas` hace muestras.
 
 ## Emisión
 
@@ -94,7 +97,6 @@ Todo lo generado está en `data/`, que no se sube a Git:
 data/cola/                       lo terminado y aún no emitido
 data/emision/2026-12-02/
   212700_locucion_nina-jon/      audio e info.json; la hora es la de emisión
-data/cunas/                      coletillas que suenan
 data/taller/                     copias de trabajo, se borran al publicar
 data/ajustes.json                lo elegido en la web
 data/radio.db                    cola, historial, bloques, peticiones y votos

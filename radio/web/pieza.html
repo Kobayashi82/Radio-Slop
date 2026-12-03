@@ -45,7 +45,7 @@ const el = (t, x) => { const e = document.createElement(t); e.textContent = x; r
   document.title = p.titulo + ' · Radio Slop';
   $('titulo').textContent = p.titulo;
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: p.titulo, artist: 'Radio Slop', artwork: [{ src: '/icono.png', sizes: '512x512', type: 'image/png' }] });
-  $('dato').textContent = [p.tipo === 'cancion' ? 'Song' : 'On the mic', p.genero, Math.floor(p.duracion / 60) + ':' + String(Math.round(p.duracion % 60)).padStart(2, '0')].filter(Boolean).join(' · ');
+  $('dato').textContent = [p.tipo === 'cancion' ? 'Song' : p.tipo === 'cuna' ? 'Jingle' : 'On the mic', p.genero, Math.floor(p.duracion / 60) + ':' + String(Math.round(p.duracion % 60)).padStart(2, '0')].filter(Boolean).join(' · ');
   if (p.audio) { $('audio').src = '/audio/' + p.id; $('descargar').href = '/audio/' + p.id + '?descargar=1'; }
   else { $('audio').hidden = $('descargar').hidden = true; $('dato').textContent += ' · the audio has been deleted to save space'; }
   $('fuentes').append(...(p.fuentes || []).filter((f) => /^https?:\/\//.test(f.url)).map((f) => {

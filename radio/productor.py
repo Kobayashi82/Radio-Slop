@@ -12,7 +12,7 @@ import threading
 import time
 import uuid
 
-from . import ajustes, audio, enciclopedia, guionista, noticias, programador
+from . import ajustes, audio, coletillas, enciclopedia, guionista, noticias, programador
 from .almacen import Almacen
 from .config import Config
 from .peticiones import Peticiones
@@ -172,6 +172,51 @@ class Productor:
                     raise
                 except Exception as e:
                     self._falla(b, f"texto: {e!r}")
+            if cuantos and not self.urgente and not self.cortada:
+                self._idear_coletillas(m)
+
+    # -- Coletillas: van con el lote, pero nunca lo paran
+    def _idear_coletillas(self, m: guionista.Modelo):
+        try:
+            hechas = self.alm.cunas()
+            faltan = self.cfg.cunas_de_reserva - sum(p["estado"] == "reserva" for p in hechas) - len(self._coletillas())
+            if faltan <= 0:
+                return
+            infos = [json.loads(p["info"]) for p in hechas]
+            gustan = [i["frase"] for i, p in zip(infos, hechas) if p["voto"] > 0 and "frase" in i]
+            # Una frase suelta como estilo («warm female vocals») no vale de música de fondo.
+            estilos = [g for g in ajustes.estilos(self.cfg.datos) if not g.get("propio")] or programador.GENEROS
+            for p in coletillas.planear(m, min(2, faltan), [i["frase"] for i in infos if "frase" in i],
+                                        [i["voces"][0] for i in infos if i.get("voces")], estilos, self.azar, gustan):
+                d = self.taller / "coletillas" / uuid.uuid4().hex[:8]
+                d.mkdir(parents=True)
+                (d / "plan.json").write_text(json.dumps(p, ensure_ascii=False), encoding="utf-8")
+        except InterruptedError:
+            raise
+        except Exception as e:
+            log.warning("Sin coletillas: %r", e)
+
+    def _coletillas(self) -> list:
+        """Carpetas de las que están a medias; con una petición entre manos, ninguna."""
+        return [] if self.urgente else sorted(f.parent for f in (self.taller / "coletillas").glob("*/plan.json"))
+
+    def _trabajos_coletilla(self, trabajo, nombre: str) -> list[dict]:
+        return [trabajo(json.loads((d / "plan.json").read_text(encoding="utf-8")), d / nombre) for d in self._coletillas()
+                if not (d / nombre).with_suffix(".json").exists()]
+
+    def _publicar_coletillas(self):
+        for d in self._coletillas():
+            try:
+                p = json.loads((d / "plan.json").read_text(encoding="utf-8"))
+                f = d / "coletilla.mp3"
+                coletillas.montar(d / "voz.wav", d / "musica.mp3", f)
+                dur, gan = audio.medir(f, "cuna")
+                self.alm.anadir(f, "cuna", p["texto"], dur, gan, {"frase": p["frase"], "voces": [p["voz"]], "fondo": p["genero"], "subtitulos": [
+                    [coletillas.ANTES, max(coletillas.ANTES + 1, dur - coletillas.DESPUES), p["texto"], p["voz"]]]}, pid=f"cuna-{d.name}", estado="reserva")
+                log.info("Coletilla de %s: %s", p["voz"], p["texto"])
+            except Exception as e:
+                log.warning("Coletilla %s descartada: %r", d.name, e)
+            shutil.rmtree(d, ignore_errors=True)
 
     def _cancion_anterior(self, b: dict) -> dict | None:
         """La última canción antes de este bloque: la del bloque anterior o, si no hay, la de la cola o la emisión."""
@@ -251,7 +296,7 @@ class Productor:
                     if not self._ruta(b, f"cancion{i}.json").exists()]
 
         for intento in range(2):
-            trabajos = faltan()
+            trabajos = faltan() + ([] if intento else self._trabajos_coletilla(coletillas.trabajo_musica, "musica.mp3"))
             if not trabajos:
                 break
             f = self.taller / "ace.json"
@@ -303,6 +348,8 @@ class Productor:
             if not self._ruta(b, "charla.json").exists():
                 trabajos.append({"salida": str(self._ruta(b, "charla.wav")), "turnos": g["turnos"],
                                  "idioma": "en", "tomas": 3, "rango": 1.08})
+        charlas = len(trabajos)
+        trabajos += self._trabajos_coletilla(coletillas.trabajo_voz, "voz.wav")
         if trabajos:
             f = self.taller / "libra.json"
             t = time.perf_counter()
@@ -310,7 +357,7 @@ class Productor:
                            c.datos / "logs/libra.log", 90 + 90 * len(trabajos), self.parar, {"HF_HUB_OFFLINE": "1"})
             if self.cortada:
                 return
-            log.info("Voz: %d charlas en %.0f s", len(trabajos), time.perf_counter() - t)
+            log.info("Voz: %d charlas en %.0f s", charlas, time.perf_counter() - t)
         for b in bloques:
             try:
                 b["guion"]["charla_medida"] = audio.medir(self._ruta(b, "charla.wav"), "locucion")
@@ -349,6 +396,7 @@ class Productor:
                 self.alm.adelantar([f"{b['id']}-charla"] + [f"{b['id']}-c{i}" for i in range(len(g["canciones"]))])
             self._guarda(b, "publicado")
             log.info("Bloque %s en la cola", b["id"])
+        self._publicar_coletillas()
         self.recoger()
 
     def recoger(self):

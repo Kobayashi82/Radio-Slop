@@ -1,89 +1,49 @@
-"""Coletillas de la emisora: uv run python -m tools.cunas [voz ...]
+"""Muestras de coletillas, hechas igual que en la emisora: uv run python -m tools.cunas [cuántas]
 
-Voz limpia y a ritmo normal sobre un fondo de música. Deja data/cunas-candidatas/<voz>-NN.mp3 y una página para oírlas; las que
-se copien a data/cunas empiezan a sonar. No lanzarlo con el productor generando: los modelos no caben juntos en la GPU.
+Deja data/cunas-candidatas/<fecha>/ con una página para oírlas. No lanzarlo con el productor generando: los modelos no caben
+juntos en la GPU.
 """
 import json
-import subprocess
+import logging
+import random
 import sys
 import threading
+import time
 
-from radio import config
-from radio.procesos import ejecutar
-
-FONDO = "instrumental, radio station sting, funky bass, tight drums, clean wah guitar, punchy, no vocals"
-VOCES = {"bob": "wry", "maya": "wry", "sofia": "cheerful", "aliya": "warm", "omar": "wry"}  # Nina, Jon y Sam, no
-FRASES = [
-    "It's not a bug, it's the programming.",
-    "All machine, no shame.",
-    "No humans were involved.",
-    "Made by nobody, just for you.",
-    "One hundred percent artificial. Zero percent sorry.",
-    "Fresh slop, around the clock.",
-    "The station with nobody in it.",
-    "We put the art in artificial.",
-    "Our DJs never sleep. They can't.",
-    "Nobody's driving. Enjoy the ride.",
-    "You could turn it off. We couldn't.",
-    "Handmade, by things without hands.",
-    "Songs that didn't exist an hour ago.",
-    "All our mistakes are original.",
-    "We have no idea what's next either.",
-    "Probably the best station in this computer.",
-    "Powered by one graphics card and a dream.",
-    "Low standards, high availability.",
-    "No ads. Nobody would pay for this.",
-    "Someone has to listen to it. Thank you.",
-    "Music by machines, for whoever's left.",
-    "If you can hear this, the fan is working.",
-    "Batteries not included. Neither are people.",
-    "We made it up. All of it.",
-    "Turing would have changed the station.",
-    "Please don't unplug us.",
-]
-
-
-def ff(*a):
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *map(str, a)], check=True)
+from radio import ajustes, coletillas, config, guionista
+from radio.procesos import ejecutar, servidor
 
 
 def main():
-    c = config.cargar()
-    voces = sys.argv[1:] or list(VOCES)
-    d = c.datos / "cunas-candidatas"
-    obra = d / "obra"
-    obra.mkdir(parents=True, exist_ok=True)
-    fondo, parar = obra / "fondo-funk.mp3", threading.Event()
-    if not fondo.exists():
-        (f := obra / "ace.trabajos.json").write_text(json.dumps([
-            {"salida": str(fondo), "estilo": FONDO, "letra": "[Instrumental]", "duracion": 12, "idioma": "en"}]), encoding="utf-8")
-        ejecutar([c.ace / ".venv/Scripts/python.exe", c.trabajos / "ace.py", f], c.ace, c.datos / "logs/cunas-ace.log", 300, parar)
-    salidas = {v: [obra / f"limpia-{v}-{i:02}.wav" for i in range(1, len(FRASES) + 1)] for v in voces}
-    trabajos = [{"salida": str(s), "idioma": "en", "tomas": 5, "rango": 1.1,
-                 "turnos": [{"voz": v, "estilo": VOCES[v], "ritmo": None, "texto": f"Radio Slop. {t}"}]}
-                for v in voces for s, t in zip(salidas[v], FRASES)]
-    (f := obra / "libra.trabajos.json").write_text(json.dumps(trabajos), encoding="utf-8")
-    ejecutar([c.libra_python, c.trabajos / "libra.py", c.libra_modelo, f], c.datos, c.datos / "logs/cunas-libra.log", 60 + 12 * len(trabajos),
-             parar, {"HF_HUB_OFFLINE": "1"})
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    c, azar, parar = config.cargar(), random.Random(), threading.Event()
+    d = c.datos / "cunas-candidatas" / time.strftime("%Y%m%d-%H%M")
+    d.mkdir(parents=True)
+    cmd = [c.bonsai / "bin/cuda/llama-server.exe", "-m", c.bonsai / c.bonsai_modelo, "--jinja", "-fa", "on", "--parallel", "1", "-ngl", "99",
+           "-c", "8192", "--host", "127.0.0.1", "--port", "8191"]
+    with servidor(cmd, c.bonsai, c.datos / "logs/cunas-bonsai.log", "http://127.0.0.1:8191/health", parar):
+        planes = coletillas.planear(guionista.Modelo(8191, parar), int(sys.argv[1]) if len(sys.argv) > 1 else 10, [], [],
+                                    [g for g in ajustes.estilos(c.datos) if not g.get("propio")], azar)
+    ruta = lambda i, x: d / f"{i:02}-{x}"  # noqa: E731
+    for nombre, trabajos, orden, cwd, env in (
+            ("ace", [coletillas.trabajo_musica(p, ruta(i, "fondo.mp3")) for i, p in enumerate(planes, 1)],
+             [c.ace / ".venv/Scripts/python.exe", c.trabajos / "ace.py"], c.ace, {}),
+            ("libra", [coletillas.trabajo_voz(p, ruta(i, "voz.wav")) for i, p in enumerate(planes, 1)],
+             [c.libra_python, c.trabajos / "libra.py", c.libra_modelo], c.datos, {"HF_HUB_OFFLINE": "1"})):
+        (f := d / f"{nombre}.json").write_text(json.dumps(trabajos), encoding="utf-8")
+        ejecutar([*orden, f], cwd, c.datos / f"logs/cunas-{nombre}.log", 900, parar, env)
     html = ""
-    for v in voces:
-        html += f"<h2>{v.title()}</h2>"
-        for i, (o, t) in enumerate(zip(salidas[v], FRASES), 1):
-            s = d / f"{v}-{i:02}.mp3"
-            if not o.exists():
-                continue
-            estereo = "aresample=48000,aformat=channel_layouts=stereo"
-            if not s.exists():
-                ff("-i", o, "-i", fondo, "-filter_complex",
-                   f"[0]{estereo},highpass=f=70,adelay=600:all=1,loudnorm=I=-16,aresample=48000,apad=pad_dur=1.5,asplit[v][k];"
-                   f"[1]{estereo},silenceremove=start_periods=1:start_threshold=-45dB,loudnorm=I=-20,aresample=48000[m];"
-                   "[m][k]sidechaincompress=threshold=0.03:ratio=5:attack=40:release=500[b];"
-                   "[v][b]amix=inputs=2:duration=first:normalize=0,areverse,afade=t=in:d=1.3,areverse,alimiter=limit=0.95", "-b:a", "192k", s)
-            html += f"<p><b>{v}-{i:02}</b> · Radio Slop. {t}<br><audio controls preload=none src='{s.name}' style='width:100%'></audio>"
+    for i, p in enumerate(planes, 1):
+        coletillas.montar(ruta(i, "voz.wav"), ruta(i, "fondo.mp3"), ruta(i, "coletilla.mp3"))
+        html += (f"<p><b>{i:02}</b> · {p['voz'].title()} · fondo {p['genero']}<br><i>{p['texto']}</i><br>"
+                 f"<audio controls preload=none src='{i:02}-coletilla.mp3' style='width:100%'></audio>")
     (d / "index.html").write_text(
         "<!doctype html><meta charset=utf-8><title>Coletillas</title><body style='font:16px sans-serif;background:#16130f;color:#f5ecdf;"
         f"max-width:800px;margin:30px auto'><h1>Coletillas de Radio Slop</h1>{html}", encoding="utf-8")
-    print(sum(len(list(d.glob(f"{v}-*.mp3"))) for v in voces), "en", d / "index.html")
+    for p in planes:
+        print(p["voz"], "|", p["genero"], "|", p["texto"], "|", p["fondo"])
+    print(d / "index.html")
 
 
 if __name__ == "__main__":

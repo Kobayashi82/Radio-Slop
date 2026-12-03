@@ -234,9 +234,11 @@ class Emisor:
         try:
             if not (pieza := self.almacen.cuna(self.cfg.piezas_entre_cunas)):
                 return None
-            return Pista(pieza, *audio.decodificar(self.almacen.ruta_audio(pieza), pieza["ganancia"]), REPETIDA)
+            return Pista(pieza, *audio.decodificar(self.almacen.ruta_audio(pieza), pieza["ganancia"]), NUEVA)
         except Exception:
             log.exception("No se puede emitir la coletilla %s", pieza and pieza["id"])
+            if pieza:
+                self.almacen.descartar(pieza["id"])
             return None
 
     def _estrenar(self, p: Pista):

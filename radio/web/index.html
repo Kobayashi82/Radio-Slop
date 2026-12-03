@@ -336,8 +336,6 @@ function panel(b) {
     $(x).setAttribute('aria-expanded', x === b);
     $(y).hidden = x !== b || (x === 'ver' && !lineas.length);
   }
-  // Al recargar solo vuelven abiertos el texto completo y los ajustes; las listas, no.
-  if (['', 'ver', 'ajustar'].includes(b)) guarda('panel', b);
 }
 for (const x of ['ver', 'historia']) $(x).onclick = () => panel(abierto === x ? '' : x);
 // La cola: lo que viene y lo que se está preparando, al día mientras está abierta.
@@ -477,7 +475,7 @@ async function estilos() {
 try { $('f-apodo').value = localStorage.getItem('apodo') ?? ''; } catch {}
 // De qué se habla: solo se puede cambiar desde la red de casa.
 (async () => { try { casa = (await (await fetch(con('/api/ajustes'))).json()).editable; $('ajustar').hidden = !casa; pulgares(actual); } catch {} })();
-try { const p = localStorage.getItem('panel'); if (p === 'ver' || p === 'ajustar') { panel(p); if (p === 'ajustar') gustos(); } } catch {}
+try { localStorage.removeItem('panel'); } catch {}  // al recargar, todos los paneles cerrados
 $('ajustar').onclick = async () => {
   const si = abierto !== 'ajustar'; panel(si ? 'ajustar' : '');
   if (si) gustos();

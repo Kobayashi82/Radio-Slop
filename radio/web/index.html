@@ -212,9 +212,10 @@ audio.volume = 0.9;
 try { audio.volume = $('vol').value = localStorage.getItem('vol') ?? 0.9; } catch {}
 $("vol").onpointerup = () => $("vol").blur();
 // Mute: sin sonido pero sin cortar el directo (pausa sí lo corta). Mover la barra lo quita.
-let callada = false;
+let callada = false, ganancia = null;
 function calla(si) {
-  callada = si; audio.volume = si ? 0 : +$('vol').value;
+  callada = si;
+  if (ganancia) { ganancia.gain.value = si ? 0 : 1; audio.volume = +$('vol').value; } else audio.volume = si ? 0 : +$('vol').value;
   $('icono-mudo').setAttribute('d', si ? MUDO : SUENA); $('mudo').setAttribute('aria-pressed', si);
   $('mudo').setAttribute('aria-label', si ? T.quitar : T.silenciar); $('mudo').title = si ? T.quitar : T.silenciar;
 }
@@ -281,7 +282,10 @@ function ondas() {
     const engancha = () => {
       if (analizador || ctx.state !== 'running') return;
       analizador = ctx.createAnalyser(); analizador.fftSize = 256;
-      ctx.createMediaElementSource(audio).connect(analizador); analizador.connect(ctx.destination);
+      // El mute va detrás del analizador: las barras se mueven aunque no se oiga.
+      ganancia = ctx.createGain();
+      ctx.createMediaElementSource(audio).connect(analizador); analizador.connect(ganancia); ganancia.connect(ctx.destination);
+      calla(callada);
     };
     ctx.onstatechange = engancha; engancha();
   } catch { analizador = null; }

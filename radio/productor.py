@@ -218,7 +218,12 @@ class Productor:
             nota["titulo"], material = guionista.resumen(m, nota)
         pedida = None
         if pet := plan.get("peticion"):
-            x = guionista.peticion(m, pet)
+            # Mix: si piden que suene algo que existe (carpetas, YouTube), se pone esa. No pasa por el filtro de temas: ese
+            # es para lo que escribe el modelo, y nombres como «Cigarettes After Sex» lo hacían saltar.
+            if self.real and pet["genero"] in ("", None) and (pedida := self._peticion_real(m, pet["tema"])):
+                x = {"tema": pet["tema"], "idioma": self.cfg.i.CODIGO, "charla": False, "estilo": ""}
+            else:
+                x = guionista.peticion(m, pet)
             if not x:
                 self.peticiones.poner(pet["id"], "rechazada")
                 raise ValueError("la petición no es apta")
@@ -228,8 +233,7 @@ class Productor:
                     "estilo": "" if pet["genero"] else x["estilo"], "elegido": elegido}
             if x["charla"] and not pet["genero"]:
                 pet["genero"] = "@charla"
-            # Mix: si piden que suene algo concreto, se busca (carpetas, YouTube) en vez de componerlo.
-            if self.real and pet["genero"] != "@charla" and (pedida := self._peticion_real(m, pet["tema"])):
+            if pedida:
                 pet["real"] = self.cfg.i.dicha(pedida)
             if pet["genero"] == "@charla":
                 plan["generos"], plan["temas"], plan["duraciones"] = [], [], []
@@ -696,9 +700,11 @@ class Director:
     def reparto(self) -> dict[Productor, int]:
         """Cuántos bloques hacen falta en cada emisora. Solo van juntas si las dos andan cortas: si no, la que se oye esperaría el doble."""
         minutos = {p: p.minutos() for p in self.productores}
-        if min(minutos.values()) >= self.cfg.cola_minima:
+        # Mix empieza antes: sus lotes tardan más (bajar canciones y sacarles la letra).
+        umbral = {p: self.cfg.cola_minima + (10 if p.real else 0) for p in self.productores}
+        van = [p for p, m in minutos.items() if m < umbral[p]]
+        if not van:
             return {}
-        van = [p for p, m in minutos.items() if m < self.cfg.cola_minima]
         # Si no hay ni qué repetir, un solo bloque, para que suene algo cuanto antes.
         if vacias := [p for p in van if not p.alm.hay_algo()]:
             return {p: 1 for p in vacias}

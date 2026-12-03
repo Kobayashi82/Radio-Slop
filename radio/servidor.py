@@ -131,7 +131,7 @@ def crear(cfg: Config) -> FastAPI:
             for estado, plan, guion in db.execute("SELECT estado, plan, guion FROM bloques WHERE estado IN "
                                                   "('planeado','escrito','musicado','locutado') ORDER BY n"):
                 plan, guion = json.loads(plan), json.loads(guion)
-                tema = (plan.get("noticia") or {}).get("titulo") or plan.get("asunto") or ""
+                tema = (plan.get("noticia") or {}).get("titulo") or plan.get("asunto") or (plan.get("peticion") or {}).get("tema", "")
                 canciones = [{"titulo": c["titulo"] + (f" · {c['artista']}" if c.get("artista") else ""),
                               "origen": {"youtube": "yt", "biblioteca": "lib"}.get((c.get("fuente") or {}).get("tipo", ""), "ai")}
                              for c in guion.get("canciones", [])]
@@ -140,7 +140,8 @@ def crear(cfg: Config) -> FastAPI:
             db.close()
         except sqlite3.Error:
             pass
-        return {"cola": [publica(p) for p in e.almacen.cola()], "haciendo": haciendo}
+        esperan = [{"tema": p["tema"], "apodo": p["apodo"]} for p in e.peticiones.lista() if p["estado"] in ("pendiente", "aprobada")]
+        return {"cola": [publica(p) for p in e.almacen.cola()], "haciendo": haciendo, "peticiones": esperan}
 
     @app.get("/api/historial")
     def historial(l: str = ""):

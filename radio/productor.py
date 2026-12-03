@@ -13,8 +13,9 @@ import sqlite3
 import threading
 import time
 import uuid
+from pathlib import Path
 
-from . import ajustes, audio, coletillas, enciclopedia, guionista, noticias, programador
+from . import ajustes, audio, coletillas, enciclopedia, guionista, noticias, programador, reales
 from .almacen import Almacen
 from .config import Config
 from .peticiones import Peticiones
@@ -47,6 +48,7 @@ class Productor:
         self.taller = cfg.datos / "taller"
         self.urgente = False  # haciendo solo peticiones; lo demás espera
         self.hay_prisa = lambda: False  # ha llegado una petición a alguna emisora; lo pone el director
+        self.real = getattr(cfg.i, "MUSICA_REAL", False)  # Mix: canciones de verdad además de las de ACE
 
     # -- Bloques en la base de datos
     def _bloques(self, sql: str, *args) -> list[dict]:
@@ -81,7 +83,8 @@ class Productor:
         estilos = [{**g, "gusto": gusto.get(g["nombre"], 1)} for g in ajustes.estilos(self.cfg)]
         usados = [t for p in pasado for t in p["temas"]] + [p["asunto"] for p in pasado]
         libres = [[x for x in l if x not in usados] for l in (self.temas, self.vivos, self.debates)]
-        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, self.cfg.i)
+        reales_ = 1 - ajustes.leer(self.cfg)["pct_ia"] / 100 if self.real else 0.0
+        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, self.cfg.i, reales_)
         bid = uuid.uuid4().hex[:8]
         n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
                             (bid, json.dumps(plan, ensure_ascii=False), time.time())).lastrowid
@@ -241,6 +244,14 @@ class Productor:
         generos = {g["nombre"]: g for g in programador.GENEROS + ajustes.estilos(self.cfg)}
         canciones = []
         for nombre, tema, dur in zip(plan["generos"], plan["temas"], plan["duraciones"]):
+            if nombre == programador.REAL:
+                if x := self._cancion_real(m, canciones):
+                    titulos.insert(0, x["titulo"])
+                    canciones.append(x)
+                    continue
+                # Sin ninguna a mano (ni carpetas ni YouTube): una de ACE.
+                nombre = self.azar.choice([g["nombre"] for g in ajustes.estilos(self.cfg)])
+                tema, dur = self.azar.choice(self.cfg.i.TEMAS), self.azar.randint(115, 150)
             propio = tema == "del bloque"
             if propio:
                 idi = self.cfg.i
@@ -262,10 +273,102 @@ class Productor:
     def _ruta(self, b: dict, nombre: str):
         return self.taller / b["id"] / nombre
 
+    # -- Canciones reales (Mix)
+    def _reales_recientes(self) -> tuple[set[str], set[str], list[str]]:
+        """Claves (sha o yt:id), nombres normalizados y artistas de las reales de los últimos bloques."""
+        claves, nombres, artistas = set(), set(), []
+        for b in self._bloques("WHERE estado<>'fallido' ORDER BY n DESC LIMIT 200"):
+            for c in b["guion"].get("canciones", []):
+                if c.get("clave"):
+                    claves.add(c["clave"])
+                    nombres.add(reales.norm(c["artista"] + c["titulo"]))
+                    artistas.append(c["artista"])
+        return claves, nombres, artistas
+
+    def _cancion_real(self, m: guionista.Modelo, ya: list[dict]) -> dict | None:
+        a = ajustes.leer(self.cfg)
+        claves, nombres, artistas = self._reales_recientes()
+        claves |= {c["clave"] for c in ya if c.get("clave")}
+        lib = reales.Biblioteca(self.cfg).actualizar(a["carpetas"]) if a["carpetas"] else []
+        x = None
+        if not lib or self.azar.random() * 100 < a["pct_youtube"]:
+            x = self._de_youtube(m, lib, claves, nombres)
+        if not x and lib and (c := reales.elegir_de_biblioteca(lib, claves, self.azar, artistas)):
+            x = {"titulo": c["title"], "artista": c["artist"], "album": c["album"], "estilo": c["genre"],
+                 "fuente": {"tipo": "biblioteca", "ruta": c["ruta"]}, "clave": c["sha"], "sha": c["sha"],
+                 "origen": c["ruta"], "duracion": round(c["duration_ms"] / 1000)}
+        if not x:
+            return None
+        hecha = reales.letra_hecha(self.cfg, x["sha"]) if x.get("sha") else None
+        x["letra"] = reales.texto_de(hecha) or reales.letra_lrclib(self.cfg, x["artista"], x["titulo"], x["duracion"])
+        log.info("Canción real (%s): %s - %s%s", x["fuente"]["tipo"], x["artista"], x["titulo"], "" if x["letra"] else ", sin letra")
+        return x | {"genero": programador.REAL, "idioma": self.cfg.i.CODIGO, "actual": False}
+
+    def _de_youtube(self, m: guionista.Modelo, lib: list[dict], claves: set[str], nombres: set[str]) -> dict | None:
+        """Una que proponga el modelo a partir de los artistas del oyente y que esté de verdad en YouTube."""
+        suyos = list(dict.fromkeys(c["artist"] for c in lib if c["artist"]))
+        artistas = self.azar.sample(suyos, min(12, len(suyos))) or ["Cigarettes After Sex", "Low Roar", "Beach House"]
+        estilos = [g["nombre"] for g in ajustes.estilos(self.cfg)][:10]
+        recientes = [c for b in self._bloques("WHERE estado<>'fallido' ORDER BY n DESC LIMIT 20")
+                     for c in b["guion"].get("canciones", []) if c.get("clave", "").startswith("yt:")]
+        try:
+            ideas = guionista.sugerencias(m, artistas, estilos, [f"{c['artista']} - {c['titulo']}" for c in recientes])
+        except Exception as e:
+            log.warning("Sugerencias: %r", e)
+            return None
+        tengo = {reales.norm(c["artist"] + c["title"]) for c in lib}
+        self.azar.shuffle(ideas)
+        for artista, titulo in ideas[:6]:
+            if reales.norm(artista + titulo) in nombres | tengo:
+                continue
+            try:
+                r = reales.encontrar(artista, titulo)
+            except Exception as e:
+                log.warning("YouTube «%s - %s»: %r", artista, titulo, e)
+                continue
+            if r and f"yt:{r['id']}" not in claves:
+                return {"titulo": titulo, "artista": artista, "estilo": "", "fuente": {"tipo": "youtube", "id": r["id"]},
+                        "clave": f"yt:{r['id']}", "duracion": r["duracion"]}
+            log.info("YouTube: no encuentro «%s - %s»", artista, titulo)
+        return None
+
+    def preparar_reales(self, final: bool = False):
+        """El MP3 de cada canción real (copiada o bajada) y, si ya hay letra sincronizada (o es la última pasada), sus
+        subtítulos. Las que fallan se quedan sin MP3: musica_hecha las quita."""
+        for b in self._turno("escrito"):
+            cambio = False
+            for i, x in enumerate(b["guion"]["canciones"]):
+                mp3, js = self._ruta(b, f"cancion{i}.mp3"), self._ruta(b, f"cancion{i}.json")
+                if x["genero"] != programador.REAL or js.exists():
+                    continue
+                try:
+                    if not mp3.exists():
+                        f = x["fuente"]
+                        origen = Path(f["ruta"]) if f["tipo"] == "biblioteca" else reales.bajar_youtube(f["id"], self.cfg.datos / "youtube")
+                        reales.a_mp3(origen, mp3)
+                        if not x.get("sha"):
+                            x["sha"], x["origen"], cambio = reales._sha(origen), str(origen), True
+                    hecha = reales.letra_hecha(self.cfg, x["sha"])
+                    if hecha or final:
+                        js.write_text(json.dumps({"subtitulos": reales.subtitulos(hecha)}, ensure_ascii=False), encoding="utf-8")
+                except Exception as e:
+                    log.warning("Canción real «%s - %s»: %r", x["artista"], x["titulo"], e)
+                    mp3.unlink(missing_ok=True)
+            if cambio:
+                self._guarda(b, "escrito")
+
+    def trabajos_letras(self) -> list[dict]:
+        """Las reales ya preparadas que aún no tienen letra sincronizada."""
+        return [{"audio": x["origen"], "sha": x["sha"], "title": x["titulo"], "artist": x["artista"], "album": x.get("album", ""),
+                 "duration_ms": x["duracion"] * 1000}
+                for b in self._turno("escrito") for i, x in enumerate(b["guion"]["canciones"])
+                if x["genero"] == programador.REAL and x.get("sha") and self._ruta(b, f"cancion{i}.mp3").exists()
+                and not self._ruta(b, f"cancion{i}.json").exists() and not reales.letra_hecha(self.cfg, x["sha"])]
+
     def trabajos_musica(self, con_coletillas: bool) -> list[dict]:
         return [{"salida": str(self._ruta(b, f"cancion{i}.mp3")), "estilo": x["estilo"], "letra": x["letra"],
                  "duracion": x["duracion"], "idioma": x.get("idioma", self.cfg.i.CODIGO)} for b in self._turno("escrito") for i, x in enumerate(b["guion"]["canciones"])
-                if not self._ruta(b, f"cancion{i}.json").exists()] + (
+                if x["genero"] != programador.REAL and not self._ruta(b, f"cancion{i}.json").exists()] + (
             self._trabajos_coletilla(coletillas.trabajo_musica, "musica.mp3") if con_coletillas else [])
 
     def musica_hecha(self):
@@ -340,6 +443,8 @@ class Productor:
                 f = self._ruta(b, x["archivo"])
                 info = {"subtitulos": subs(f.with_suffix(".json")), "letra": "" if x["letra"] == "[Instrumental]" else x["letra"], "estilo": x["estilo"],
                         "genero": x["genero"], "bloque": b["id"], "peticion": b["plan"]["molde"] == "peticion"}
+                if x.get("artista"):
+                    info |= {"artista": x["artista"], "fuente": x["fuente"]["tipo"], "clave": x["clave"]}
                 if x["actual"]:  # muy pegada a la actualidad: solo se repite unos días
                     info["repetible_hasta"] = time.time() + 5 * 86400
                 self.alm.anadir(f, "cancion", x["titulo"], x["duracion_real"], x["ganancia"], info,
@@ -436,6 +541,18 @@ class Director:
         if not ps:
             return
         c = self.cfg
+        for p in ps:
+            p.preparar_reales()
+        if trabajos := [x for p in ps for x in p.trabajos_letras()]:
+            f = self.taller / "letras.json"
+            t = time.perf_counter()
+            self._trabajar(trabajos, f, [c.letras / ".venv/Scripts/python.exe", c.letras / "trabajo.py", f], c.letras,
+                           c.datos / "logs/letras.log", 120 + 120 * len(trabajos), self.parar)
+            log.info("Letras: %d canciones reales en %.0f s", len(trabajos), time.perf_counter() - t)
+            if self.cortada:
+                return
+        for p in ps:
+            p.preparar_reales(final=True)
         for intento in range(2):
             trabajos = [x for p in ps for x in p.trabajos_musica(not intento)]
             if not trabajos:

@@ -317,7 +317,7 @@ def comentario(m: Modelo, c: dict, azar: random.Random) -> list[dict]:
     """Sobre la canción que acaba de sonar: va en turnos aparte, por si hay que quitarlos."""
     encargo = m.i.encargo_comentario(c)
     primero, otro = azar.sample(m.i.LOCUTORES, 2)
-    titulo = azar.choice(m.i.ACABA).format(f"\"{c['titulo']}\"")
+    titulo = azar.choice(m.i.ACABA).format(m.i.dicha(c))
     x = cruce(m, encargo, "", "", m.i.DOS_TURNOS.format(primero.upper()), 2, 2, 16)
     if not x or [t["voz"] for t in x] != [primero, otro]:
         return [{"voz": primero, "texto": titulo}]
@@ -329,7 +329,9 @@ def entrada(m: Modelo, c: dict, azar: random.Random, ultima: str) -> list[dict]:
     """Presenta la siguiente en una frase: título y, si sale bien, de qué va."""
     a, b = m.i.LOCUTORES
     quien = a if ultima == b else b
-    frase = azar.choice(m.i.PRESENTA).format(f"\"{c['titulo']}\"")
+    frase = azar.choice(m.i.PRESENTA).format(m.i.dicha(c))
+    if not c["letra"] and c.get("artista"):  # real y sin letra conocida: no se sabe si la tiene
+        return [{"voz": quien, "texto": frase}]
     if not c["letra"] or "[Instrumental]" in c["letra"]:
         return [{"voz": quien, "texto": f"{frase} {m.i.SIN_LETRA}"}]
     for _ in range(4):
@@ -508,3 +510,16 @@ def cancion(m: Modelo, genero: dict, tema: str, evitar: list[str], idioma: str =
         letra = "\n".join(bien.get(v, v) for v in lineas)
         titulo = corregir(m, [titulo])[0].strip(" .")
     return {"titulo": titulo, "estilo": genero["estilo"], "letra": letra, "genero": genero["nombre"], "idioma": idioma}
+
+
+def sugerencias(m: Modelo, artistas: list[str], estilos: list[str], evitar: list[str]) -> list[tuple[str, str]]:
+    """(artista, título) de canciones reales que podrían gustar. Pueden ser inventadas: quien las busca lo comprueba."""
+    x = m.texto(*m.i.sugerir(artistas, estilos, evitar), maximo=300, temperatura=0.9)
+    salida = []
+    for linea in x.splitlines():
+        linea = re.sub(r"^\s*(?:\d+[.)]|[-*•])\s*", "", linea).replace("\"", "").replace("*", "").strip()
+        if " - " in linea:
+            a, t = (s.strip() for s in linea.split(" - ", 1))
+            if a and t and len(a) < 60 and len(t) < 80:
+                salida.append((a, t))
+    return salida

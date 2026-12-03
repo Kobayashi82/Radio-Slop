@@ -44,6 +44,9 @@ class Config:
     libra_python: Path = RAIZ / "data/tts/env-libra/Scripts/python.exe"
     libra_modelo: Path = RAIZ / "data/tts/models/libra"
     trabajos: Path = RAIZ / "radio/trabajos"
+    # Letra sincronizada de canciones reales (subproyecto letras/, con su propio entorno).
+    letras: Path = RAIZ / "letras"
+    letras_datos: Path = RAIZ / "data/letras"
     idioma: str = "en"
 
     @property

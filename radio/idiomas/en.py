@@ -283,7 +283,7 @@ def cruce():
 
 def de_que_va(c):
     return ("You say what a song is about in plain everyday words, for someone who has not heard it. Only facts in the lyrics.",
-            f"Title: {c['titulo']}\nLyrics:\n{c['letra']}\n\nComplete with 4 to 11 words, only the ending, lowercase: The song is about")
+            f"Title: {c['titulo']}" + (f", by {c['artista']}" if c.get("artista") else "") + "\nLyrics:\n{c['letra']}\n\nComplete with 4 to 11 words, only the ending, lowercase: The song is about")
 
 
 def interpretar(turnos):
@@ -318,7 +318,16 @@ def encargo_comentario(c):
 
 def datos_de(c):
     letra = c["letra"] if c["letra"] and "[Instrumental]" not in c["letra"] else ""
+    if c.get("artista"):  # una canción real: nada de datos inventados sobre ella
+        return (f"A real song by {c['artista']}. Do not state any fact about the artist or the song (year, album, story, "
+                "meaning) that is not in these lyrics. " + (f"Lyrics:\n{letra}" if letra else
+                                                            "We do not have its lyrics: talk about how it feels, not what it says."))
     return f"Style: {c.get('estilo', '')}. " + (f"Lyrics:\n{letra}" if letra else "It is instrumental.")
+
+
+def dicha(c):
+    """Cómo se nombra una canción en antena: título y, si es real, de quién es."""
+    return f"\"{c['titulo']}\"" + (f" by {c['artista']}" if c.get("artista") else "")
 
 
 def letrista(genero, vivo):
@@ -383,3 +392,4 @@ def nota_coletillas(grupo):
                        "nonsensical ones get under 3.\n\n" + "\n".join(f"s{n}: {x}" for n, x in enumerate(grupo)))
 COLETILLA_MALA = re.compile(r"radio|slop|listeners|[.]com", re.I)
 COLETILLA_NOTA = 4
+

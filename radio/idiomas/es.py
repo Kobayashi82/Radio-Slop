@@ -316,7 +316,16 @@ def encargo_comentario(c):
 
 def datos_de(c):
     letra = c["letra"] if c["letra"] and "[Instrumental]" not in c["letra"] else ""
+    if c.get("artista"):  # una canción real: nada de datos inventados sobre ella
+        return (f"Una canción real de {c['artista']}. No digas nada del artista ni de la canción (año, disco, historia, "
+                "significado) que no esté en esta letra. " + (f"Letra:\n{letra}" if letra else
+                                                              "No tenemos su letra: habla de lo que transmite, no de lo que dice."))
     return f"Letra:\n{letra}" if letra else "Es instrumental."
+
+
+def dicha(c):
+    """Cómo se nombra una canción en antena: título y, si es real, de quién es."""
+    return f"«{c['titulo']}»" + (f", de {c['artista']}" if c.get("artista") else "")
 
 
 def letrista(genero, vivo):

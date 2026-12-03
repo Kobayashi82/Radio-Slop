@@ -1,0 +1,114 @@
+"""La emisora Mix: canciones reales (carpetas del usuario y YouTube) entre las de ACE."""
+import json
+import random
+import subprocess
+
+import pytest
+
+from radio import ajustes, guionista, idiomas, programador, reales
+from radio.config import Config
+from radio.idiomas import en, mix
+from radio.productor import Productor
+
+
+def test_mix_habla_ingles_y_es_otra_emisora(tmp_path):
+    c = Config(datos=tmp_path).emisora("mix")
+    assert idiomas.cargar("mix") is mix and c.i.CODIGO == "en" and c.datos == tmp_path / "mix"
+    assert mix.MUSICA_REAL and not getattr(en, "MUSICA_REAL", False)
+    assert mix.dicha({"titulo": "Breathe In", "artista": "Low Roar"}) == "\"Breathe In\" by Low Roar"
+    assert "real song by Low Roar" in mix.datos_de({"titulo": "x", "letra": "", "artista": "Low Roar"})
+
+
+def test_plan_con_canciones_reales():
+    azar = random.Random(1)
+    todas = programador.planear([], [], azar, "debate", reales=1.0)
+    assert todas["generos"] and set(todas["generos"]) == {programador.REAL} and todas["temas"] == [""] * len(todas["generos"])
+    ninguna = programador.planear([], [], azar, "debate", reales=0.0)
+    assert programador.REAL not in ninguna["generos"]
+    # Las peticiones siguen siendo canciones de ACE.
+    pet = programador.planear([], [], azar, None, {"id": "p", "tema": "x", "genero": "", "apodo": ""}, reales=1.0)
+    assert programador.REAL not in pet["generos"]
+
+
+def test_ajustes_de_mix(tmp_path):
+    c = Config(datos=tmp_path).emisora("mix")
+    web = ajustes.para_web(c)
+    assert web["real"] and web["pct_ia"] == 15 and web["carpetas"] == []
+    a = ajustes.leer(c)
+    nuevo = ajustes.guardar(c, {**a, "carpetas": [str(tmp_path), str(tmp_path / "no-existe")], "pct_ia": 140, "pct_youtube": -3})
+    assert nuevo["carpetas"] == [str(tmp_path)] and nuevo["pct_ia"] == 100 and nuevo["pct_youtube"] == 0
+    assert not ajustes.para_web(Config(datos=tmp_path))["real"]
+
+
+def test_sugerencias_se_leen():
+    class M:
+        i = mix
+
+        def texto(self, *a, **k):
+            return "1. Beach House - Space Song\n- \"Mazzy Star\" - Fade Into You\nHere you go:\nnada"
+    assert guionista.sugerencias(M(), ["Low Roar"], ["dream pop"], []) == [("Beach House", "Space Song"), ("Mazzy Star", "Fade Into You")]
+
+
+def test_youtube_descarta_versiones(monkeypatch):
+    monkeypatch.setattr(reales, "buscar_youtube", lambda q, n=5: [
+        {"id": "a", "titulo": "Low Roar - Breathe In (Live at KEXP)", "canal": "KEXP", "duracion": 300},
+        {"id": "b", "titulo": "Breathe In", "canal": "Someone Else", "duracion": 300},
+        {"id": "c", "titulo": "Breathe In", "canal": "Low Roar - Topic", "duracion": 20},
+        {"id": "d", "titulo": "Low Roar - Breathe In (Official Video)", "canal": "LOWROARMUSIC", "duracion": 420}])
+    assert reales.encontrar("Low Roar", "Breathe In")["id"] == "d"
+
+
+@pytest.fixture
+def mixp(tmp_path):
+    p = Productor(Config(datos=tmp_path / "d", letras_datos=tmp_path / "letras").emisora("mix"))
+    yield p
+    p.alm.cerrar()
+    p.db.close()
+
+
+def _tono(ruta, segundos=100):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency=440:duration={segundos}",
+                    "-ar", "44100", str(ruta)], check=True)
+
+
+def test_cancion_de_la_biblioteca_hasta_la_cola(mixp, tmp_path):
+    musica = tmp_path / "musica"
+    musica.mkdir()
+    _tono(musica / "uno.mp3")
+    sha = reales._sha(musica / "uno.mp3")
+    (tmp_path / "letras" / "hechas").mkdir(parents=True)
+    (tmp_path / "letras" / "hechas" / f"{sha}.json").write_text(json.dumps({"source": "lrclib", "lines": [
+        {"start_ms": 1000, "end_ms": 3000, "text": "Hello there", "words": []}]}), encoding="utf-8")
+    cancion = {"titulo": "Uno", "artista": "Alguien", "estilo": "", "genero": programador.REAL, "letra": "Hello there",
+               "fuente": {"tipo": "biblioteca", "ruta": str(musica / "uno.mp3")}, "clave": sha, "sha": sha,
+               "origen": str(musica / "uno.mp3"), "duracion": 100, "actual": False, "idioma": "en"}
+    ace = {"titulo": "Dos", "letra": "la la", "estilo": "pop", "genero": "pop", "duracion": 100, "actual": False, "idioma": "en"}
+    plan = {"molde": "debate", "noticia": None, "asunto": "x", "generos": [programador.REAL, "pop"], "temas": ["", "x"],
+            "duraciones": [0, 100], "voces": ["nina", "jon"]}
+    guion = {"canciones": [cancion, ace], "turnos": [], "material": "", "anterior": None}
+    mixp.db.execute("INSERT INTO bloques(id,estado,plan,guion,creado) VALUES ('b1','escrito',?,?,0)", (json.dumps(plan), json.dumps(guion)))
+    # A ACE solo va la suya; la real no necesita trabajo de letras: ya la tiene.
+    assert [t["letra"] for t in mixp.trabajos_musica(False)] == ["la la"]
+    mixp.preparar_reales()
+    assert mixp.trabajos_letras() == []
+    taller = mixp.taller / "b1"
+    assert (taller / "cancion0.mp3").exists()
+    assert json.loads((taller / "cancion0.json").read_text(encoding="utf-8"))["subtitulos"] == [[1.0, 3.0, "Hello there", ""]]
+
+
+def test_sin_letra_pide_trabajo_y_luego_sigue_sin_ella(mixp, tmp_path):
+    musica = tmp_path / "m"
+    musica.mkdir()
+    _tono(musica / "dos.mp3")
+    sha = reales._sha(musica / "dos.mp3")
+    cancion = {"titulo": "Dos", "artista": "X", "estilo": "", "genero": programador.REAL, "letra": "",
+               "fuente": {"tipo": "biblioteca", "ruta": str(musica / "dos.mp3")}, "clave": sha, "sha": sha,
+               "origen": str(musica / "dos.mp3"), "duracion": 100, "actual": False, "idioma": "en"}
+    plan = {"molde": "debate", "noticia": None, "asunto": "x", "generos": [programador.REAL], "temas": [""], "duraciones": [0], "voces": ["nina"]}
+    mixp.db.execute("INSERT INTO bloques(id,estado,plan,guion,creado) VALUES ('b2','escrito',?,?,0)",
+                    (json.dumps(plan), json.dumps({"canciones": [cancion], "turnos": [], "material": "", "anterior": None})))
+    mixp.preparar_reales()
+    assert [t["sha"] for t in mixp.trabajos_letras()] == [sha]
+    mixp.preparar_reales(final=True)  # el trabajo no la ha sacado: sale sin subtítulos
+    assert mixp.trabajos_letras() == []
+    assert json.loads((mixp.taller / "b2" / "cancion0.json").read_text(encoding="utf-8"))["subtitulos"] == []

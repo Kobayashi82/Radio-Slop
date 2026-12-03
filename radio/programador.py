@@ -128,6 +128,7 @@ def elegir_estilo(estilos: list[dict], usados: list[str], azar: random.Random) -
     return azar.choices(grupos[f], [g["peso"] * g.get("gusto", 1) for g in grupos[f]])[0]
 
 
+REAL = "@real"  # canción de verdad (carpetas del usuario o YouTube), en lugar de un estilo para ACE
 MOLDES = {"noticia": 8, "debate": 5, "pensamiento": 1, "enlace": 0.4}
 
 
@@ -139,8 +140,9 @@ def elegir(opciones: list, usados: list, azar: random.Random, ventana: int):
 
 def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, forzado: str | None = None,
             peticion: dict | None = None, temas_libres: list[str] | None = None, vivos_libres: list[str] | None = None,
-            debates: list[str] | None = None, estilos: list[dict] | None = None, idi=en) -> dict:
-    """pasado: planes anteriores, del más nuevo al más viejo. candidatas: noticias aptas y sin usar."""
+            debates: list[str] | None = None, estilos: list[dict] | None = None, idi=en, reales: float = 0.0) -> dict:
+    """pasado: planes anteriores, del más nuevo al más viejo. candidatas: noticias aptas y sin usar.
+    reales: probabilidad de que cada canción sea una real (emisora Mix): va como género REAL, sin tema."""
     pesos = dict(MOLDES)
     if not candidatas:
         pesos["noticia"] = 0
@@ -169,6 +171,11 @@ def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, for
     if peticion and peticion["genero"] == "@charla":
         n = 0
     for i in range(n):
+        if reales and not peticion and azar.random() < reales:
+            plan["generos"].append(REAL)
+            plan["temas"].append("")
+            plan["duraciones"].append(0)
+            continue
         # Como mucho una instrumental por bloque, y nunca la que se presenta.
         estilos = estilos or [g for g in GENEROS if g["activo"]]
         con_voz = [g for g in estilos if not g["instrumental"]] or [g for g in GENEROS if g["activo"] and not g["instrumental"]]

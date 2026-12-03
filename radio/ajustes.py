@@ -37,6 +37,21 @@ def _mis_medios(x) -> list[str]:
     return [u for u in _lineas(x, 12, 300) if re.fullmatch(r"https?://[^\s<>\"]+\.[^\s<>\"]+", u)]
 
 
+def _carpetas(x) -> list[str]:
+    """Carpetas de música que existen (escritas a mano en la web)."""
+    from pathlib import Path
+
+    limpias = [str(t).strip().strip('"') for t in (x if isinstance(x, list) else []) if isinstance(t, str)]
+    return list(dict.fromkeys(t for t in limpias if t and Path(t).is_dir()))[:20]
+
+
+def _pct(x, defecto: int) -> int:
+    return int(min(100, max(0, x))) if isinstance(x, (int, float)) and x == x else defecto
+
+
+REAL = {"carpetas": [], "pct_ia": 15, "pct_youtube": 40}  # solo en las emisoras de música real
+
+
 def leer(cfg: Config) -> dict:
     try:
         d = json.loads((cfg.datos / "ajustes.json").read_text(encoding="utf-8"))
@@ -47,7 +62,9 @@ def leer(cfg: Config) -> dict:
     return {"temas": temas if temas or mios else [t for t, v in cfg.i.ASUNTOS.items() if v[2]], "mis_temas": mios,
             "sin_medios": [m for m in d.get("sin_medios", []) if m in cfg.i.FUENTES], "mis_medios": _mis_medios(d.get("mis_medios")),
             "estilos": [g["nombre"] for g in GENEROS if g["nombre"] in d["estilos"]] if "estilos" in d else [
-                g["nombre"] for g in GENEROS if g["activo"]], "propios": _propios(d.get("propios", [])), "tope_gb": _tope(d.get("tope_gb"))}
+                g["nombre"] for g in GENEROS if g["activo"]], "propios": _propios(d.get("propios", [])), "tope_gb": _tope(d.get("tope_gb")),
+            "carpetas": _carpetas(d.get("carpetas")), "pct_ia": _pct(d.get("pct_ia"), REAL["pct_ia"]),
+            "pct_youtube": _pct(d.get("pct_youtube"), REAL["pct_youtube"])}
 
 
 def medios(cfg: Config) -> dict[str, str]:
@@ -78,7 +95,8 @@ def guardar(cfg: Config, d: dict) -> dict:
     limpio = {"temas": [t for t in cfg.i.ASUNTOS if t in d["temas"]], "mis_temas": _mis_temas(d.get("mis_temas")),
               "sin_medios": [m for m in cfg.i.FUENTES if m in d["sin_medios"]], "mis_medios": _mis_medios(d.get("mis_medios")),
               "estilos": [g["nombre"] for g in GENEROS if g["nombre"] in d["estilos"]], "propios": _propios(d["propios"]),
-              "tope_gb": _tope(d.get("tope_gb"))}
+              "tope_gb": _tope(d.get("tope_gb")), "carpetas": _carpetas(d.get("carpetas")),
+              "pct_ia": _pct(d.get("pct_ia"), REAL["pct_ia"]), "pct_youtube": _pct(d.get("pct_youtube"), REAL["pct_youtube"])}
     if not (limpio["temas"] or limpio["mis_temas"]) or not (limpio["estilos"] or limpio["propios"]):
         raise ValueError
     cfg.datos.mkdir(parents=True, exist_ok=True)
@@ -105,4 +123,5 @@ def para_web(cfg: Config) -> dict:
             "estilos": sorted(({"id": g["nombre"], "nombre": mayuscula(nombre(cfg, g["nombre"])), "activo": g["nombre"] in a["estilos"],
                                 "grupo": grupo(g)} for g in GENEROS), key=lambda x: list(cfg.i.GRUPOS).index(x["grupo"])),
             "grupos": cfg.i.GRUPOS,
-            **{k: a[k] for k in ("propios", "mis_temas", "mis_medios", "tope_gb")}}
+            **{k: a[k] for k in ("propios", "mis_temas", "mis_medios", "tope_gb")},
+            **({k: a[k] for k in REAL} | {"real": True} if getattr(cfg.i, "MUSICA_REAL", False) else {"real": False})}

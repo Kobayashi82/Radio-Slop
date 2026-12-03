@@ -2,6 +2,7 @@
 import asyncio
 import ipaddress
 import json
+import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -19,10 +20,17 @@ WEB = Path(__file__).parent / "web"
 PUBLICO = ("estilo", "fuentes", "voces")  # lo que la web enseña de info
 
 
+def origen(p: dict, info: dict) -> str:
+    """De dónde sale una canción: ai (ACE), yt (YouTube) o lib (carpetas del oyente). Vacío si no es canción."""
+    if p["tipo"] != "cancion":
+        return ""
+    return {"youtube": "yt", "biblioteca": "lib"}.get(info.get("fuente", ""), "ai")
+
+
 def publica(p: dict) -> dict:
     info = json.loads(p.get("info") or "{}")
     titulo = f"{p['titulo']} · {info['artista']}" if info.get("artista") else p["titulo"]  # las reales, con su artista
-    return {"id": p["id"], "tipo": p["tipo"], "titulo": titulo, "duracion": p["duracion"],
+    return {"id": p["id"], "tipo": p["tipo"], "titulo": titulo, "duracion": p["duracion"], "origen": origen(p, info),
             **{k: info[k] for k in PUBLICO if k in info}}
 
 
@@ -112,6 +120,27 @@ def crear(cfg: Config) -> FastAPI:
             "linea": [{**en_linea(x), "voto": almacen.voto(x["pieza"]["id"])} for x in list(emisor.linea)[-3:]],
             "cola_minutos": round(sum(c["duracion"] for c in almacen.cola()) / 60, 1),
         }
+
+    @app.get("/api/cola")
+    def cola(l: str = ""):
+        """Lo que viene y lo que se está preparando."""
+        e = de(l)
+        haciendo = []
+        try:
+            db = sqlite3.connect(f"file:{e.cfg.datos / 'radio.db'}?mode=ro", uri=True, timeout=2)
+            for estado, plan, guion in db.execute("SELECT estado, plan, guion FROM bloques WHERE estado IN "
+                                                  "('planeado','escrito','musicado','locutado') ORDER BY n"):
+                plan, guion = json.loads(plan), json.loads(guion)
+                tema = (plan.get("noticia") or {}).get("titulo") or plan.get("asunto") or ""
+                canciones = [{"titulo": c["titulo"] + (f" · {c['artista']}" if c.get("artista") else ""),
+                              "origen": {"youtube": "yt", "biblioteca": "lib"}.get((c.get("fuente") or {}).get("tipo", ""), "ai")}
+                             for c in guion.get("canciones", [])]
+                haciendo.append({"estado": estado, "molde": plan["molde"], "tema": tema, "canciones": canciones,
+                                 "peticion": plan["molde"] == "peticion"})
+            db.close()
+        except sqlite3.Error:
+            pass
+        return {"cola": [publica(p) for p in e.almacen.cola()], "haciendo": haciendo}
 
     @app.get("/api/historial")
     def historial(l: str = ""):

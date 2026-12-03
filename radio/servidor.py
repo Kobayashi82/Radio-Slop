@@ -128,9 +128,11 @@ def crear(cfg: Config) -> FastAPI:
         haciendo = []
         try:
             db = sqlite3.connect(f"file:{e.cfg.datos / 'radio.db'}?mode=ro", uri=True, timeout=2)
-            for estado, plan, guion in db.execute("SELECT estado, plan, guion FROM bloques WHERE estado IN "
+            for bid, estado, plan, guion in db.execute("SELECT id, estado, plan, guion FROM bloques WHERE estado IN "
                                                   "('planeado','escrito','musicado','locutado') ORDER BY n"):
                 plan, guion = json.loads(plan), json.loads(guion)
+                if guion.get("republicar") and not e.almacen.en_cola(f"{bid}-charla"):  # se rehacía, pero ya ha sonado
+                    continue
                 tema = (plan.get("noticia") or {}).get("titulo") or plan.get("asunto") or (plan.get("peticion") or {}).get("tema", "")
                 canciones = [{"titulo": c["titulo"] + (f" · {c['artista']}" if c.get("artista") else ""),
                               "origen": {"youtube": "yt", "biblioteca": "lib"}.get((c.get("fuente") or {}).get("tipo", ""), "ai")}

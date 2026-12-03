@@ -74,7 +74,7 @@ class Productor:
         if pet := b["plan"].get("peticion"):
             self.peticiones.fallida(pet["id"])
 
-    def _planear(self, candidatas, molde=None) -> dict:
+    def _planear(self, candidatas, molde=None, idi=None) -> dict:
         pasado = [b["plan"] for b in self._bloques("WHERE estado<>'fallido' ORDER BY n DESC LIMIT 30")]
         pet = self.peticiones.siguiente() if self.urgente else None
         if pet:
@@ -85,8 +85,8 @@ class Productor:
         usados = [t for p in pasado for t in p["temas"]] + [p["asunto"] for p in pasado]
         libres = [[x for x in l if x not in usados] for l in (self.temas, self.vivos, self.debates)]
         reales_ = 1 - ajustes.leer(self.cfg)["pct_ia"] / 100 if self.real else 0.0
-        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, self.cfg.i, reales_)
-        if self.real and not pet and not molde and (esp := self._especial(pasado)):
+        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, idi or self.cfg.i, reales_)
+        if self.real and not pet and not molde and (esp := self._especial(pasado, idi or self.cfg.i)):
             plan |= esp
         bid = uuid.uuid4().hex[:8]
         n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
@@ -142,7 +142,7 @@ class Productor:
             if pendientes:
                 b, nuevo = pendientes.pop(0), False
             elif hechos < cuantos and (not self.urgente or self.peticiones.siguiente()):
-                b, nuevo = self._planear(candidatas, molde), True
+                b, nuevo = self._planear(candidatas, molde, m.i), True
                 u = b["plan"]["noticia"] and b["plan"]["noticia"]["url"]
                 candidatas = [x for x in candidatas if x["url"] != u]
             else:
@@ -297,7 +297,7 @@ class Productor:
         ant = None if pet else self._cancion_anterior(b)
         turnos = guionista.charla(m, plan, material, ant, canciones, self.azar)
         b["guion"] = {"canciones": canciones, "turnos": turnos, "material": material, "anterior": ant and ant["titulo"],
-                      "habla": self.cfg.i.CODIGO}
+                      "habla": m.i.CODIGO}  # el de lo escrito: puede haber cambiado mientras
 
     def _ruta(self, b: dict, nombre: str):
         return self.taller / b["id"] / nombre
@@ -418,7 +418,7 @@ class Productor:
         return self._completar(x) if x else None
 
     # -- Mix: especiales, datos de Wikipedia y votos
-    def _especial(self, pasado: list[dict]) -> dict | None:
+    def _especial(self, pasado: list[dict], i) -> dict | None:
         """De vez en cuando, varias seguidas de un artista de las carpetas (mejor uno que guste) que no haya sonado hace poco."""
         if any(p["molde"] == "especial" for p in pasado[:10]) or self.azar.random() > ESPECIAL:
             return None
@@ -439,7 +439,7 @@ class Productor:
             return None
         favoritos = {reales.norm(x) for x in gustan.values()}
         elegido = self.azar.choices(aptos, [3 if reales.norm(v[0]["artist"]) in favoritos else 1 for v in aptos])[0]
-        artista, i = elegido[0]["artist"], self.cfg.i
+        artista = elegido[0]["artist"]
         return {"molde": "especial", "artista": artista, "asunto": i.ESPECIAL.format(artista), "noticia": None,
                 "generos": [programador.REAL] * 3, "temas": [""] * 3, "duraciones": [0] * 3,
                 "voces": list(i.LOCUTORES), "giro": i.GIRO_ESPECIAL}
@@ -875,6 +875,7 @@ class Director:
             while p := self._con_peticion():
                 medias = p.peticion_a_medias()
                 log.info("Petición a medias" if medias else "Hay una petición: va antes que lo demás")
+                p.al_dia()
                 self.activos, p.urgente = [p], True
                 self.escribir({} if medias else {p: 1})
                 self.musicar()
@@ -897,12 +898,18 @@ class Director:
         """Una fase del lote; las peticiones que lleguen se hacen enteras antes de seguir con ella."""
         if not self.con_molde:
             self.atender()
+        self.al_dia()
         hacer()
         while self.cortada:
             resto = dict(self.restan)
             self.atender()
             self.restan = resto
             seguir()
+
+    def al_dia(self):
+        """Antes de cada fase: si han cambiado los locutores de Mix, que no se grabe nada en el idioma de antes."""
+        for p in self.productores:
+            p.al_dia()
 
     def reparto(self) -> dict[Productor, int]:
         """Cuántos bloques hacen falta en cada emisora. Solo van juntas si las dos andan cortas: si no, la que se oye esperaría el doble."""
@@ -925,8 +932,7 @@ class Director:
             log.exception("No se ha podido limpiar")
         while not self.parar.is_set():
             try:
-                for p in self.productores:
-                    p.al_dia()
+                self.al_dia()
                 if any(p.a_medias() for p in self.productores):
                     log.info("Sigo con lo que quedó a medias")
                     self.lote({})

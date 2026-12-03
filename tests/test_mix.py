@@ -168,9 +168,9 @@ def test_especial_de_un_artista_con_varias(mixp, tmp_path, monkeypatch):
     lib = [{"title": f"{a}{k}", "artist": a, "sha": f"{a}{k}", "duration_ms": 200000, "album": "", "genre": "", "ruta": "x"}
            for a, n in (("Low Roar", 3), ("Bon Iver", 2), ("Varios", 5)) for k in range(n)]
     monkeypatch.setattr(reales.Biblioteca, "actualizar", lambda self, c: lib)
-    e = mixp._especial([])
+    e = mixp._especial([], en)
     assert e["molde"] == "especial" and e["artista"] == "Low Roar" and e["generos"] == [programador.REAL] * 3
-    assert e["asunto"] == "Special: Low Roar" and mixp._especial([{"molde": "especial"}]) is None
+    assert e["asunto"] == "Special: Low Roar" and mixp._especial([{"molde": "especial"}], en) is None
     c = mixp._cancion_real(None, [], "Low Roar")
     assert c["artista"] == "Low Roar"
 

@@ -570,6 +570,12 @@ let mia = null;
 try { mia = JSON.parse(localStorage.getItem('mipeticion')); } catch {}
 async function miPeticion() {
   const e = $('mipet');
+  if (!mia || mia.l !== L) {  // enviada desde otra página o desde la app: la radio sabe cuál es por la dirección
+    try {
+      const r = await fetch(con('/api/peticion/mia'));
+      if (r.ok) { const { id } = await r.json(); if (localStorage.getItem('peticionAcabada') !== L + id) mia = { id, l: L, t: Date.now() }; }
+    } catch {}
+  }
   if (!mia || mia.l !== L || Date.now() - mia.t > 3 * 3600e3) { e.hidden = true; return; }
   try {
     const r = await fetch(`/api/peticion/${mia.id}?l=${mia.l}`);
@@ -577,7 +583,7 @@ async function miPeticion() {
     const texto = T.mia?.[d.estado];
     e.textContent = texto ? texto.replace('{}', Math.max(1, d.minutos ?? 1)) : '';
     e.hidden = !texto;
-    if (d.estado === 'sonada' || (d.estado in { fallida: 1, rechazada: 1 } && Date.now() - mia.t > 600e3)) { mia = null; try { localStorage.removeItem('mipeticion'); } catch {} }
+    if (d.estado === 'sonada' || (d.estado in { fallida: 1, rechazada: 1 } && Date.now() - mia.t > 600e3)) { try { localStorage.removeItem('mipeticion'); localStorage.setItem('peticionAcabada', mia.l + mia.id); } catch {} mia = null; }
   } catch {}
 }
 miPeticion(); setInterval(miPeticion, 15000);

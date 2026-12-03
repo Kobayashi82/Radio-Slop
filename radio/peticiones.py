@@ -69,6 +69,12 @@ class Peticiones:
                         "FROM peticiones p WHERE id=?", pid)
         return f[0] if f else None
 
+    def de(self, ip: str, horas: float = 3) -> int | None:
+        """La última petición que ha hecho alguien desde esta dirección, si es reciente."""
+        origen = hashlib.sha256(_sal + ip.encode()).hexdigest()[:16]
+        f = self._filas("SELECT id FROM peticiones WHERE origen=? AND creada>? ORDER BY id DESC LIMIT 1", origen, time.time() - horas * 3600)
+        return f[0]["id"] if f else None
+
     def usadas(self, n: int = 8) -> list[dict]:
         return self._filas("SELECT id, creada FROM peticiones WHERE estado='usada' ORDER BY id DESC LIMIT ?", n)
 

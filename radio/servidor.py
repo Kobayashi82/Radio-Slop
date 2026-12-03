@@ -268,6 +268,13 @@ def crear(cfg: Config) -> FastAPI:
             return JSONResponse({"error": de(l).cfg.i.RECHAZOS[str(e)]}, status_code=400)
         return {"ok": True, "id": pid}
 
+    @app.get("/api/peticion/mia")
+    def la_mia(r: Request, l: str = ""):
+        """La última petición de quien pregunta (por su dirección): la web la sigue aunque se haya enviado desde otra página."""
+        if (pid := de(l).peticiones.de(ip_de(r))) is None:
+            raise HTTPException(404)
+        return {"id": pid}
+
     @app.get("/api/peticion/{pid}")
     def como_va(pid: int, l: str = ""):
         # Solo en qué punto está: lo que escribió cada cual no se enseña.

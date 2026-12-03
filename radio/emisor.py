@@ -247,7 +247,7 @@ class Emisor:
         self.actual = p
         self.linea.append({"pieza": p.pieza, "emision": p.emision, "recorte": p.recorte, "entra": self.escritas / audio.SR,
                            "inicio": (self.escritas - p.pos) / audio.SR, "duracion": len(p.datos) / audio.SR})
-        log.info("Suena: [%s] %s (desde %.0f s)", p.pieza["tipo"], p.pieza["titulo"], p.pos / audio.SR)
+        log.info("Suena (%s): [%s] %s (desde %.0f s)", self.cfg.idioma, p.pieza["tipo"], p.pieza["titulo"], p.pos / audio.SR)
 
     def _retomar(self) -> Pista | None:
         pend = self.almacen.pendiente()

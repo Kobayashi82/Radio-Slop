@@ -1,7 +1,9 @@
 """Configuración: valores por defecto, que config.toml (si existe) puede cambiar."""
 import tomllib
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
+
+from . import idiomas
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -34,6 +36,8 @@ class Config:
     cunas_de_reserva: int = 4
     # Producción: con menos minutos en cola que estos, se prepara otro lote.
     cola_minima: float = 15
+    # Si una emisora pide lote y a otra le queda menos de esto, van juntas: cada modelo se carga una sola vez.
+    cola_conjunta: float = 24
     bloques_por_lote: int = 4
     bonsai: Path = Path(r"E:\ProjectAI\LLM\Llama-CPP (Bonsai)")
     bonsai_modelo: str = "models/Bonsai 2.5 27B/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf"
@@ -42,6 +46,19 @@ class Config:
     libra_python: Path = RAIZ / "data/tts/env-libra/Scripts/python.exe"
     libra_modelo: Path = RAIZ / "data/tts/models/libra"
     trabajos: Path = RAIZ / "radio/trabajos"
+    idioma: str = "en"
+
+    @property
+    def i(self):
+        """El paquete del idioma de esta emisora."""
+        return idiomas.cargar(self.idioma)
+
+    def emisora(self, idioma: str) -> "Config":
+        """La misma configuración para otra emisora. La inglesa usa la carpeta de datos tal cual; las demás, una propia dentro."""
+        return replace(self, idioma=idioma, datos=self.datos if idioma == "en" else self.datos / idioma)
+
+    def emisoras(self) -> list["Config"]:
+        return [self.emisora(x) for x in idiomas.TODOS]
 
 
 def cargar(ruta: Path = RAIZ / "config.toml") -> Config:

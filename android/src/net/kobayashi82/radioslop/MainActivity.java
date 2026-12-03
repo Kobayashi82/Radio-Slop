@@ -241,6 +241,7 @@ public class MainActivity extends Activity {
     /** Lo que la web puede pedirle a la app. */
     private final class Puente {
         @JavascriptInterface public void alternar() { RadioService.orden(getApplicationContext(), RadioService.ALTERNA); }
+        @JavascriptInterface public void idioma(String l) { RadioService.idioma(getApplicationContext(), l); }
         @JavascriptInterface public String estado() { return RadioService.estado; }
         @JavascriptInterface public double instante() { return RadioService.instante(); }
         @JavascriptInterface public String bandas() { return RadioService.bandas(); }

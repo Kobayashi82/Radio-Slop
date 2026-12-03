@@ -1,13 +1,13 @@
 # Radio Slop
 
-Emisora de radio generada en local por IA, que se escucha desde una web. Nina y Jon comentan noticias, discuten tonterías
+Emisora de radio generada en local por IA, en inglés y en español, que se escucha desde una web. Sus locutores comentan noticias, discuten tonterías
 y presentan canciones; todo lo que dicen, lo que suena y cómo suena lo hacen modelos en tu propio equipo.
 
 - **Guion y letras:** Bonsai 2.5 27B (llama.cpp)
 - **Música:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
 - **Voces:** [Libra TTS](https://github.com/ekambrar100/Libra-TTS)
 
-Todo está en inglés, web incluida: directo con subtítulos, letra, historial, peticiones, votos y ajustes de
+Directo con subtítulos, letra, historial, peticiones, votos y ajustes de
 temas, medios y estilos. Los detalles, en [cómo funciona](docs/DISENO.md).
 
 ## Usarla

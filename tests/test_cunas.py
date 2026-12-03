@@ -3,6 +3,7 @@ import random
 import numpy as np
 
 from radio import coletillas as c
+from radio.idiomas import en
 from radio.almacen import Almacen
 
 
@@ -31,6 +32,7 @@ def test_suenan_una_vez_y_espaciadas(tmp_path):
 
 def test_frases():
     class M:
+        i = en
         def json(self, s, u, esquema, **k):
             if "l" in esquema["properties"]:
                 return {"l": ["Toasters envy our talent", "No humans were harmed or involved.", "Visit us at radio.com", "Two", "Cooled by a tired fan."]}
@@ -56,7 +58,7 @@ def test_el_productor_las_hace_con_el_lote(tmp_path, monkeypatch):
     from radio.productor import Productor
     p = Productor(Config(datos=tmp_path))
     monkeypatch.setattr(c, "planear", lambda m, n, *a: [
-        {"frase": f"f{i}", "texto": f"Radio Slop. f{i}", "voz": "bob", "genero": "x", "fondo": "y"} for i in range(n)])
+        {"frase": f"f{i}", "texto": f"Radio Slop. f{i}", "voz": "bob", "genero": "x", "fondo": "y", "idioma": "en", "animo": "wry"} for i in range(n)])
     monkeypatch.setattr(c, "montar", lambda v, m, s: s.write_bytes(b"x" if v.exists() and m.exists() else (_ for _ in ()).throw(OSError())))
     monkeypatch.setattr("radio.audio.medir", lambda f, t: (7.0, 0.0))
 

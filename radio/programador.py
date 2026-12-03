@@ -2,6 +2,8 @@
 import random
 import re
 
+from .idiomas import en
+
 
 def _g(nombre, estilo, peso=2, instrumental=False, activo=True):
     return {"activo": activo, "nombre": nombre, "estilo": estilo, "peso": peso, "instrumental": instrumental}
@@ -61,6 +63,8 @@ GENEROS = [
     ("disco", "70s disco, string section, funky guitar, powerful female vocal"),
     ("rock", "hard-edged guitar rock, big distorted riffs, loud live drums, gritty male vocal, anthemic chorus, guitar solo, 130 bpm"),
     ("pop punk", "pop punk, fast power chords, energetic drums, snotty male vocal"),
+    ("modern copla", "modern copla, orchestra, spanish guitar, passionate female vocal"),
+    ("rumba", "modern catalan rumba, spanish guitar, palmas, hand percussion, joyful male vocal"),
     ("heavy metal", "heavy metal, twin guitars, double bass drums, powerful male vocal"),
     ("country folk", "country folk, acoustic guitar, banjo, harmonica, male vocal"),
     ("swing", "big band swing, brass, upright bass, charismatic male vocal"),
@@ -71,7 +75,7 @@ GENEROS = [
 # Cómo se agrupan en los ajustes; lo que no está en ninguno es tranquilo.
 MOVIDOS = {"new wave", "baroque pop", "indie rock", "jangle pop", "electronic funk", "classic rock", "90s alt rock", "happy ska", "60s pop",
            "vocal jazz", "shoegaze", "house", "hip hop", "reggae", "flamenco fusion", "disco", "pop punk", "heavy metal", "country folk", "swing",
-           "post-punk", "reggaeton", "psychedelic pop", "night synthwave", "rock"}
+           "post-punk", "reggaeton", "rumba", "modern copla", "psychedelic pop", "night synthwave", "rock"}
 # Primero se elige la familia y luego el estilo: así lo que tiene muchos estilos parecidos no se come la emisión.
 FAMILIAS = {
     "soñador": (2.5, {"slowcore", "nordic indie", "dream pop", "bedroom pop", "shoegaze", "ambient vocal", "lo-fi", "melancholic indie"}),
@@ -79,7 +83,7 @@ FAMILIAS = {
     "rock": (3, {"indie rock", "classic rock", "90s alt rock", "jangle pop", "new wave", "rock", "pop punk", "post-punk", "heavy metal"}),
     "raíz": (1.5, {"intimate folk", "piano ballad", "country folk"}),
     "retro": (2.5, {"slow soul", "vocal jazz", "60s pop", "baroque pop", "psychedelic pop", "disco", "swing", "bossa nova"}),
-    "ritmos": (1.5, {"happy ska", "hip hop", "reggae", "flamenco fusion", "reggaeton"}),
+    "ritmos": (1.5, {"modern copla", "rumba", "happy ska", "hip hop", "reggae", "flamenco fusion", "reggaeton"}),
     "instrumental": (0.8, {g["nombre"] for g in GENEROS if g["instrumental"]}),
 }
 PROPIOS = 1.5  # peso de los estilos escritos a mano que no encajan en ninguna familia
@@ -124,53 +128,6 @@ def elegir_estilo(estilos: list[dict], usados: list[str], azar: random.Random) -
     return azar.choices(grupos[f], [g["peso"] * g.get("gusto", 1) for g in grupos[f]])[0]
 
 
-TEMAS_VIVOS = [
-    "stealing your own car back", "a band whose van only turns left", "dancing at a wedding where you know nobody", "quitting a job by karaoke",
-    "a kitchen fire that makes two neighbours friends", "the worst tattoo in the family", "racing a thunderstorm on a bicycle",
-    "a grandmother who wins at arcade games", "spending the rent on a drum kit", "a getaway driver stuck in a parade",
-    "the girl who answers every insult with the truth", "a Saturday that refuses to end", "a fight with a vending machine, round two",
-    "a town that bans loud music and the kid who does not hear about it", "leaving the party through the window", "a love letter sent to the whole office",
-    "the roller rink's last night open", "a boxer who is afraid of pigeons", "singing in traffic with the windows down", "two exes in the same bumper car",
-    "jumping into the fountain on a dare", "a summer job at a haunted house", "a shortcut that takes all night", "telling the boss what you dreamed about him",
-    "a rooftop, a speaker and the neighbours joining in", "a pirate radio on a fishing boat",
-]
-TEMAS = [
-    "driving home alone after a party, the city asleep", "carrying something heavy across an empty country for someone far away",
-    "a satellite that keeps saying hello after everyone forgot it", "a night drive with someone you will not see again",
-    "the last swim of the summer", "finding an old voicemail and not deleting it", "a couple assembling furniture instead of breaking up",
-    "an empty swimming pool in winter", "sharing headphones on a train with a stranger", "the neighbour who plays piano at three in the morning",
-    "a phone that still autocorrects to her name", "waiting for a ferry that is late", "dancing in the kitchen while the pasta boils",
-    "a gas station at the edge of a desert", "moving out and leaving the plants", "the first snow seen from an office window",
-    "falling asleep on the phone", "a motel with one working light", "returning a sweater after a year", "a lighthouse keeper's day off",
-    "two people who only meet in elevators", "a hotel room with the sea too loud", "watching planes from a car roof",
-    "a robot vacuum that wants to see the ocean", "learning someone's coffee order too late", "a town where everybody left for the summer",
-    "staying one more song", "a letter found inside a second-hand coat", "the weather in a city you used to live in",
-    "a childhood bike that still fits", "a long hug at an airport", "the sound of the fridge after an argument", "a drive-in cinema in the rain",
-    "a birthday forgotten by everyone but the dentist", "somebody else's wedding", "an astronaut missing traffic jams",
-    "a paper boat in a storm drain", "sleeping through the new year", "a dog waiting outside a shop", "the last bus and its driver",
-    "a radio station nobody is sitting in", "an old video game save file", "a city seen from a hospital window, getting better",
-    "learning to like Sundays", "two ghosts in the same house", "a slow walk home on purpose", "a map with a coffee stain on the right place",
-    "a photograph where you are looking at someone else",
-]
-DEBATES = [
-    "whether a game can be too long", "whether skipping the tutorial is bravery or arrogance", "whether a voice assistant should be allowed to say no",
-    "whether five-minute voice messages should be illegal", "whether an AI can have good taste in music", "whether you have to finish every game you start",
-    "whether a radio station made by AI deserves holidays", "which is worse: no battery or no signal", "whether final bosses should give notice",
-    "whether collecting achievements is a hobby or a second job", "whether a fridge needs the internet", "whether remakes improve memories or ruin them",
-    "whether you can miss a place you have never been", "whether silence counts as a song", "whether it is okay to rewatch the same show forever",
-    "whether people want a smart home or just a home that forgives them", "whether being early is a form of anxiety",
-    "whether passwords should expire or people should", "whether sad songs make you feel better or just well dressed",
-    "whether NPCs notice when you stop playing",
-]
-# Qué le pasa a la conversación: la gracia que más gusta es que acaben haciendo lo que critican.
-GIROS = [
-    ("NINA, without noticing, ends up doing exactly what they are talking about, and JON catches her", 4),
-    ("JON, without noticing, ends up doing exactly what they are talking about, and NINA catches him", 4),
-    ("JON jumps to a wrong but oddly logical conclusion and refuses to let it go", 2),
-    ("JON has a ridiculous plan to fix it and NINA keeps finding one more problem", 2),
-    ("NINA defends the indefensible with total calm and JON is slowly convinced", 2),
-    ("JON takes it personally, as an AI, and NINA enjoys it", 2),
-]
 MOLDES = {"noticia": 8, "debate": 5, "pensamiento": 1, "enlace": 0.4}
 
 
@@ -182,7 +139,7 @@ def elegir(opciones: list, usados: list, azar: random.Random, ventana: int):
 
 def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, forzado: str | None = None,
             peticion: dict | None = None, temas_libres: list[str] | None = None, vivos_libres: list[str] | None = None,
-            debates: list[str] | None = None, estilos: list[dict] | None = None) -> dict:
+            debates: list[str] | None = None, estilos: list[dict] | None = None, idi=en) -> dict:
     """pasado: planes anteriores, del más nuevo al más viejo. candidatas: noticias aptas y sin usar."""
     pesos = dict(MOLDES)
     if not candidatas:
@@ -200,12 +157,12 @@ def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, for
     generos = [g for p in pasado for g in p["generos"]]
     temas = [t for p in pasado for t in p["temas"]]
     plan = {"molde": molde, "noticia": None, "asunto": "", "generos": [], "temas": [], "duraciones": [], "peticion": peticion,
-            "voces": ["nina"] if molde in ("pensamiento", "enlace") else ["nina", "jon"],
-            "giro": azar.choices([g for g, _ in GIROS], [w for _, w in GIROS])[0]}
+            "voces": list(idi.LOCUTORES[:1] if molde in ("pensamiento", "enlace") else idi.LOCUTORES),
+            "giro": azar.choices([g for g, _ in idi.GIROS], [w for _, w in idi.GIROS])[0]}
     if molde == "noticia":
         plan["noticia"] = azar.choice(candidatas[:4])
     elif molde == "debate":
-        plan["asunto"] = elegir(debates or DEBATES, [p["asunto"] for p in pasado], azar, 14)
+        plan["asunto"] = elegir(debates or idi.DEBATES, [p["asunto"] for p in pasado], azar, 14)
     con_tema = bool(peticion) or molde == "pensamiento" or molde in ("noticia", "debate") and azar.random() < 0.45
     # Se habla después de cada canción o, como mucho, cada dos.
     n = 1 if peticion else azar.choice([1, 2])
@@ -222,7 +179,7 @@ def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, for
         generos.insert(0, g["nombre"])
         plan["generos"].append(g["nombre"])
         t = "del bloque" if con_tema and i == 0 and molde != "pensamiento" else elegir(
-            (vivos_libres or TEMAS_VIVOS) if movido(g) else (temas_libres or TEMAS), temas, azar, 20)
+            (vivos_libres or idi.TEMAS_VIVOS) if movido(g) else (temas_libres or idi.TEMAS), temas, azar, 20)
         temas.insert(0, t)
         plan["temas"].append(t)
         plan["duraciones"].append(azar.randint(115, 150))

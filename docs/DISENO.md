@@ -1,7 +1,12 @@
 # Cómo funciona Radio Slop
 
 El código decide y el modelo de lenguaje escribe. Nada se genera en directo: solo se emite lo que ya está terminado en
-disco. La emisora, la web y la app están en inglés.
+disco.
+
+Hay dos emisoras, en inglés y en español, con el mismo código y el mismo servidor. Cada una tiene su cola, su historial, sus
+votos y sus ajustes, y se pausa por su cuenta; el tope de espacio es común. Lo propio de cada idioma está en `radio/idiomas/`:
+locutores, temas, medios, filtros y todo lo que se le pide al modelo. La web y la app pasan de una a otra con el «EN»/«ES» del
+título, y `/en` y `/es` llevan a cada una.
 
 ## Partes
 
@@ -9,7 +14,7 @@ disco. La emisora, la web y la app están en inglés.
 |---|---|---|
 | Emisor | `radio/emisor.py` | Encadena piezas con fundidos y las reparte a todos los oyentes a la vez |
 | Servidor | `radio/servidor.py` | La web pública, el audio y, en otro puerto, la lista de peticiones |
-| Productor | `radio/productor.py` | Llena la cola usando la GPU por turnos |
+| Productor | `radio/productor.py` | Llena las colas; el director reparte la GPU entre las emisoras |
 | Programador | `radio/programador.py` | Elige el tipo de bloque, los estilos, los temas y el giro de la charla |
 | Guionista | `radio/guionista.py` | Lo que escribe el modelo y su revisión por código |
 | Noticias | `radio/noticias.py` | Lee RSS, descarta lo vetado y lo repetido, y busca lo que se pide |
@@ -26,7 +31,8 @@ Los modelos no caben juntos en una GPU de 12 GB, así que se trabaja por lotes c
 2. ACE-Step genera las canciones y se cierra.
 3. Libra genera las voces y se cierra.
 
-Un lote de cuatro bloques tarda entre 6 y 9 minutos. Cada bloque avanza por estados (`planeado`, `escrito`, `musicado`,
+Un lote de cuatro bloques tarda entre 6 y 9 minutos. Si a una emisora le falta cola y la otra va justa (menos de 24 minutos), el lote es para las dos: cada modelo se carga una vez.
+Las peticiones de cualquiera van por delante, por orden de llegada. Cada bloque avanza por estados (`planeado`, `escrito`, `musicado`,
 `locutado`, `publicado`) y cada paso queda en disco: al volver de una parada sigue por donde iba. Si falla la primera
 canción de un bloque, se descarta el bloque entero, porque la charla la presenta.
 
@@ -50,6 +56,8 @@ luego el estilo. Los movidos tienen sus propios temas y otro encargo de letra.
 - **Diálogos:** encargo libre con dos conversaciones de ejemplo, varias versiones y elegir. Cada versión se revisa por
   código (cifras y nombres que no están en la fuente, palabras que no existen, expresiones vetadas, relleno,
   repeticiones), se comprueba qué se ha inventado y se puntúa. Si ninguna pasa, el bloque se descarta.
+- **En español**, además, el modelo comete faltas: se repasa lo que escribe y se elige entre varias letras. Las noticias en
+  inglés se resumen y titulan en español.
 - **Letras:** texto libre, con las secciones marcadas; se revisan estructura, palabras y tópicos.
 - **Lo que se probó y empeora:** razonar antes de escribir, plantillas por turno, réplica a réplica, número de turnos fijo
   por gramática y letras que parten de la rima.
@@ -94,6 +102,7 @@ ajustes solo se aceptan desde la red local.
 Todo lo generado está en `data/`, que no se sube a Git:
 
 ```
+data/                            la emisora inglesa; la española, igual, en data/es/
 data/cola/                       lo terminado y aún no emitido
 data/emision/2026-12-02/
   212700_locucion_nina-jon/      audio e info.json; la hora es la de emisión

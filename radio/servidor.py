@@ -1,4 +1,4 @@
-"""Web pública: página, flujo MP3 y estado (solo lectura)."""
+"""Web pública de todas las emisoras: página, audio y estado. El parámetro «l» dice cuál; sin él, la inglesa."""
 import asyncio
 import ipaddress
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from . import ajustes, audio, casa, ogg
+from . import ajustes, audio, casa, idiomas, ogg
 from .almacen import Almacen, slug
 from .config import Config
 from .emisor import Emisor
@@ -34,24 +34,35 @@ def en_linea(x: dict) -> dict:
             "subtitulos": [[round(a - r, 2), round(b - r, 2), t, q] for a, b, t, q in info.get("subtitulos", [])]}
 
 
+class Emisora:
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.almacen = Almacen(cfg.datos)
+        self.emisor = Emisor(self.almacen, cfg)
+        self.peticiones = Peticiones(cfg.datos)
+
+
 def crear(cfg: Config) -> FastAPI:
-    almacen = Almacen(cfg.datos)
-    emisor = Emisor(almacen, cfg)
-    peticiones = Peticiones(cfg.datos)
+    todas = {x.idioma: Emisora(x) for x in cfg.emisoras()}
+
+    def de(l: str) -> Emisora:
+        return todas.get(l) or todas["en"]
 
     @asynccontextmanager
     async def vida(_app):
-        emisor.arrancar(asyncio.get_running_loop())
+        for e in todas.values():
+            e.emisor.arrancar(asyncio.get_running_loop())
         yield
-        await asyncio.to_thread(emisor.detener)
-        peticiones.cerrar()
-        almacen.cerrar()
+        await asyncio.gather(*(asyncio.to_thread(e.emisor.detener) for e in todas.values()))
+        for e in todas.values():
+            e.peticiones.cerrar()
+            e.almacen.cerrar()
 
     app = FastAPI(title="Radio Slop", lifespan=vida, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.emisor, app.state.almacen, app.state.peticiones = emisor, almacen, peticiones
+    app.state.emisoras = todas
 
-    def emitir(c: str, formato: str):
-        c = c[:40]
+    def emitir(c: str, formato: str, l: str):
+        c, emisor = c[:40], de(l).emisor
 
         async def flujo():
             # Se entra al empezar a enviar: si el cliente se va antes, no queda un oyente fantasma.
@@ -83,15 +94,16 @@ def crear(cfg: Config) -> FastAPI:
             "Cache-Control": "no-store", "X-Accel-Buffering": "no", "icy-name": "Radio Slop"})
 
     @app.get("/stream.mp3")
-    async def stream_mp3(c: str = ""):
-        return emitir(c, "mp3")
+    async def stream_mp3(c: str = "", l: str = ""):
+        return emitir(c, "mp3", l)
 
     @app.get("/stream.opus")
-    async def stream_opus(c: str = ""):
-        return emitir(c, "opus")
+    async def stream_opus(c: str = "", l: str = ""):
+        return emitir(c, "opus", l)
 
     @app.get("/api/estado")
-    def estado(c: str = ""):
+    def estado(c: str = "", l: str = ""):
+        emisor, almacen = de(l).emisor, de(l).almacen
         return {
             "pausada": emisor.pausada, "vacia": emisor.actual is None and not almacen.cola(),
             "base": emisor.conexiones.get(c[:40]),  # instante de la emisión en que empezó a oír este navegador
@@ -101,13 +113,13 @@ def crear(cfg: Config) -> FastAPI:
         }
 
     @app.get("/api/historial")
-    def historial():
+    def historial(l: str = ""):
         return [{**publica(h), "inicio": h["inicio"], "repeticion": bool(h["repeticion"]), "pagina": h["estado"] in ("emitida", "archivada")}
-                for h in almacen.historial(30)]
+                for h in de(l).almacen.historial(30)]
 
     @app.get("/api/generos")
-    def generos():
-        return sorted({g["nombre"] for g in GENEROS})
+    def generos(l: str = ""):
+        return sorted(({"id": g["nombre"], "nombre": ajustes.mayuscula(ajustes.nombre(de(l).cfg, g["nombre"]))} for g in GENEROS), key=lambda x: x["nombre"])
 
     def ip_de(r: Request) -> str:
         ip = r.client.host if r.client else "?"
@@ -149,7 +161,7 @@ def crear(cfg: Config) -> FastAPI:
         if not de_casa(r):
             raise HTTPException(403)
         d = await cuerpo_json(r)
-        if type(d.get("valor")) is not int or not almacen.votar(str(d.get("id")), d["valor"]):
+        if type(d.get("valor")) is not int or not any(e.almacen.votar(str(d.get("id")), d["valor"]) for e in todas.values()):
             raise HTTPException(400)
         return {"ok": True}
 
@@ -175,32 +187,35 @@ def crear(cfg: Config) -> FastAPI:
         return FileResponse(f, media_type="application/vnd.android.package-archive", filename="RadioSlop.apk")
 
     @app.get("/api/ajustes")
-    def ajustes_ver(r: Request):
+    def ajustes_ver(r: Request, l: str = ""):
         casa = de_casa(r)
-        return {**ajustes.para_web(cfg.datos), "editable": casa, "ocupado": almacen.ocupado() if casa else 0}
+        return {**ajustes.para_web(de(l).cfg), "editable": casa, "ocupado": sum(e.almacen.ocupado() for e in todas.values()) if casa else 0}
 
     @app.post("/api/ajustes")
-    async def ajustes_poner(r: Request):
+    async def ajustes_poner(r: Request, l: str = ""):
         if not de_casa(r):
             raise HTTPException(403)
         try:
-            ajustes.guardar(cfg.datos, await cuerpo_json(r))
+            nuevo = ajustes.guardar(de(l).cfg, await cuerpo_json(r))
+            for e in todas.values():
+                ajustes.poner_tope(e.cfg, nuevo["tope_gb"])
         except ValueError:
             raise HTTPException(400) from None
-        return ajustes.para_web(cfg.datos)
+        return ajustes.para_web(de(l).cfg)
 
     @app.post("/api/peticion")
-    async def peticion(r: Request):
+    async def peticion(r: Request, l: str = ""):
         d, ip = await cuerpo_json(r), ip_de(r)
         try:
-            pid = await asyncio.to_thread(peticiones.nueva, ip, d.get("tema", ""), d.get("genero", ""), d.get("apodo", ""))
+            pid = await asyncio.to_thread(de(l).peticiones.nueva, ip, d.get("tema", ""), d.get("genero", ""), d.get("apodo", ""))
         except Rechazo as e:
-            return JSONResponse({"error": str(e)}, status_code=400)
+            return JSONResponse({"error": de(l).cfg.i.RECHAZOS[str(e)]}, status_code=400)
         return {"ok": True, "id": pid}
 
     @app.get("/api/peticion/{pid}")
-    def como_va(pid: int):
+    def como_va(pid: int, l: str = ""):
         # Solo en qué punto está: lo que escribió cada cual no se enseña.
+        emisor, almacen, peticiones = de(l).emisor, de(l).almacen, de(l).peticiones
         e = peticiones.estado(pid)
         if not e:
             raise HTTPException(404)
@@ -220,23 +235,23 @@ def crear(cfg: Config) -> FastAPI:
         return {"estado": "preparando", "bloques": almacen.hueco()[0]}
 
     # Solo lo que ya ha sonado: lo que está en cola no se puede oír antes.
-    def ya_emitida(pid: str) -> dict:
-        p = almacen.emitida(pid)
-        if not p:
-            raise HTTPException(404)
-        return p
+    def ya_emitida(pid: str) -> tuple[dict, Emisora]:
+        for e in todas.values():
+            if p := e.almacen.emitida(pid):
+                return p, e
+        raise HTTPException(404)
 
     @app.get("/api/pieza/{pid}")
     def pieza(pid: str):
-        p = ya_emitida(pid)
+        p, e = ya_emitida(pid)
         info = json.loads(p["info"])
-        return {**publica(p), "audio": p["estado"] == "emitida", "letra": info.get("letra", ""), "genero": info.get("genero", ""),
+        return {**publica(p), "idioma": e.cfg.idioma, "audio": p["estado"] == "emitida", "letra": info.get("letra", ""), "genero": ajustes.nombre(e.cfg, info.get("genero", "")),
                 "subtitulos": info.get("subtitulos", [])}
 
     @app.get("/audio/{pid}")
     def archivo(pid: str, descargar: bool = False):
-        p = ya_emitida(pid)
-        ruta = almacen.ruta_audio(p)
+        p, e = ya_emitida(pid)
+        ruta = e.almacen.ruta_audio(p)
         if not ruta.exists():
             raise HTTPException(404)
         tipo = {".mp3": "audio/mpeg", ".wav": "audio/wav"}.get(ruta.suffix, "application/octet-stream")
@@ -254,6 +269,8 @@ def crear(cfg: Config) -> FastAPI:
         return FileResponse(WEB / "icono.png", headers={"Cache-Control": "max-age=86400"})
 
     @app.get("/")
+    @app.get("/en")
+    @app.get("/es")
     def portada():
         return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 
@@ -262,7 +279,7 @@ def crear(cfg: Config) -> FastAPI:
 
 def crear_admin(cfg: Config) -> FastAPI:
     """Aprobar peticiones. Sin contraseña: solo escucha en este PC."""
-    peticiones = Peticiones(cfg.datos)
+    todas = {x.idioma: Peticiones(x.datos) for x in cfg.emisoras() if x.datos.mkdir(parents=True, exist_ok=True) is None}
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     buenos = {f"{h}:{cfg.puerto_admin}" for h in ("127.0.0.1", "localhost", cfg.host_admin)}
 
@@ -279,12 +296,12 @@ def crear_admin(cfg: Config) -> FastAPI:
 
     @app.get("/api/peticiones")
     def lista():
-        return peticiones.lista()
+        return sorted(({**p, "idioma": l} for l, x in todas.items() for p in x.lista()), key=lambda p: -p["creada"])
 
     @app.post("/api/peticiones/{pid}")
-    async def poner(pid: int, r: Request):
+    async def poner(pid: int, r: Request, l: str = "en"):
         estado = (await r.json()).get("estado")
-        if estado not in ("aprobada", "rechazada") or not peticiones.poner(pid, estado):
+        if estado not in ("aprobada", "rechazada") or l not in idiomas.TODOS or not todas[l].poner(pid, estado):
             raise HTTPException(400)
         return {"ok": True}
 

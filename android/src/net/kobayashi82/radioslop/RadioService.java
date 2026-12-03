@@ -43,6 +43,22 @@ public class RadioService extends Service {
     static volatile String base = "";
     private static volatile Reproductor actual;
     private static volatile double inicio = -1;
+    private static volatile String idioma;
+
+    /** Qué emisora se oye: la que se eligió en la web. */
+    static String idioma(Context c) {
+        if (idioma == null) idioma = c.getSharedPreferences("emisora", MODE_PRIVATE).getString("idioma", "en");
+        return idioma;
+    }
+
+    static void idioma(Context c, String l) {
+        if (l == null || !l.matches("[a-z]{2}") || l.equals(idioma(c))) return;
+        idioma = l;
+        c.getSharedPreferences("emisora", MODE_PRIVATE).edit().putString("idioma", l).apply();
+        inicio = -1;
+        Reproductor r = actual;
+        if (quiero && r != null) r.para(); // el bucle vuelve a conectar, ya con la otra
+    }
 
     private final Handler hilo = new Handler(Looper.getMainLooper());
     private Red red;
@@ -202,7 +218,8 @@ public class RadioService extends Service {
                 String b = red.elegir();
                 base = b;
                 String cliente = "app" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-                HttpURLConnection c = red.abre(b, "/stream.opus?c=" + cliente, 12000);
+                final String l = idioma(this);
+                HttpURLConnection c = red.abre(b, "/stream.opus?c=" + cliente + "&l=" + l, 12000);
                 Reproductor r = new Reproductor(c);
                 inicio = -1;
                 actual = r;
@@ -210,7 +227,7 @@ public class RadioService extends Service {
                 final String bb = b, cc = cliente;
                 r.suena(() -> {
                     pinta("sonando");
-                    new Thread(() -> reloj(r, bb, cc)).start();
+                    new Thread(() -> reloj(r, bb, cc, l)).start();
                 });
                 fallos = 0;
             } catch (Red.HayQueEntrar e) {
@@ -233,10 +250,10 @@ public class RadioService extends Service {
     }
 
     /** En qué instante de la emisión empezó esta conexión. */
-    private void reloj(Reproductor r, String b, String cliente) {
+    private void reloj(Reproductor r, String b, String cliente, String l) {
         for (int i = 0; i < 6 && actual == r; i++) {
             try {
-                JSONObject e = new JSONObject(red.pide(b, "/api/estado?c=" + cliente));
+                JSONObject e = new JSONObject(red.pide(b, "/api/estado?c=" + cliente + "&l=" + l));
                 if (!e.isNull("base")) { if (actual == r) inicio = e.getDouble("base"); titula(e); return; }
                 Thread.sleep(700);
             } catch (Exception x) {
@@ -250,7 +267,7 @@ public class RadioService extends Service {
         while (quiero && bucle == t) {
             try {
                 Thread.sleep(10_000);
-                if (estado.equals("sonando")) titula(new JSONObject(red.pide(base, "/api/estado")));
+                if (estado.equals("sonando")) titula(new JSONObject(red.pide(base, "/api/estado?l=" + idioma(this))));
             } catch (InterruptedException e) {
                 return;
             } catch (Exception ignored) { }

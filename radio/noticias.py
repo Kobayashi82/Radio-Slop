@@ -10,75 +10,24 @@ from email.utils import parsedate_to_datetime
 import httpx
 
 log = logging.getLogger("radio.noticias")
-# Medio: dirección y temas de los que suele hablar.
-FUENTES = {
-    "PC Gamer": ("https://www.pcgamer.com/rss/", "games"),
-    "GamesRadar": ("https://www.gamesradar.com/rss/", "games"),
-    "Rock Paper Shotgun": ("https://www.rockpapershotgun.com/feed", "games"),
-    "Eurogamer": ("https://www.eurogamer.net/feed", "games"),
-    "Siliconera": ("https://www.siliconera.com/feed/", "games"),
-    "Destructoid": ("https://www.destructoid.com/feed/", "games"),
-    "Aftermath": ("https://aftermath.site/rss", "games internet"),
-    "Time Extension": ("https://www.timeextension.com/feeds/latest", "games"),
-    "Retro Dodo": ("https://retrododo.com/feed/", "games"),
-    "Futurism": ("https://futurism.com/feed", "ai tech science"),
-    "MIT Technology Review": ("https://www.technologyreview.com/feed/", "ai tech science"),
-    "The Register": ("https://www.theregister.com/headlines.atom", "ai tech security"),
-    "Ars Technica": ("https://feeds.arstechnica.com/arstechnica/index", "ai tech science space"),
-    "404 Media": ("https://www.404media.co/rss/", "ai tech internet security"),
-    "Techdirt": ("https://www.techdirt.com/feed/", "tech internet"),
-    "Tom's Hardware": ("https://www.tomshardware.com/feeds/all", "ai tech"),
-    "TechRadar": ("https://www.techradar.com/feeds/articletype/news", "ai tech security"),
-    "Krebs on Security": ("https://krebsonsecurity.com/feed/", "security"),
-    "IEEE Spectrum": ("https://spectrum.ieee.org/feeds/feed.rss", "ai tech science"),
-    "Hackaday": ("https://hackaday.com/feed/", "maker tech"),
-    "Adafruit": ("https://blog.adafruit.com/feed/", "maker"),
-    "Live Science": ("https://www.livescience.com/feeds/all", "science nature history"),
-    "Big Think": ("https://bigthink.com/feed/", "science mind"),
-    "Space.com": ("https://www.space.com/feeds/all", "space"),
-    "EarthSky": ("https://earthsky.org/feed/", "space nature"),
-    "NASASpaceflight": ("https://www.nasaspaceflight.com/feed/", "space"),
-    "Cinemablend": ("https://www.cinemablend.com/feeds/all", "film"),
-    "Den of Geek": ("https://www.denofgeek.com/feed/", "film games"),
-    "NME": ("https://www.nme.com/feed", "music film"),
-    "MusicRadar": ("https://www.musicradar.com/feeds/all", "music"),
-    "Louder": ("https://www.loudersound.com/feeds/all", "music"),
-    "Guitar World": ("https://www.guitarworld.com/feeds/all", "music"),
-    "Literary Hub": ("https://lithub.com/feed/", "books"),
-    "Open Culture": ("https://www.openculture.com/feed", "books art history"),
-    "HistoryExtra": ("https://www.historyextra.com/feed/", "history"),
-    "Colossal": ("https://www.thisiscolossal.com/feed/", "art"),
-    "Dezeen": ("https://www.dezeen.com/feed/", "art"),
-    "designboom": ("https://www.designboom.com/feed/", "art"),
-    "Cool Hunting": ("https://coolhunting.com/feed/", "art curious"),
-    "Digital Camera World": ("https://www.digitalcameraworld.com/feeds/all", "photo"),
-    "The Drive": ("https://www.thedrive.com/feed", "cars"),
-    "Defector": ("https://defector.com/feed", "sport internet"),
-    "Cycling Weekly": ("https://www.cyclingweekly.com/feeds/all", "sport"),
-    "Atlas Obscura": ("https://www.atlasobscura.com/feeds/latest", "curious history"),
-    "Laughing Squid": ("https://laughingsquid.com/feed/", "curious internet"),
-    "Neatorama": ("https://www.neatorama.com/feed/", "curious internet"),
-    "Know Your Meme": ("https://knowyourmeme.com/newsfeed.rss", "internet"),
-}
 POR_MEDIO = 7  # los que publican mucho no se comen a los demás
-# Solo para buscar lo que se pide.
-MAS_FUENTES = {
-    "Vida Extra": "https://www.vidaextra.com/feedburner.xml",
-    "3DJuegos": "https://www.3djuegos.com/feedburner.xml",
-    "Xataka": "https://www.xataka.com/feedburner.xml",
-}
 CONTENIDO = "{http://purl.org/rss/1.0/modules/content/}encoded"
 HORAS = 36
 # Fuera antes de llegar al modelo: compras y tragedias. Las polémicas de empresas y personajes públicos sí valen.
 VETO = re.compile(
-    r"\b(deals?|sale|discount\w*|off at|black friday|cyber (?:monday|week)|cheap\w*|save \$|\$\d+ off|best \w+ (?:for|of|in)|review|hints?|"
-    r"wordle|walkthrough|how to|quote of the day|codes|"
-    r"dead|deaths?|dies|died|kill\w*|murder\w*|suicid\w+|rap(?:e|ed|ist)|sexual\w*|assault\w*|child(?:ren)? abuse|csam|war|missiles?|iran|"
-    r"israel\w*|gaza|ukrain\w+|russia\w*|shooting|terror\w*|bomb\w*|horoscope)\b", re.I)
+    r"\b(ofertas?|rebaj\w+|descuento\w*|chollo\w*|black friday|cyber \w+|regalazo|gangas?|barat[oa]s?|por menos de|al mejor precio|a precio de|"
+    r"deals?|sale|save \$|off at|best \w+ (?:for|of|in)|review|hints?|wordle|walkthrough|how to|codes|dead|deaths?|dies|died|kill\w*|murder\w*|"
+    r"rap(?:e|ed|ist)|sexual\w*|assault\w*|child(?:ren)? abuse|csam|war|missiles?|iran|ukrain\w+|russia\w*|shooting|terror\w*|bomb\w*|horoscope|"
+    r"lidl|aldi|amazon (?:tiene|tira|vende|desploma)|mejores .* (?:de|del|para)|análisis de|guía|trucos?|códigos?|cómo (?:conseguir|hacer|ver)|dónde ver|horóscopo|receta|"
+    r"muert\w+|mue?re\w*|fallec\w+|asesin\w+|suicid\w+|viola(?:ción|dor\w*|da)|abusos?|agresi\w+ sexual\w*|acos\w+ sexual|guerra|misil\w*|irán|"
+    r"israel\w*|gaza|ucrania\w*|rusia|atentado\w*|terror(?:ismo|ista\w*)|bomba\w*|tiroteo\w*|elecciones|pederast\w+)\b", re.I)
 # Y aunque el titular sea inocente: el texto va de una desgracia.
-GRAVE = re.compile(r"\b(victims?|murder\w*|suicid\w+|sexual(?:ly)? (?:assault|abus)\w*|overdos\w+|killed)\b", re.I)
-SOBRA = [re.compile(r"The post\b.*", re.S), re.compile(r"(?:Follow|Sign up|Subscribe to) .*", re.S), re.compile(r"More on .*", re.S)]
-VACIAS = set("the a an of to in on for and or is are was be it its with by from at as that this but not has have will new says".split())
+GRAVE = re.compile(r"\b(víctimas?|asesin\w+|suicid\w+|(?:abusos?|agresi\w+) sexual\w*|sobredosis|fallecid\w+|murieron|victims?|murder\w*|overdos\w+|killed)\b", re.I)
+SOBRA = [re.compile(r"The post\b.*", re.S), re.compile(r"(?:Follow|Sign up|Subscribe to) .*", re.S), re.compile(r"More on .*", re.S),
+         re.compile(r"\{\"videoId.*?\}", re.S), re.compile(r"\bEn (?:Xataka|Vida ?Extra|3DJuegos|Genbeta|Espinof|Applesfera|Trendencias|Motorpasión)\w*(?: \w+)?\s*\|.*", re.S),
+         re.compile(r"- La noticia\b.*", re.S), re.compile(r"La entrada .{5,200} (?:se publicó|aparece|apareció) (?:primero )?en .*", re.S), re.compile(r"The post\b.*", re.S),
+         re.compile(r"Imagen(?:es)? \|[^.]*")]
+VACIAS = set("the an of to in on for and or is are was be it its with by from at as that this not has have will new says de la el los las un una unos unas y o a en que se con por para del al su sus es son ha han lo más como sobre ya no este esta esto ser nuevo nueva".split())
 
 
 def limpiar(t: str) -> str:
@@ -136,7 +85,7 @@ def descargar(direcciones: dict[str, str], horas: float = HORAS, por_medio: int 
 
 def buscar(tema: str, noticias: list[dict], cuantas: int = 6) -> list[dict]:
     """Las que más casan con lo que piden, de mejor a peor."""
-    t = {p for p in palabras(tema) if p not in ("news", "latest", "about", "talk", "story", "happening", "what", "going")}
+    t = {p for p in palabras(tema) if p not in ("news", "latest", "about", "talk", "story", "happening", "what", "going", "noticias", "noticia", "último", "últimas", "hablad", "habla", "tema", "pasa", "pasado")}
 
     def puntos(n):
         titulo, texto = palabras(n["titulo"]), palabras(n["texto"])

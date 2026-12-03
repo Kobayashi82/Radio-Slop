@@ -42,3 +42,17 @@ def ampliar(a: np.ndarray, sr: int, factor: float) -> np.ndarray:
     r = r[:len(a)] if len(r) >= len(a) else np.pad(r, (0, len(a) - len(r)))
     nivel = np.sqrt(np.mean(r ** 2))
     return r * float(np.sqrt(np.mean(a ** 2)) / nivel) if nivel > 1e-5 else a
+
+
+def acelerar(a: np.ndarray, sr: int, factor: float) -> np.ndarray:
+    """La misma voz en menos tiempo (factor < 1), sin cambiar el tono."""
+    if factor >= 0.99 or len(a) < sr // 4:
+        return a
+    s = parselmouth.Sound(a.astype(np.float64), sr)
+    m = call(s, "To Manipulation", 0.01, 75, 500)
+    d = call(m, "Extract duration tier")
+    call(d, "Add point", 0.0, factor)
+    call([d, m], "Replace duration tier")
+    r = call(m, "Get resynthesis (overlap-add)").values[0].astype(np.float32)
+    nivel = np.sqrt(np.mean(r ** 2)) if len(r) else 0
+    return r * float(np.sqrt(np.mean(a ** 2)) / nivel) if nivel > 1e-5 else a

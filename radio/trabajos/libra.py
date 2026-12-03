@@ -66,7 +66,13 @@ def hacer(t, tts, sr):
         enteras = [a for a in pruebas if brusco(a, sr) < 0.12] or [min(pruebas, key=lambda a: brusco(a, sr))]
         tipica = float(np.median([len(a) for a in pruebas]))
         buenas = [a for a in enteras if 0.85 < len(a) / tipica < 1.18] or enteras
-        audios.append(suavizar(prosodia.ampliar(max(buenas, key=lambda a: prosodia.viveza(a, sr)), sr, rango), sr))
+        a = max(buenas, key=lambda a: prosodia.viveza(a, sr))
+        # Quien habla despacio se iguala a un mínimo de letras por segundo, sin pasarse.
+        minimo = t.get("minimo", {}).get(x["voz"])
+        letras = len(subs.ETIQUETA.sub("", x["texto"]))
+        if minimo and letras > 12:
+            a = prosodia.acelerar(a, sr, max(0.8, min(1.0, letras / minimo / (len(a) / sr))))
+        audios.append(suavizar(prosodia.ampliar(a, sr, rango), sr))
     # Cada voz se iguala en conjunto, no turno a turno: quien grita debe sonar más alto.
     nivel = {}
     for x in t["turnos"]:

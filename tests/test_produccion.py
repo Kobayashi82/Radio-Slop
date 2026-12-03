@@ -4,9 +4,10 @@ import threading
 import pytest
 
 from radio import guionista as g
+from radio.idiomas import en
 from radio import noticias, programador
 from radio.config import Config
-from radio.productor import Productor
+from radio.productor import Director, Productor
 
 NOTA = {"url": "http://x/1", "medio": "Xataka", "titulo": "Nubes en el juego", "texto": "x", "fecha": 1.0}
 
@@ -126,9 +127,10 @@ def falso_ejecutar(fallan=()):
 
 
 def sigue(p):
-    p.musicar()
-    p.locutar()
-    p.publicar()
+    d = Director([p])
+    d.musicar()
+    d.locutar()
+    d.publicar()
 
 
 def test_bloque_entero_y_sin_duplicar(pro, monkeypatch):
@@ -162,7 +164,7 @@ def test_parar_y_seguir_por_donde_iba(pro, monkeypatch):
     monkeypatch.setattr("radio.productor.ejecutar", corta)
     bloque(pro, None, "Una")
     with pytest.raises(InterruptedError):
-        pro.musicar()
+        Director([pro]).musicar()
     otro = Productor(pro.cfg, threading.Event())
     assert otro.a_medias() and otro._en("escrito")
     monkeypatch.setattr("radio.productor.ejecutar", falso_ejecutar())
@@ -224,6 +226,8 @@ def test_una_peticion_corta_el_lote_y_se_publica_antes(pro, monkeypatch, fase):
             f.write_text(json.dumps(trabajos[:1]), encoding="utf-8")  # solo le da tiempo a uno
         return hecho(cmd, *a, **k)
 
+    d = Director([pro])
+
     def escribir(cuantos, molde=None):
         if cuantos and pro.urgente:
             pro.peticiones.poner(pedida[0], "usada")
@@ -231,7 +235,7 @@ def test_una_peticion_corta_el_lote_y_se_publica_antes(pro, monkeypatch, fase):
             b["plan"] |= {"molde": "peticion", "peticion": {"id": pedida[0]}}
             pro._guarda(b, "escrito")
     monkeypatch.setattr("radio.productor.ejecutar", ejecutar)
-    monkeypatch.setattr(pro, "escribir", escribir)
+    monkeypatch.setattr(d, "escribir", escribir)
     publicados, guarda = [], pro._guarda
 
     def apunta(b, estado, fallo=None):
@@ -241,7 +245,7 @@ def test_una_peticion_corta_el_lote_y_se_publica_antes(pro, monkeypatch, fase):
     monkeypatch.setattr(pro, "_guarda", apunta)
     bloque(pro, None, "Una")
     bloque(pro, "Una", "Dos")
-    pro.lote(0)
+    d.lote({})
     assert publicados == ["b-Pedida", "b-Una", "b-Dos"]
     assert not pro.a_medias() and len(pro.alm.cola()) == 6
 
@@ -279,6 +283,7 @@ def test_votos(pro, tmp_path):
 
 def test_cruce_descarta_lo_que_no_dice_el_titulo():
     class M:
+        i = en
         n = 0
 
         def texto(self, *a, **k):
@@ -371,6 +376,7 @@ def test_wikipedia(monkeypatch):
 
 def test_entrada_y_comentario_cortos():
     class M:
+        i = en
         def __init__(self, *r):
             self.r = list(r)
 

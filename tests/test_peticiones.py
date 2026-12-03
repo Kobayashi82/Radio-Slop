@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from radio import guionista, programador, servidor
+from radio.idiomas import en
 from radio.config import Config
 from radio.peticiones import Peticiones, Rechazo
 
@@ -55,6 +56,7 @@ def test_plan_de_peticion_con_su_genero():
     ("una canción sobre la lluvia, cantada en español", "es", "es"), ("rain, sung in Spanish please", "es", "es")])
 def test_idioma_de_la_peticion(texto, dice, espera):
     class M:
+        i = en
         def json(self, *a, **k):
             return {"ok": True, "topic": "x", "style": "", "kind": "song", "language": dice}
     assert guionista.peticion(M(), {"tema": texto, "apodo": ""})["idioma"] == espera
@@ -86,9 +88,9 @@ def test_web_publica(tmp_path, monkeypatch):
         r = c.post("/api/ajustes", json={"temas": ["space"], "sin_medios": ["PC Gamer"], "estilos": ["swing"], "propios": ["celtic folk, fiddle <b>", "x"],
                                          "mis_temas": ["Formula 1"], "mis_medios": ["https://a.com/rss", "javascript:alert(1)"]}, headers=casa).json()
         assert [x["id"] for x in r["temas"] if x["activo"]] == ["space"]
-        assert [g["nombre"] for g in servidor.ajustes.estilos(tmp_path / "d")] == ["swing", "celtic folk"]
-        assert r["mis_medios"] == ["https://a.com/rss"] and servidor.ajustes.asuntos(tmp_path / "d")["own1"] == "Formula 1"
-        m = servidor.ajustes.medios(tmp_path / "d")
+        assert [g["nombre"] for g in servidor.ajustes.estilos(Config(datos=tmp_path / "d"))] == ["swing", "celtic folk"]
+        assert r["mis_medios"] == ["https://a.com/rss"] and servidor.ajustes.asuntos(Config(datos=tmp_path / "d"))["own1"] == "Formula 1"
+        m = servidor.ajustes.medios(Config(datos=tmp_path / "d"))
         assert m["a.com"] == "https://a.com/rss" and "Space.com" in m and "Dezeen" not in m
         assert manda("3.3.3.3", tema="a" * 5000) == 413
         assert c.post("/api/peticion", data={"tema": "formulario ajeno"}).status_code == 415

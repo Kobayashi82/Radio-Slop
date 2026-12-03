@@ -2,6 +2,8 @@
 
 Cada bloque avanza por estados (planeado → escrito → musicado → locutado → publicado) y cada paso queda en disco: si se
 para, al volver sigue por donde iba.
+
+Productor lleva los bloques de una emisora; Director reparte la GPU entre todas: nunca hay dos modelos a la vez.
 """
 import json
 import logging
@@ -29,6 +31,8 @@ CREATE TABLE IF NOT EXISTS noticias (
 
 
 class Productor:
+    """Los bloques de una emisora."""
+
     def __init__(self, cfg: Config, parar: threading.Event | None = None):
         self.cfg, self.parar = cfg, parar or threading.Event()
         self.alm = Almacen(cfg.datos)
@@ -42,8 +46,7 @@ class Productor:
         self.debates: list[str] = []
         self.taller = cfg.datos / "taller"
         self.urgente = False  # haciendo solo peticiones; lo demás espera
-        self.cortada = False  # la fase se ha dejado a medias porque ha llegado una petición
-        self.con_molde = False
+        self.hay_prisa = lambda: False  # ha llegado una petición a alguna emisora; lo pone el director
 
     # -- Bloques en la base de datos
     def _bloques(self, sql: str, *args) -> list[dict]:
@@ -56,28 +59,6 @@ class Productor:
     def _turno(self, estado: str) -> list[dict]:
         """Los bloques de los que se ocupa ahora cada fase."""
         return [b for b in self._en(estado) if not self.urgente or b["plan"]["molde"] == "peticion"]
-
-    def _hay_prisa(self) -> bool:
-        """Ha llegado una petición mientras se hacía otra cosa."""
-        return not self.urgente and not self.con_molde and self.peticiones.siguiente() is not None
-
-    def _trabajar(self, trabajos: list[dict], f, *args):
-        """Lanza un trabajo en la GPU; si llega una petición, se le pide que pare al acabar lo que tiene entre manos."""
-        alto = f.with_suffix(".alto")
-        f.parent.mkdir(parents=True, exist_ok=True)
-        alto.unlink(missing_ok=True)
-        f.write_text(json.dumps(trabajos, ensure_ascii=False), encoding="utf-8")
-
-        def vigilar():
-            if not alto.exists() and self._hay_prisa():
-                alto.touch()
-        try:
-            ejecutar(*args, vigilar=vigilar)
-        except TimeoutError as e:
-            log.warning("%s", e)
-        finally:
-            self.cortada = alto.exists()
-            alto.unlink(missing_ok=True)
 
     def _guarda(self, b: dict, estado: str, fallo: str | None = None):
         b["estado"] = estado
@@ -97,32 +78,30 @@ class Productor:
             self.peticiones.poner(pet["id"], "usada")
             pet = {k: pet[k] for k in ("id", "tema", "genero", "apodo")}
         gusto = self.alm.gusto()
-        estilos = [{**g, "gusto": gusto.get(g["nombre"], 1)} for g in ajustes.estilos(self.cfg.datos)]
+        estilos = [{**g, "gusto": gusto.get(g["nombre"], 1)} for g in ajustes.estilos(self.cfg)]
         usados = [t for p in pasado for t in p["temas"]] + [p["asunto"] for p in pasado]
         libres = [[x for x in l if x not in usados] for l in (self.temas, self.vivos, self.debates)]
-        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos)
+        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, self.cfg.i)
         bid = uuid.uuid4().hex[:8]
         n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
                             (bid, json.dumps(plan, ensure_ascii=False), time.time())).lastrowid
         if plan["noticia"]:
             self.db.execute("INSERT OR REPLACE INTO noticias VALUES (?,?,?)",
                             (plan["noticia"]["url"], plan["noticia"]["titulo"], time.time()))
-        log.info("Bloque %s: %s, %s%s", bid, plan["molde"], ", ".join(plan["generos"]),
+        log.info("Bloque %s (%s): %s, %s%s", bid, self.cfg.idioma, plan["molde"], ", ".join(plan["generos"]),
                  f", «{plan['noticia']['titulo'][:70]}»" if plan["noticia"] else "")
         return self._bloques("WHERE n=?", n)[0]
 
     # -- Fases
-    def escribir(self, cuantos: int, molde: str | None = None):
+    def hay_que_escribir(self, cuantos: int) -> bool:
+        return bool(cuantos > 0 or self._turno("planeado"))
+
+    def frescas(self, cuantos: int) -> list[dict]:
+        return noticias.descargar(ajustes.medios(self.cfg)) if cuantos and not self.urgente else []
+
+    def escribir(self, m: guionista.Modelo, cuantos: int, molde: str | None = None, frescas: list[dict] = ()) -> int:
+        """Devuelve cuántos bloques nuevos han quedado sin hacer porque ha llegado una petición."""
         pendientes = self._turno("planeado")
-        if not pendientes and cuantos <= 0:
-            return
-        c = self.cfg
-        cmd = [c.bonsai / "bin/cuda/llama-server.exe", "-m", c.bonsai / c.bonsai_modelo, "--spec-type", "draft-mtp",
-               "--spec-draft-n-min", "0", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0", "--jinja", "-fa", "on",
-               "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--parallel", "1", "-ngl", "99", "-c", "16384",
-               "--host", "127.0.0.1", "--port", c.puerto_llm]
-        con_noticias = cuantos and not self.urgente
-        frescas = noticias.descargar(ajustes.medios(self.cfg.datos)) if con_noticias else []
         viejas = [(f["url"], f["titulo"]) for f in self.db.execute("SELECT * FROM noticias ORDER BY usada DESC LIMIT 300")]
         urls = {u for u, _ in viejas}
 
@@ -130,50 +109,48 @@ class Productor:
             return [x for x in lista if x["url"] not in urls
                     and not any(noticias.parecidas(x["titulo"], t) for _, t in viejas[:80])]
 
-        with servidor(cmd, c.bonsai, self.cfg.datos / "logs/bonsai.log", f"http://127.0.0.1:{c.puerto_llm}/health",
-                      self.parar):
-            m = guionista.Modelo(c.puerto_llm, self.parar)
-            candidatas, asuntos = [], ajustes.asuntos(self.cfg.datos)
-            if con_noticias:
-                try:
-                    # Una muestra de todos los medios: si no, los que más publican ocuparían la lista.
-                    libres = sin_usar(frescas)
-                    candidatas = guionista.clasificar(m, self.azar.sample(libres, min(48, len(libres))), asuntos)
-                    viejos = [p for b in self._bloques("ORDER BY n DESC LIMIT 12") for p in b["plan"]["temas"] + [b["plan"]["asunto"]]]
-                    ejemplos, mios = self.azar.sample, [v for k, v in asuntos.items() if k.startswith("own")]
-                    self.temas = guionista.ocurrencias(m, "situations for intimate songs", ejemplos(programador.TEMAS, 8), viejos)
-                    self.vivos = guionista.ocurrencias(m, "situations for loud, energetic, funny or defiant songs", ejemplos(programador.TEMAS_VIVOS, 8), viejos)
-                    self.debates = guionista.ocurrencias(m, "silly questions for two friends to argue about" + (f", some of them about {', '.join(mios)}" if mios else ""), ejemplos(programador.DEBATES, 6), viejos)
-                except InterruptedError:
-                    raise
-                except Exception as e:
-                    log.warning("No se pueden clasificar las noticias: %r", e)
-                log.info("%d noticias aptas", len(candidatas))
-            hechos = 0
-            for intento in range(cuantos * 2 + len(pendientes)):
-                if self._hay_prisa():
-                    self.cortada = True
-                    break
-                if pendientes:
-                    b = pendientes.pop(0)
-                elif hechos < cuantos and (not self.urgente or self.peticiones.siguiente()):
-                    b = self._planear(candidatas, molde)
-                    u = b["plan"]["noticia"] and b["plan"]["noticia"]["url"]
-                    candidatas = [x for x in candidatas if x["url"] != u]
-                else:
-                    break
-                try:
-                    t = time.perf_counter()
-                    self._escribir_bloque(m, b)
-                    self._guarda(b, "escrito")
-                    hechos += 1
-                    log.info("Bloque %s escrito en %.0f s", b["id"], time.perf_counter() - t)
-                except InterruptedError:
-                    raise
-                except Exception as e:
-                    self._falla(b, f"texto: {e!r}")
-            if cuantos and not self.urgente and not self.cortada:
-                self._idear_coletillas(m)
+        i, candidatas, asuntos = self.cfg.i, [], ajustes.asuntos(self.cfg)
+        if cuantos and not self.urgente:
+            try:
+                # Una muestra de todos los medios: si no, los que más publican ocuparían la lista.
+                libres = sin_usar(frescas)
+                candidatas = guionista.clasificar(m, self.azar.sample(libres, min(48, len(libres))), asuntos)
+                viejos = [p for b in self._bloques("ORDER BY n DESC LIMIT 12") for p in b["plan"]["temas"] + [b["plan"]["asunto"]]]
+                ejemplos, mios = self.azar.sample, [v for k, v in asuntos.items() if k.startswith("own")]
+                self.temas = guionista.ocurrencias(m, i.SITUACIONES, ejemplos(i.TEMAS, 8), viejos)
+                self.vivos = guionista.ocurrencias(m, i.SITUACIONES_VIVAS, ejemplos(i.TEMAS_VIVOS, 8), viejos)
+                self.debates = guionista.ocurrencias(m, i.DISCUSIONES + (i.ALGUNAS_SOBRE.format(", ".join(mios)) if mios else ""), ejemplos(i.DEBATES, 6), viejos)
+            except InterruptedError:
+                raise
+            except Exception as e:
+                log.warning("No se pueden clasificar las noticias: %r", e)
+            log.info("%d noticias aptas (%s)", len(candidatas), self.cfg.idioma)
+        hechos = nuevos = 0
+        for intento in range(cuantos * 2 + len(pendientes)):
+            if self.hay_prisa():
+                return max(0, cuantos - nuevos)
+            if pendientes:
+                b, nuevo = pendientes.pop(0), False
+            elif hechos < cuantos and (not self.urgente or self.peticiones.siguiente()):
+                b, nuevo = self._planear(candidatas, molde), True
+                u = b["plan"]["noticia"] and b["plan"]["noticia"]["url"]
+                candidatas = [x for x in candidatas if x["url"] != u]
+            else:
+                break
+            try:
+                t = time.perf_counter()
+                self._escribir_bloque(m, b)
+                self._guarda(b, "escrito")
+                hechos += 1
+                nuevos += nuevo
+                log.info("Bloque %s escrito en %.0f s", b["id"], time.perf_counter() - t)
+            except InterruptedError:
+                raise
+            except Exception as e:
+                self._falla(b, f"texto: {e!r}")
+        if cuantos and not self.urgente:
+            self._idear_coletillas(m)
+        return 0
 
     # -- Coletillas: van con el lote, pero nunca lo paran
     def _idear_coletillas(self, m: guionista.Modelo):
@@ -185,7 +162,7 @@ class Productor:
             infos = [json.loads(p["info"]) for p in hechas]
             gustan = [i["frase"] for i, p in zip(infos, hechas) if p["voto"] > 0 and "frase" in i]
             # Una frase suelta como estilo («warm female vocals») no vale de música de fondo.
-            estilos = [g for g in ajustes.estilos(self.cfg.datos) if not g.get("propio")] or programador.GENEROS
+            estilos = [g for g in ajustes.estilos(self.cfg) if not g.get("propio")] or programador.GENEROS
             for p in coletillas.planear(m, min(2, faltan), [i["frase"] for i in infos if "frase" in i],
                                         [i["voces"][0] for i in infos if i.get("voces")], estilos, self.azar, gustan):
                 d = self.taller / "coletillas" / uuid.uuid4().hex[:8]
@@ -235,13 +212,13 @@ class Productor:
         nota = plan["noticia"]
         material = ""
         if nota:
-            material = guionista.resumen(m, nota)
+            nota["titulo"], material = guionista.resumen(m, nota)
         if pet := plan.get("peticion"):
             x = guionista.peticion(m, pet)
             if not x:
                 self.peticiones.poner(pet["id"], "rechazada")
                 raise ValueError("la petición no es apta")
-            pet |= {"tema_en": x["tema"] or self.azar.choice(programador.TEMAS), "idioma": x["idioma"], "estilo": x["estilo"]}
+            pet |= {"tema_en": x["tema"] or self.azar.choice(self.cfg.i.TEMAS), "idioma": x["idioma"], "estilo": x["estilo"]}
             if x["charla"] and not pet["genero"]:
                 pet["genero"] = "@charla"
             if pet["genero"] == "@charla":
@@ -249,31 +226,32 @@ class Productor:
                 if x["tema"]:
                     # Lo pedido puede tener unos días y estar en cualquier medio.
                     todas = noticias.descargar(
-                        {**{m: u for m, (u, _) in noticias.FUENTES.items()}, **ajustes.medios(self.cfg.datos), **noticias.MAS_FUENTES},
+                        {**{m: u for m, (u, _) in self.cfg.i.FUENTES.items()}, **ajustes.medios(self.cfg), **self.cfg.i.MAS_FUENTES},
                         horas=24 * 14, por_medio=200)
                     nota = guionista.escoger(m, f"{x['tema']} ({pet['tema']})", noticias.buscar(x["tema"], todas))
                     quien = self.cfg.contacto_wikipedia
-                    if not nota and (x := guionista.escoger(m, f"{x['tema']} ({pet['tema']})", enciclopedia.buscar(x["tema"], quien), False)):
+                    if not nota and (x := guionista.escoger(m, f"{x['tema']} ({pet['tema']})", enciclopedia.buscar(x["tema"], quien, self.cfg.i.WIKI), False)):
                         nota = enciclopedia.leer(x, quien)
                     if nota:
                         log.info("petición: encaja «%s»", nota["titulo"])
-                        plan["noticia"], material = nota, guionista.resumen(m, nota)
+                        plan["noticia"] = nota
+                        nota["titulo"], material = guionista.resumen(m, nota)
         titulos = self.alm.titulos(60) + [c["titulo"] for x in self._en("escrito", "musicado", "locutado")
                                          for c in x["guion"]["canciones"]]
-        generos = {g["nombre"]: g for g in programador.GENEROS + ajustes.estilos(self.cfg.datos)}
+        generos = {g["nombre"]: g for g in programador.GENEROS + ajustes.estilos(self.cfg)}
         canciones = []
         for nombre, tema, dur in zip(plan["generos"], plan["temas"], plan["duraciones"]):
             propio = tema == "del bloque"
             if propio:
-                animo = "energy and a lot of humor" if programador.movido(generos[nombre]) else "tenderness and a bit of irony"
-                tema = pet["tema_en"] if pet else (f"someone ordinary living something inspired by this, with {animo}: "
-                                                + (plan["asunto"] or nota["titulo"]))
+                idi = self.cfg.i
+                tema = pet["tema_en"] if pet else (idi.INSPIRADA.format(idi.VIVA if programador.movido(generos[nombre]) else idi.TIERNA)
+                                                   + (plan["asunto"] or nota["titulo"]))
             genero = generos[nombre]
             if genero.get("propio"):
                 genero = {**genero, "estilo": guionista.vestir(m, genero["estilo"])}
             if pet and pet["estilo"] and not pet["genero"]:
                 genero = {**genero, "nombre": "on request", "estilo": pet["estilo"], "instrumental": False}
-            x = guionista.cancion(m, genero, tema, titulos, pet["idioma"] if pet and propio else "en")
+            x = guionista.cancion(m, genero, tema, titulos, pet["idioma"] if pet and propio else self.cfg.idioma)
             titulos.insert(0, x["titulo"])
             canciones.append({**x, "duracion": dur, "actual": propio and bool(nota)})
         # Las peticiones se cuelan en la cola: no se sabe detrás de qué.
@@ -284,30 +262,14 @@ class Productor:
     def _ruta(self, b: dict, nombre: str):
         return self.taller / b["id"] / nombre
 
-    def musicar(self):
-        bloques = self._turno("escrito")
-        if not bloques:
-            return
-        c = self.cfg
+    def trabajos_musica(self, con_coletillas: bool) -> list[dict]:
+        return [{"salida": str(self._ruta(b, f"cancion{i}.mp3")), "estilo": x["estilo"], "letra": x["letra"],
+                 "duracion": x["duracion"], "idioma": x.get("idioma", self.cfg.idioma)} for b in self._turno("escrito") for i, x in enumerate(b["guion"]["canciones"])
+                if not self._ruta(b, f"cancion{i}.json").exists()] + (
+            self._trabajos_coletilla(coletillas.trabajo_musica, "musica.mp3") if con_coletillas else [])
 
-        def faltan():
-            return [{"salida": str(self._ruta(b, f"cancion{i}.mp3")), "estilo": x["estilo"], "letra": x["letra"],
-                     "duracion": x["duracion"], "idioma": x.get("idioma", "en")} for b in bloques for i, x in enumerate(b["guion"]["canciones"])
-                    if not self._ruta(b, f"cancion{i}.json").exists()]
-
-        for intento in range(2):
-            trabajos = faltan() + ([] if intento else self._trabajos_coletilla(coletillas.trabajo_musica, "musica.mp3"))
-            if not trabajos:
-                break
-            f = self.taller / "ace.json"
-            t = time.perf_counter()
-            self._trabajar(trabajos, f, [c.ace / ".venv/Scripts/python.exe", c.trabajos / "ace.py", f], c.ace,
-                           c.datos / "logs/ace.log", 150 + 90 * len(trabajos), self.parar)
-            log.info("Música: %d de %d canciones en %.0f s", len(trabajos) - len(faltan()), len(trabajos),
-                     time.perf_counter() - t)
-            if self.cortada:
-                return
-        for b in bloques:
+    def musica_hecha(self):
+        for b in self._turno("escrito"):
             buenas = []
             for i, x in enumerate(b["guion"]["canciones"]):
                 try:
@@ -326,14 +288,11 @@ class Productor:
             b["guion"]["canciones"] = buenas
             self._guarda(b, "musicado")
 
-    def locutar(self):
-        bloques = self._turno("musicado")
-        if not bloques:
-            return
-        c, trabajos = self.cfg, []
+    def trabajos_voz(self) -> list[dict]:
+        trabajos = []
         anterior = self.alm.ultima_cancion()
         anterior = anterior and anterior["titulo"]
-        for b in bloques:
+        for b in self._turno("musicado"):
             g = b["guion"]
             # Si lo que suena antes ya no es lo que se comentaba, fuera el comentario.
             if b["plan"]["molde"] != "peticion" and g["anterior"] != anterior:
@@ -347,18 +306,11 @@ class Productor:
                 anterior = g["canciones"][-1]["titulo"]
             if not self._ruta(b, "charla.json").exists():
                 trabajos.append({"salida": str(self._ruta(b, "charla.wav")), "turnos": g["turnos"],
-                                 "idioma": "en", "tomas": 3, "rango": 1.08})
-        charlas = len(trabajos)
-        trabajos += self._trabajos_coletilla(coletillas.trabajo_voz, "voz.wav")
-        if trabajos:
-            f = self.taller / "libra.json"
-            t = time.perf_counter()
-            self._trabajar(trabajos, f, [c.libra_python, c.trabajos / "libra.py", c.libra_modelo, f], c.datos,
-                           c.datos / "logs/libra.log", 90 + 90 * len(trabajos), self.parar, {"HF_HUB_OFFLINE": "1"})
-            if self.cortada:
-                return
-            log.info("Voz: %d charlas en %.0f s", charlas, time.perf_counter() - t)
-        for b in bloques:
+                                 "idioma": self.cfg.idioma, "tomas": 3, "rango": 1.08, "minimo": self.cfg.i.MINIMO})
+        return trabajos + self._trabajos_coletilla(coletillas.trabajo_voz, "voz.wav")
+
+    def voz_hecha(self):
+        for b in self._turno("musicado"):
             try:
                 b["guion"]["charla_medida"] = audio.medir(self._ruta(b, "charla.wav"), "locucion")
                 if not self._ruta(b, "charla.json").exists():
@@ -376,9 +328,9 @@ class Productor:
             dur, gan = g["charla_medida"]
             voces = list(dict.fromkeys(t["voz"] for t in g["turnos"]))
             nombres = [v.title() for v in voces]
-            quien = nombres[0] if len(nombres) == 1 else f"{', '.join(nombres[:-1])} & {nombres[-1]}"
-            titulo = f"{quien}: a listener's request" if b["plan"].get("peticion") and not nota else f"{quien}: {nota['titulo']}" if nota else (
-                f"{quien}: {b['plan']['asunto']}" if b["plan"]["asunto"] else f"{quien}, between songs")
+            quien = nombres[0] if len(nombres) == 1 else f"{', '.join(nombres[:-1])} {self.cfg.i.Y} {nombres[-1]}"
+            titulo = f"{quien}: {self.cfg.i.TITULO_PETICION}" if b["plan"].get("peticion") and not nota else f"{quien}: {nota['titulo']}" if nota else (
+                f"{quien}: {b['plan']['asunto']}" if b["plan"]["asunto"] else f"{quien}, {self.cfg.i.TITULO_SUELTO}")
             f = self._ruta(b, "charla.wav")
             self.alm.anadir(audio.a_mp3(f), "locucion", titulo, dur, gan, {
                 "subtitulos": subs(f.with_suffix(".json")), "voces": voces, "fuentes": fuentes, "bloque": b["id"],
@@ -395,43 +347,171 @@ class Productor:
             if b["plan"]["molde"] == "peticion":
                 self.alm.adelantar([f"{b['id']}-charla"] + [f"{b['id']}-c{i}" for i in range(len(g["canciones"]))])
             self._guarda(b, "publicado")
-            log.info("Bloque %s en la cola", b["id"])
+            log.info("Bloque %s en la cola (%s)", b["id"], self.cfg.idioma)
         self._publicar_coletillas()
         self.recoger()
 
     def recoger(self):
-        """Borra las copias de trabajo de lo publicado o fallido y, si no se cabe en el tope, el audio más viejo."""
+        """Borra las copias de trabajo de lo publicado o fallido."""
         vivos = {b["id"] for b in self._en("planeado", "escrito", "musicado", "locutado")}
         conocidos = {f["id"] for f in self.db.execute("SELECT id FROM bloques")}
         for d in self.taller.iterdir() if self.taller.exists() else ():
             if d.is_dir() and d.name in conocidos and d.name not in vivos:
                 shutil.rmtree(d, ignore_errors=True)
-        n, bytes_ = self.alm.limpiar(ajustes.leer(self.cfg.datos)["tope_gb"] * 10**9)
-        if n:
-            log.info("Espacio: borrado el audio de %d piezas (%.0f MB)", n, bytes_ / 1e6)
 
-    # -- Bucle
     def minutos(self) -> float:
         return sum(p["duracion"] for p in self.alm.cola()) / 60
 
+    def a_medias(self) -> bool:
+        return bool(self._en("planeado", "escrito", "musicado", "locutado"))
+
+    def peticion_a_medias(self) -> bool:
+        return any(b["plan"]["molde"] == "peticion" for b in self._en("planeado", "escrito", "musicado", "locutado"))
+
+
+class Director:
+    """Hace trabajar a las emisoras con una sola GPU: cada modelo se carga una vez para todas."""
+
+    def __init__(self, productores: list[Productor], parar: threading.Event | None = None):
+        self.productores, self.parar = productores, parar or threading.Event()
+        self.cfg = productores[0].cfg
+        self.taller = productores[0].taller
+        self.activos = list(productores)
+        self.urgente = False  # haciendo solo una petición; lo demás espera
+        self.cortada = False  # la fase se ha dejado a medias porque ha llegado una petición
+        self.con_molde = False
+        self.restan: dict[Productor, int] = {}
+        for p in productores:
+            p.hay_prisa = self.hay_prisa
+
+    def hay_prisa(self) -> bool:
+        """Ha llegado una petición mientras se hacía otra cosa."""
+        return not self.urgente and not self.con_molde and any(p.peticiones.siguiente() for p in self.productores)
+
+    def _por_turno(self) -> list[Productor]:
+        """Primero, la que menos tiene en cola."""
+        return sorted(self.activos, key=lambda p: p.minutos())
+
+    def _trabajar(self, trabajos: list[dict], f, *args):
+        """Lanza un trabajo en la GPU; si llega una petición, se le pide que pare al acabar lo que tiene entre manos."""
+        alto = f.with_suffix(".alto")
+        f.parent.mkdir(parents=True, exist_ok=True)
+        alto.unlink(missing_ok=True)
+        f.write_text(json.dumps(trabajos, ensure_ascii=False), encoding="utf-8")
+
+        def vigilar():
+            if not alto.exists() and self.hay_prisa():
+                alto.touch()
+        try:
+            ejecutar(*args, vigilar=vigilar)
+        except TimeoutError as e:
+            log.warning("%s", e)
+        finally:
+            self.cortada = alto.exists()
+            alto.unlink(missing_ok=True)
+
+    # -- Fases
+    def escribir(self, cuantos: dict[Productor, int], molde: str | None = None):
+        ps = [p for p in self._por_turno() if p.hay_que_escribir(cuantos.get(p, 0))]
+        if not ps:
+            return
+        c = self.cfg
+        cmd = [c.bonsai / "bin/cuda/llama-server.exe", "-m", c.bonsai / c.bonsai_modelo, "--spec-type", "draft-mtp",
+               "--spec-draft-n-min", "0", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0", "--jinja", "-fa", "on",
+               "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--parallel", "1", "-ngl", "99", "-c", "16384",
+               "--host", "127.0.0.1", "--port", c.puerto_llm]
+        frescas = {p: p.frescas(cuantos.get(p, 0)) for p in ps}
+        self.restan = {}
+        with servidor(cmd, c.bonsai, c.datos / "logs/bonsai.log", f"http://127.0.0.1:{c.puerto_llm}/health", self.parar):
+            for p in ps:
+                n = cuantos.get(p, 0)
+                if self.hay_prisa():
+                    self.restan[p] = n
+                elif r := p.escribir(guionista.Modelo(c.puerto_llm, self.parar, p.cfg.i), n, molde, frescas[p]):
+                    self.restan[p] = r
+                self.cortada = self.cortada or self.hay_prisa()
+
+    def musicar(self):
+        ps = [p for p in self._por_turno() if p._turno("escrito")]
+        if not ps:
+            return
+        c = self.cfg
+        for intento in range(2):
+            trabajos = [x for p in ps for x in p.trabajos_musica(not intento)]
+            if not trabajos:
+                break
+            f = self.taller / "ace.json"
+            t = time.perf_counter()
+            self._trabajar(trabajos, f, [c.ace / ".venv/Scripts/python.exe", c.trabajos / "ace.py", f], c.ace,
+                           c.datos / "logs/ace.log", 150 + 90 * len(trabajos), self.parar)
+            log.info("Música: %d piezas en %.0f s", len(trabajos), time.perf_counter() - t)
+            if self.cortada:
+                return
+        for p in ps:
+            p.musica_hecha()
+
+    def locutar(self):
+        ps = [p for p in self._por_turno() if p._turno("musicado")]
+        if not ps:
+            return
+        c = self.cfg
+        if trabajos := [x for p in ps for x in p.trabajos_voz()]:
+            f = self.taller / "libra.json"
+            t = time.perf_counter()
+            self._trabajar(trabajos, f, [c.libra_python, c.trabajos / "libra.py", c.libra_modelo, f], c.datos,
+                           c.datos / "logs/libra.log", 90 + 90 * len(trabajos), self.parar, {"HF_HUB_OFFLINE": "1"})
+            if self.cortada:
+                return
+            log.info("Voz: %d piezas en %.0f s", len(trabajos), time.perf_counter() - t)
+        for p in ps:
+            p.voz_hecha()
+
+    def publicar(self):
+        for p in self._por_turno():
+            p.publicar()
+        self.recoger()
+
+    def recoger(self):
+        """El espacio es de todas: si se pasan del tope, cada una cede lo que le toca."""
+        for p in self.productores:
+            p.recoger()
+        tope = ajustes.leer(self.cfg)["tope_gb"] * 10**9
+        ocupa = {p: p.alm.ocupado() for p in self.productores}
+        total = sum(ocupa.values())
+        for p, b in ocupa.items():
+            n, bytes_ = p.alm.limpiar(int(b * tope / total) if total > tope else tope)
+            if n:
+                log.info("Espacio (%s): borrado el audio de %d piezas (%.0f MB)", p.cfg.idioma, n, bytes_ / 1e6)
+
+    # -- Bucle
+    def _con_peticion(self) -> Productor | None:
+        """La emisora con una petición a medias o, si no, la que tiene la más antigua."""
+        if medias := [p for p in self.productores if p.peticion_a_medias()]:
+            return medias[0]
+        esperan = [(x["creada"], k) for k, p in enumerate(self.productores) if (x := p.peticiones.siguiente())]
+        return self.productores[min(esperan)[1]] if esperan else None
+
     def atender(self):
         """Las peticiones, de una en una y por orden de llegada, de principio a fin."""
-        def a_medias():
-            return any(b["plan"]["molde"] == "peticion" for b in self._en("planeado", "escrito", "musicado", "locutado"))
         self.cortada, self.urgente = False, True
         try:
-            while (medias := a_medias()) or self.peticiones.siguiente():
+            while p := self._con_peticion():
+                medias = p.peticion_a_medias()
                 log.info("Petición a medias" if medias else "Hay una petición: va antes que lo demás")
-                self.escribir(0 if medias else 1)
+                self.activos, p.urgente = [p], True
+                self.escribir({} if medias else {p: 1})
                 self.musicar()
                 self.locutar()
                 self.publicar()
+                p.urgente = False
         finally:
-            self.urgente = False
+            self.urgente, self.activos = False, list(self.productores)
+            for p in self.productores:
+                p.urgente = False
 
-    def lote(self, cuantos: int, molde: str | None = None):
+    def lote(self, cuantos: dict[Productor, int], molde: str | None = None):
         self.con_molde = bool(molde)
-        self._fase(lambda: self.escribir(cuantos, molde), lambda: self.escribir(0))
+        self._fase(lambda: self.escribir(cuantos, molde), lambda: self.escribir(dict(self.restan)))
         self._fase(self.musicar, self.musicar)
         self._fase(self.locutar, self.locutar)
         self.publicar()
@@ -442,11 +522,21 @@ class Productor:
             self.atender()
         hacer()
         while self.cortada:
+            resto = dict(self.restan)
             self.atender()
+            self.restan = resto
             seguir()
 
-    def a_medias(self) -> bool:
-        return bool(self._en("planeado", "escrito", "musicado", "locutado"))
+    def reparto(self) -> dict[Productor, int]:
+        """Cuántos bloques hacen falta en cada emisora. Si una anda corta, la que va justa aprovecha el viaje."""
+        minutos = {p: p.minutos() for p in self.productores}
+        if min(minutos.values()) >= self.cfg.cola_minima:
+            return {}
+        van = [p for p, m in minutos.items() if m < self.cfg.cola_minima or m < self.cfg.cola_conjunta and m > 0]
+        # Si no hay ni qué repetir, un solo bloque, para que suene algo cuanto antes.
+        if vacias := [p for p in van if not p.alm.hay_algo()]:
+            return {p: 1 for p in vacias}
+        return {p: self.cfg.bloques_por_lote if len(van) == 1 else max(1, self.cfg.bloques_por_lote - 1) for p in van}
 
     def producir(self):
         espera = 15
@@ -456,18 +546,18 @@ class Productor:
             log.exception("No se ha podido limpiar")
         while not self.parar.is_set():
             try:
-                if self.a_medias():
+                if any(p.a_medias() for p in self.productores):
                     log.info("Sigo con lo que quedó a medias")
-                    self.lote(0)
-                elif self.peticiones.siguiente():
+                    self.lote({})
+                elif any(p.peticiones.siguiente() for p in self.productores):
                     self.con_molde = False
                     self.atender()
-                elif self.minutos() < self.cfg.cola_minima:
+                elif cuantos := self.reparto():
                     t = time.perf_counter()
-                    log.info("Quedan %.0f minutos en cola: preparo un lote", self.minutos())
-                    # Si no hay ni qué repetir, un solo bloque, para que suene algo cuanto antes.
-                    self.lote(self.cfg.bloques_por_lote if self.alm.hay_algo() else 1)
-                    log.info("Lote listo en %.1f minutos; %.0f en cola", (time.perf_counter() - t) / 60, self.minutos())
+                    log.info("En cola: %s. Preparo un lote", ", ".join(f"{p.cfg.idioma} {p.minutos():.0f} min" for p in self.productores))
+                    self.lote(cuantos)
+                    log.info("Lote listo en %.1f minutos; en cola: %s", (time.perf_counter() - t) / 60,
+                             ", ".join(f"{p.cfg.idioma} {p.minutos():.0f} min" for p in self.productores))
                 espera = 15
             except InterruptedError:
                 break

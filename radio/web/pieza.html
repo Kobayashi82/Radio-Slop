@@ -29,7 +29,7 @@
 </head>
 <body>
 <main>
-  <a href="/">Radio Slop live</a>
+  <a href="/" id="vivo">Radio Slop live</a>
   <h1 id="titulo"></h1>
   <div class="suave" id="dato"></div>
   <audio id="audio" controls preload="metadata"></audio>
@@ -42,12 +42,15 @@ const $ = (id) => document.getElementById(id), id = location.pathname.split('/')
 const el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
 (async () => {
   const p = await (await fetch('/api/pieza/' + encodeURIComponent(id))).json();
+  const ES = p.idioma === 'es'; document.documentElement.lang = p.idioma;
+  $('vivo').href = '/' + p.idioma;
+  if (ES) { $('vivo').textContent = 'Radio Slop en directo'; $('descargar').textContent = 'Descargar'; }
   document.title = p.titulo + ' · Radio Slop';
   $('titulo').textContent = p.titulo;
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: p.titulo, artist: 'Radio Slop', artwork: [{ src: '/icono.png', sizes: '512x512', type: 'image/png' }] });
-  $('dato').textContent = [p.tipo === 'cancion' ? 'Song' : p.tipo === 'cuna' ? 'Jingle' : 'On the mic', p.genero, Math.floor(p.duracion / 60) + ':' + String(Math.round(p.duracion % 60)).padStart(2, '0')].filter(Boolean).join(' · ');
+  $('dato').textContent = [{ cancion: ['Song', 'Canción'], cuna: ['Jingle', 'Sintonía'], locucion: ['On the mic', 'Al micro'] }[p.tipo][+ES], p.genero, Math.floor(p.duracion / 60) + ':' + String(Math.round(p.duracion % 60)).padStart(2, '0')].filter(Boolean).join(' · ');
   if (p.audio) { $('audio').src = '/audio/' + p.id; $('descargar').href = '/audio/' + p.id + '?descargar=1'; }
-  else { $('audio').hidden = $('descargar').hidden = true; $('dato').textContent += ' · the audio has been deleted to save space'; }
+  else { $('audio').hidden = $('descargar').hidden = true; $('dato').textContent += ES ? ' · el audio se ha borrado para ahorrar espacio' : ' · the audio has been deleted to save space'; }
   $('fuentes').append(...(p.fuentes || []).filter((f) => /^https?:\/\//.test(f.url)).map((f) => {
     const li = el('li', ''), a = el('a', f.medio + ': ' + f.titulo); a.href = f.url; a.rel = 'noopener nofollow'; a.target = '_blank'; li.append(a); return li;
   }));

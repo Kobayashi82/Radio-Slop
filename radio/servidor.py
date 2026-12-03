@@ -325,7 +325,13 @@ def crear(cfg: Config) -> FastAPI:
         p, e = ya_emitida(pid)
         info = json.loads(p["info"])
         return {**publica(p), "idioma": e.cfg.idioma, "audio": p["estado"] == "emitida", "letra": info.get("letra", ""), "genero": ajustes.nombre(e.cfg, info.get("genero", ""), True),
-                "subtitulos": info.get("subtitulos", [])}
+                "subtitulos": info.get("subtitulos", []), "voto": e.almacen.voto(p["id"])}
+
+    @app.post("/api/presente")
+    def presente(l: str = ""):
+        """La web escucha una repetición: la emisora sigue como si la oyera."""
+        de(l).emisor.presente()
+        return {"ok": True}
 
     @app.get("/audio/{pid}")
     def archivo(pid: str, descargar: bool = False):
@@ -340,8 +346,9 @@ def crear(cfg: Config) -> FastAPI:
 
     @app.get("/p/{pid}")
     def pagina(pid: str):
+        """Una pieza ya emitida: la página de siempre, que la pone en el reproductor (modo repetición)."""
         ya_emitida(pid)
-        return FileResponse(WEB / "pieza.html", headers={"Cache-Control": "no-cache"})
+        return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/icono.png")
     def icono():

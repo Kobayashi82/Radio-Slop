@@ -111,6 +111,7 @@ class Emisor:
         self._hay_oyentes = threading.Event()
         # Recién arrancada y sin nadie, espera ya en pausa.
         self._sin_oyentes_desde = time.monotonic() - cfg.pausa_sin_oyentes - 1
+        self._presente_hasta = 0.0  # alguien en la web escuchando una repetición: cuenta como oyente
         self._hilos: list[threading.Thread] = []
         self._bucle: asyncio.AbstractEventLoop | None = None
 
@@ -131,6 +132,11 @@ class Emisor:
             self._hay_oyentes.set()
         return cola
 
+    def presente(self, segundos: float = 25):
+        """Quien escucha una repetición en la web sigue con la emisora: que no se pare por él."""
+        self._presente_hasta = time.monotonic() + segundos
+        self._hay_oyentes.set()
+
     def salir(self, cola: asyncio.Queue):
         with self._lock:
             self._oyentes.discard(cola)
@@ -139,8 +145,9 @@ class Emisor:
 
     def _si_no_queda_nadie(self):
         if not self._oyentes:
-            self._sin_oyentes_desde = time.monotonic()
-            self._hay_oyentes.clear()
+            self._sin_oyentes_desde = max(time.monotonic(), self._presente_hasta)
+            if time.monotonic() >= self._presente_hasta:
+                self._hay_oyentes.clear()
 
     def _repartir(self, formato: str, datos: tuple[float, float, bytes]):
         with self._lock:
@@ -317,7 +324,7 @@ class Emisor:
         # Si alguien está hablando, se le deja acabar.
         p = self.actual
         hablando = p is not None and not self.pausada and familia(p.pieza["tipo"]) == "voz" and p.quedan > 0
-        if self.oyentes or hablando or time.monotonic() - self._sin_oyentes_desde <= self.cfg.pausa_sin_oyentes:
+        if self.oyentes or hablando or time.monotonic() < self._presente_hasta or time.monotonic() - self._sin_oyentes_desde <= self.cfg.pausa_sin_oyentes:
             self.pausada = False
             return False
         self._guardar()

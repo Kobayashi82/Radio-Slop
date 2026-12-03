@@ -250,3 +250,17 @@ def test_cancion_de_youtube_y_peticion_de_youtube(mixp, monkeypatch):
     assert x["fuente"] == {"tipo": "youtube", "id": "abc"} and x["artista"] == "Beach House" and x["clave"] == "yt:abc"
     monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("Beach House", "Space Song"))
     assert mixp._peticion_real(None, "pon Space Song")["clave"] == "yt:abc"
+
+
+def test_quien_escucha_una_repeticion_mantiene_la_emisora(tmp_path):
+    import time as t
+    from radio.almacen import Almacen
+    from radio.emisor import Emisor
+    alm = Almacen(tmp_path)
+    try:
+        e = Emisor(alm, Config(datos=tmp_path, pausa_sin_oyentes=0))
+        e._sin_oyentes_desde = t.monotonic() - 100
+        e.presente()
+        assert e._esperar_oyentes() is False and not e.pausada  # sin oyentes del directo, pero con alguien en una repetición
+    finally:
+        alm.cerrar()

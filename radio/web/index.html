@@ -43,6 +43,9 @@
   #mipet { font-size: .85rem; color: var(--acento); }
   .barra { height: 4px; background: var(--linea); }
   .barra i { display: block; height: 100%; width: 0; background: var(--acento); }
+  .barra.salta { height: 8px; cursor: pointer; }
+  .alvivo { margin-left: 10px; padding: 0 7px; font: inherit; font-size: .75rem; line-height: 1.45; color: var(--texto); background: none; border: 1px solid var(--linea); border-radius: 6px; cursor: pointer; text-decoration: none; vertical-align: 1px; }
+  @media (hover: hover) { .alvivo:hover { border-color: var(--acento); } }
   /* Los botones, pequeños y en fila arriba a la derecha: el texto tiene todo el ancho. */
   .botones { position: absolute; top: 8px; right: 10px; display: flex; gap: 2px; }
   .boton { flex: none; width: 32px; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--suave); cursor: pointer; display: grid; place-items: center; }
@@ -156,7 +159,7 @@
     <div class="mando">
       <div class="altavoz"><button id="play" data-a="escuchar" aria-label="Listen"><svg viewBox="0 0 24 24"><path id="icono"/></svg></button><div class="volumen"><button id="mudo" type="button" data-a="silenciar" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24"><path id="icono-mudo"/></svg></button><input id="vol" type="range" min="0" max="1" step="0.01" value="0.9" data-a="volumen" aria-label="Volume"></div></div>
       <div class="suena">
-        <div class="tipo"><span id="tipo" data-t="directo">Live</span><span id="marca" class="marca" hidden></span></div>
+        <div class="tipo"><span id="tipo" data-t="directo">Live</span><span id="marca" class="marca" hidden></span><button id="alvivo" type="button" class="alvivo" data-t="alVivo" hidden>Back to live</button><a id="bajar" class="alvivo" data-t="bajar" hidden>Download</a></div>
         <div class="titulo" id="titulo">Radio Slop</div>
         <div class="estado" id="estado" role="status"></div>
         <div id="mipet" role="status" hidden></div>
@@ -187,8 +190,8 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const TEXTOS = {
-  en: { lema: 'Nobody at the microphone. Everything made by AI.', quitar: 'Unmute', silenciar: 'Mute', volumen: 'Volume', directo: 'Live', completo: 'Full text', letra: 'Full lyrics', ver: 'Show ', pedir: 'Make a request', historia: 'History', ajustes: 'Settings', si: 'Like', no: 'Dislike', que: 'What should we talk or sing about?', ejemplo: 'A topic, some news, a song about my cat…', quieres: 'What you want', encaje: 'Whatever fits best', charla: 'Just talk about it, no song', estilo: 'A song in the style of…', apodo: 'Your nickname (optional)', enviar: 'Send', fuentes: 'Sources', cancion: 'Song', locucion: 'On the mic', cuna: 'Jingle', escuchar: 'Listen', parar: 'Stop', conectando: 'Connecting…', cortada: 'Connection lost. Reconnecting…', entrar: 'You need to sign in again.', muda: 'Press play to listen.', pulsa: 'Press play to listen.', cargando: 'Loading…', dormida: 'Disconnected after a while on mute. Press play.', nada: 'Nothing to play yet. The first block takes a few minutes', preparando: 'Preparing the show…', apagada: 'The station is off', repetida: ' (repeat)', tope: 'Maximum space in GB (both stations)', espacio: 'Space', de: ' of ', temas: 'Topics', misTemas: 'Your own topics, one per line', ejTemas: 'retro computers', medios: 'Sources', misMedios: 'Your own RSS feeds, one per line', musica: 'Styles', misEstilos: 'Your own styles, one per line', ejEstilos: 'celtic folk, fiddle, flute, warm female vocal', direccion: 'Change the station address', guardado: 'Saved. You will notice it from the next batch.', algo: 'Keep at least one topic and one style.', noGuarda: 'Could not save.', noEnvia: 'Could not send it.', cambiar: 'Station', fecha: 'en-GB', reales: 'Music', carpetas: 'Music folders on this PC, one per line', nCarpetas: 'folders', pctIa: 'AI-made songs (%)', pctYt: 'Of the real ones, found on YouTube (%)', hosts: 'Hosts', voces: 'Language', idiomas: { en: 'English (Nina and Jon)', es: 'Spanish (Aliya and Jon)' }, cambian: 'Saved. The hosts switch language in a few minutes; the songs stay where they are.', por: ' · ', lacola: 'Queue', viene: 'Up next', haciendo: 'Being made', colaVacia: 'Nothing queued yet.', fases: { planeado: 'writing', escrito: 'preparing songs', musicado: 'recording voices', locutado: 'almost ready' }, espera: 'waiting', nadaHaciendo: 'Nothing being made right now.', moldes: { noticia: 'News', debate: 'Talk', pensamiento: 'Thought', enlace: 'Between songs', peticion: 'Request', especial: 'Special', resumen: 'Weekly recap' }, mia: { pendiente: 'Your request: waiting · about {} min', aprobada: 'Your request: waiting · about {} min', preparando: 'Your request: being made · about {} min', 'en cola': 'Your request: on air in about {} min', sonando: 'Your request is on air now', fallida: 'Your request could not be made, sorry', rechazada: 'Your request could not be made, sorry' } },
-  es: { lema: 'Nadie al micrófono. Todo hecho por IA.', quitar: 'Quitar el silencio', silenciar: 'Silenciar', volumen: 'Volumen', directo: 'En directo', completo: 'Texto completo', letra: 'Letra completa', ver: 'Ver ', pedir: 'Pedir algo', historia: 'Lo que ha sonado', ajustes: 'Ajustes', si: 'Me gusta', no: 'No me gusta', que: '¿De qué hablamos o cantamos?', ejemplo: 'Un tema, una noticia, una canción sobre mi gato…', quieres: 'Qué quieres', encaje: 'Lo que mejor encaje', charla: 'Solo que lo habléis, sin canción', estilo: 'Una canción de estilo…', apodo: 'Tu apodo (opcional)', enviar: 'Enviar', fuentes: 'Fuentes', cancion: 'Canción', locucion: 'Al micro', cuna: 'Sintonía', escuchar: 'Escuchar', parar: 'Parar', conectando: 'Conectando…', cortada: 'Se ha cortado. Reconectando…', entrar: 'Hay que volver a entrar.', muda: 'Pulsa play para escuchar.', pulsa: 'Pulsa play para escuchar.', cargando: 'Cargando…', dormida: 'Desconectada tras un rato en silencio. Pulsa play.', nada: 'Aún no hay nada que emitir. El primer bloque tarda unos minutos', preparando: 'Preparando el programa…', apagada: 'La emisora está apagada', repetida: ' (repetida)', tope: 'Espacio máximo en GB (las dos emisoras)', espacio: 'Espacio', de: ' de ', temas: 'Temas', misTemas: 'Temas tuyos, uno por línea', ejTemas: 'ordenadores antiguos', medios: 'Medios', misMedios: 'RSS tuyos, uno por línea', musica: 'Estilos', misEstilos: 'Estilos tuyos, uno por línea', ejEstilos: 'folk celta, violín, flauta, voz femenina cálida', direccion: 'Cambiar la dirección de la radio', guardado: 'Guardado. Se notará a partir del próximo lote.', algo: 'Deja al menos un tema y un estilo.', noGuarda: 'No se ha podido guardar.', noEnvia: 'No se ha podido enviar.', cambiar: 'Emisora', fecha: 'es-ES', lacola: 'Cola', viene: 'Lo que viene', haciendo: 'Preparándose', colaVacia: 'Aún no hay nada en cola.', fases: { planeado: 'escribiendo', escrito: 'preparando canciones', musicado: 'grabando voces', locutado: 'casi lista' }, espera: 'en espera', nadaHaciendo: 'Ahora no se está preparando nada.', moldes: { noticia: 'Noticia', debate: 'Charla', pensamiento: 'Reflexión', enlace: 'Entre canciones', peticion: 'Petición', especial: 'Especial', resumen: 'Resumen semanal' }, mia: { pendiente: 'Tu petición: esperando · unos {} min', aprobada: 'Tu petición: esperando · unos {} min', preparando: 'Tu petición: preparándose · unos {} min', 'en cola': 'Tu petición: suena en unos {} min', sonando: 'Tu petición está sonando', fallida: 'Tu petición no ha podido hacerse, lo sentimos', rechazada: 'Tu petición no ha podido hacerse, lo sentimos' } },
+  en: { lema: 'Nobody at the microphone. Everything made by AI.', quitar: 'Unmute', silenciar: 'Mute', volumen: 'Volume', directo: 'Live', completo: 'Full text', letra: 'Full lyrics', ver: 'Show ', pedir: 'Make a request', historia: 'History', ajustes: 'Settings', si: 'Like', no: 'Dislike', que: 'What should we talk or sing about?', ejemplo: 'A topic, some news, a song about my cat…', quieres: 'What you want', encaje: 'Whatever fits best', charla: 'Just talk about it, no song', estilo: 'A song in the style of…', apodo: 'Your nickname (optional)', enviar: 'Send', fuentes: 'Sources', cancion: 'Song', locucion: 'On the mic', cuna: 'Jingle', escuchar: 'Listen', parar: 'Stop', conectando: 'Connecting…', cortada: 'Connection lost. Reconnecting…', entrar: 'You need to sign in again.', muda: 'Press play to listen.', pulsa: 'Press play to listen.', cargando: 'Loading…', dormida: 'Disconnected after a while on mute. Press play.', nada: 'Nothing to play yet. The first block takes a few minutes', preparando: 'Preparing the show…', apagada: 'The station is off', repetida: ' (repeat)', tope: 'Maximum space in GB (both stations)', espacio: 'Space', de: ' of ', temas: 'Topics', misTemas: 'Your own topics, one per line', ejTemas: 'retro computers', medios: 'Sources', misMedios: 'Your own RSS feeds, one per line', musica: 'Styles', misEstilos: 'Your own styles, one per line', ejEstilos: 'celtic folk, fiddle, flute, warm female vocal', direccion: 'Change the station address', guardado: 'Saved. You will notice it from the next batch.', algo: 'Keep at least one topic and one style.', noGuarda: 'Could not save.', noEnvia: 'Could not send it.', cambiar: 'Station', fecha: 'en-GB', reales: 'Music', carpetas: 'Music folders on this PC, one per line', nCarpetas: 'folders', pctIa: 'AI-made songs (%)', pctYt: 'Of the real ones, found on YouTube (%)', repeticion: 'Replay', alVivo: 'Back to live', bajar: 'Download', hosts: 'Hosts', voces: 'Language', idiomas: { en: 'English (Nina and Jon)', es: 'Spanish (Aliya and Jon)' }, cambian: 'Saved. The hosts switch language in a few minutes; the songs stay where they are.', por: ' · ', lacola: 'Queue', viene: 'Up next', haciendo: 'Being made', colaVacia: 'Nothing queued yet.', fases: { planeado: 'writing', escrito: 'preparing songs', musicado: 'recording voices', locutado: 'almost ready' }, espera: 'waiting', nadaHaciendo: 'Nothing being made right now.', moldes: { noticia: 'News', debate: 'Talk', pensamiento: 'Thought', enlace: 'Between songs', peticion: 'Request', especial: 'Special', resumen: 'Weekly recap' }, mia: { pendiente: 'Your request: waiting · about {} min', aprobada: 'Your request: waiting · about {} min', preparando: 'Your request: being made · about {} min', 'en cola': 'Your request: on air in about {} min', sonando: 'Your request is on air now', fallida: 'Your request could not be made, sorry', rechazada: 'Your request could not be made, sorry' } },
+  es: { repeticion: 'Repetición', alVivo: 'Volver al directo', bajar: 'Descargar', lema: 'Nadie al micrófono. Todo hecho por IA.', quitar: 'Quitar el silencio', silenciar: 'Silenciar', volumen: 'Volumen', directo: 'En directo', completo: 'Texto completo', letra: 'Letra completa', ver: 'Ver ', pedir: 'Pedir algo', historia: 'Lo que ha sonado', ajustes: 'Ajustes', si: 'Me gusta', no: 'No me gusta', que: '¿De qué hablamos o cantamos?', ejemplo: 'Un tema, una noticia, una canción sobre mi gato…', quieres: 'Qué quieres', encaje: 'Lo que mejor encaje', charla: 'Solo que lo habléis, sin canción', estilo: 'Una canción de estilo…', apodo: 'Tu apodo (opcional)', enviar: 'Enviar', fuentes: 'Fuentes', cancion: 'Canción', locucion: 'Al micro', cuna: 'Sintonía', escuchar: 'Escuchar', parar: 'Parar', conectando: 'Conectando…', cortada: 'Se ha cortado. Reconectando…', entrar: 'Hay que volver a entrar.', muda: 'Pulsa play para escuchar.', pulsa: 'Pulsa play para escuchar.', cargando: 'Cargando…', dormida: 'Desconectada tras un rato en silencio. Pulsa play.', nada: 'Aún no hay nada que emitir. El primer bloque tarda unos minutos', preparando: 'Preparando el programa…', apagada: 'La emisora está apagada', repetida: ' (repetida)', tope: 'Espacio máximo en GB (las dos emisoras)', espacio: 'Espacio', de: ' de ', temas: 'Temas', misTemas: 'Temas tuyos, uno por línea', ejTemas: 'ordenadores antiguos', medios: 'Medios', misMedios: 'RSS tuyos, uno por línea', musica: 'Estilos', misEstilos: 'Estilos tuyos, uno por línea', ejEstilos: 'folk celta, violín, flauta, voz femenina cálida', direccion: 'Cambiar la dirección de la radio', guardado: 'Guardado. Se notará a partir del próximo lote.', algo: 'Deja al menos un tema y un estilo.', noGuarda: 'No se ha podido guardar.', noEnvia: 'No se ha podido enviar.', cambiar: 'Emisora', fecha: 'es-ES', lacola: 'Cola', viene: 'Lo que viene', haciendo: 'Preparándose', colaVacia: 'Aún no hay nada en cola.', fases: { planeado: 'escribiendo', escrito: 'preparando canciones', musicado: 'grabando voces', locutado: 'casi lista' }, espera: 'en espera', nadaHaciendo: 'Ahora no se está preparando nada.', moldes: { noticia: 'Noticia', debate: 'Charla', pensamiento: 'Reflexión', enlace: 'Entre canciones', peticion: 'Petición', especial: 'Especial', resumen: 'Resumen semanal' }, mia: { pendiente: 'Tu petición: esperando · unos {} min', aprobada: 'Tu petición: esperando · unos {} min', preparando: 'Tu petición: preparándose · unos {} min', 'en cola': 'Tu petición: suena en unos {} min', sonando: 'Tu petición está sonando', fallida: 'Tu petición no ha podido hacerse, lo sentimos', rechazada: 'Tu petición no ha podido hacerse, lo sentimos' } },
 };
 TEXTOS.mix = { ...TEXTOS.en, lema: 'Real songs, picked by AI hosts. Your music and whatever they dig up.', que: 'What should we play or talk about?', ejemplo: 'Skinny Love by Bon Iver, something by Low Roar, a song about my cat…' };
 // El idioma: el de la dirección, el elegido antes o el del navegador. Una app antigua solo tiene la emisora inglesa.
@@ -213,6 +216,8 @@ const MUDO = 'M4 9v6h4l5 4V5L8 9zM15.4 9.8l1.4-1.4 2.1 2.1 2.1-2.1 1.4 1.4-2.1 2
 // Dentro de la app de Android suena ella, no la página.
 const app = window.RadioApp ?? null;
 const audio = new Audio();
+const rep = new Audio();  // las repeticiones (piezas del historial), en este mismo reproductor
+let repe = null, presencia = 0;
 const guarda = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 let cliente = '', reintento = 0, analizador = null, ctx = null, linea = [], base = null, reloj = 0, recibido = 0, pausada = true, actual = null, ultimo = -1, quieto0 = 0, dormida = false, muda0 = 0;
 // Opus gasta menos de la mitad; si el navegador no puede con él, MP3.
@@ -227,6 +232,7 @@ let callada = false, ganancia = null;
 function calla(si) {
   callada = si;
   if (ganancia) { ganancia.gain.value = si ? 0 : 1; audio.volume = +$('vol').value; } else audio.volume = si ? 0 : +$('vol').value;
+  rep.volume = audio.volume;
   $('icono-mudo').setAttribute('d', si ? MUDO : SUENA); $('mudo').setAttribute('aria-pressed', si);
   $('mudo').setAttribute('aria-label', si ? T.quitar : T.silenciar); $('mudo').title = si ? T.quitar : T.silenciar;
 }
@@ -235,6 +241,11 @@ $('vol').oninput = () => { calla(false); try { localStorage.setItem('vol', $('vo
 calla(false);
 
 function pinta() {
+  if (repe) {
+    $('icono').setAttribute('d', rep.paused ? SONAR : PARAR);
+    $('play').setAttribute('aria-label', rep.paused ? T.escuchar : T.parar);
+    return;
+  }
   if (app) {
     const e = app.estado();
     $('icono').setAttribute('d', e === 'parada' ? SONAR : PARAR);
@@ -296,12 +307,14 @@ function ondas() {
       // El mute va detrás del analizador: las barras se mueven aunque no se oiga.
       ganancia = ctx.createGain();
       ctx.createMediaElementSource(audio).connect(analizador); analizador.connect(ganancia); ganancia.connect(ctx.destination);
+      ctx.createMediaElementSource(rep).connect(analizador);
       calla(callada);
     };
     ctx.onstatechange = engancha; engancha();
   } catch { analizador = null; }
 }
 $('play').onclick = () => {
+  if (repe) { ondas(); if (rep.paused) rep.play().catch(() => {}); else rep.pause(); pinta(); return; }
   if (app) { app.alternar(); pinta(); return; }
   ondas();
   if (!dormida && !audio.paused && !audio.muted) { para(); return; }
@@ -328,6 +341,7 @@ function texto(x) {
     if (l[3] && l[3] !== antes) { const h = document.createElement('h3'); h.textContent = l[3][0].toUpperCase() + l[3].slice(1); caja.append(h); }
     antes = l[3];
     const p = document.createElement('p'); p.textContent = l[2]; caja.append(p); lineas.push(p);
+    p.onclick = () => { if (repe) { rep.currentTime = l[0]; rep.play().catch(() => {}); } };
   }
   caja.hidden = !subs.length || abierto !== 'ver';
 }
@@ -394,18 +408,21 @@ function pulgares(x) {
   $('si').setAttribute('aria-pressed', x?.voto === 1); $('no').setAttribute('aria-pressed', x?.voto === -1);
 }
 async function vota(v) {
-  const x = actual; if (!x) return;
+  const x = repe ? repe.x : actual; if (!x) return;
   const valor = x.voto === v ? 0 : v;
   try {
     const r = await fetch('/api/voto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: x.id, valor }) });
-    if (r.ok) { for (const p of linea) if (p.id === x.id) p.voto = valor; x.voto = valor; pulgares(actual); }
+    if (r.ok) { for (const p of linea) if (p.id === x.id) p.voto = valor; x.voto = valor; pulgares(repe ? repe.x : actual); }
   } catch {}
 }
 $('si').onclick = () => vota(1);
 $('no').onclick = () => vota(-1);
 function ficha(x) {
   texto(x); pulgares(x);
-  $('tipo').textContent = x ? T[x.tipo] : vacia ? T.nada : T.directo;
+  $('tipo').textContent = x ? (repe ? T.repeticion + ' · ' : '') + T[x.tipo] : vacia ? T.nada : T.directo;
+  $('alvivo').hidden = $('bajar').hidden = !repe;
+  if (repe) $('bajar').href = '/audio/' + encodeURIComponent(repe.x.id) + '?descargar=1';
+  $('barra').parentElement.classList.toggle('salta', !!repe);
   // En Mix, de dónde sale la canción: hecha por IA, de YouTube o de las carpetas del oyente.
   const m = L === 'mix' && x?.origen ? x.origen.toUpperCase() : '';
   $('marca').textContent = m; $('marca').hidden = !m;
@@ -421,6 +438,21 @@ function ficha(x) {
 }
 function pon(id, t) { if ($(id).textContent !== t) $(id).textContent = t; }
 function sigue() {
+  if (repe) {
+    const t = rep.currentTime, x = repe.x;
+    let n = -1;
+    x.subtitulos.forEach((l, i) => { if (t >= l[0] && t < l[1]) n = i; });
+    const s = n >= 0 ? x.subtitulos[n] : null;
+    if (n >= 0 && lineas[n] && lineas[n] !== marcada) {
+      marcada?.classList.remove('ahora'); marcada = lineas[n]; marcada.classList.add('ahora');
+      const caja = $('completo');
+      if (!caja.hidden && !caja.matches(':hover')) caja.scrollTop = marcada.offsetTop - caja.offsetTop - caja.clientHeight / 2;
+    }
+    pon('sub', s ? s[2] : ''); pon('quien', s && s[3] ? s[3][0].toUpperCase() + s[3].slice(1) : '');
+    $('sub').className = x.tipo === 'cancion' ? 'canta' : '';
+    $('barra').style.width = Math.max(0, Math.min(100, t / (rep.duration || x.duracion) * 100)) + '%';
+    return;
+  }
   const t = oye();
   let x = null;
   for (const p of linea) if (p.entra <= t) x = p;
@@ -451,7 +483,7 @@ async function estado() {
     if (app || !audio.muted || dormida) muda0 = 0;
     else if (!muda0) muda0 = performance.now();
     else if (performance.now() - muda0 > MUTE_MAX) duerme();
-    if (vacia !== e.vacia) { vacia = e.vacia; if (!actual) ficha(null); }
+    if (vacia !== e.vacia) { vacia = e.vacia; if (!actual && !repe) ficha(null); }
     recibido = performance.now(); reloj = e.reloj; linea = e.linea; pausada = e.pausada;
     if (mio === cliente) base = e.base;
     if ($('estado').textContent === T.apagada) $('estado').textContent = '';
@@ -469,7 +501,10 @@ async function historial() {
       t.textContent = new Date(x.inicio * 1000).toLocaleTimeString(T.fecha, { hour: '2-digit', minute: '2-digit' });
       m.textContent = ' · ' + T[x.tipo] + (x.repeticion ? T.repetida : '');
       let n = x.titulo;
-      if (x.pagina) { n = document.createElement('a'); n.href = '/p/' + x.id; n.target = '_blank'; n.textContent = x.titulo; }
+      if (x.pagina) {
+        n = document.createElement('a'); n.href = '/p/' + x.id; n.textContent = x.titulo;
+        n.onclick = (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); repetir(x.id); };
+      }
       s.append(n, m); li.append(t, s); return li;
     }));
   } catch {}
@@ -614,6 +649,7 @@ $('emisoras').onclick = (e) => {
 };
 function cambia(nueva) {
   if (app && !app.idioma) return;
+  if (repe) alVivo(false);
   L = nueva; guarda('idioma', L);
   if (location.pathname.slice(1) in TEXTOS) history.replaceState(null, '', '/' + L);
   traduce(); linea = []; actual = null; pausada = true; $('estado').textContent = '';
@@ -625,7 +661,46 @@ function cambia(nueva) {
   pinta(); estado(); historial(); if (abierto === 'ajustar') gustos(); if (abierto === 'pedir') estilos(); if (abierto === 'cola' || abierto === 'hace') cola();
 }
 traduce(); if (app?.idioma) app.idioma(L);
-pinta(); ficha(null); estado(); historial(); setInterval(estado, 3000); setInterval(sigue, 100); dibuja(); conecta();
+// Repetición: una pieza ya emitida en este reproductor. El directo se suelta (sin gastar datos), pero la emisora sigue: cada
+// poco se le dice que aquí se sigue escuchando, para que no se pare por falta de oyentes.
+async function repetir(id) {
+  let p;
+  try { const r = await fetch('/api/pieza/' + encodeURIComponent(id)); if (!r.ok) return; p = await r.json(); } catch { return; }
+  if (!p.audio) return;  // su audio se borró para ahorrar espacio
+  if (p.idioma !== L && p.idioma in TEXTOS) cambia(p.idioma);
+  const sonaba = repe ? repe.sonaba : app ? app.estado() !== 'parada' : !dormida && !audio.paused && !audio.muted;
+  if (app) { if (app.estado() !== 'parada') app.alternar(); } else if (!dormida) { duerme(); $('estado').textContent = ''; }
+  repe = { x: p, sonaba };
+  clearInterval(presencia);
+  const sigo = () => fetch(con('/api/presente'), { method: 'POST' }).catch(() => {});
+  sigo(); presencia = setInterval(sigo, 10000);
+  rep.src = '/audio/' + encodeURIComponent(p.id);
+  ficha(p); if (abierto === 'historia') panel('');
+  history.replaceState(null, '', '/p/' + p.id);
+  ondas();
+  try { await rep.play(); } catch { $('estado').textContent = T.pulsa; }
+  pinta();
+}
+function alVivo(seguir = true) {
+  if (!repe) return;
+  const sonaba = repe.sonaba || !rep.paused;
+  clearInterval(presencia); rep.pause(); rep.removeAttribute('src'); rep.load(); repe = null;
+  history.replaceState(null, '', '/' + L);
+  $('estado').textContent = ''; actual = null; ficha(null);  // sigue() vuelve a poner lo del directo
+  if (seguir && sonaba) { if (app) { if (app.estado() === 'parada') app.alternar(); } else conecta(); }
+  pinta();
+}
+rep.onplay = rep.onpause = () => { $('estado').textContent = ''; pinta(); };
+rep.onended = () => { if (repe) repe.sonaba = true; alVivo(); };
+$('alvivo').onclick = () => alVivo();
+$('barra').parentElement.onclick = (e) => {
+  if (!repe) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  rep.currentTime = Math.max(0, (e.clientX - r.left) / r.width) * (rep.duration || repe.x.duracion);
+};
+const enRepeticion = location.pathname.match(/^\/p\/([\w-]+)$/)?.[1];
+pinta(); ficha(null); estado(); historial(); setInterval(estado, 3000); setInterval(sigue, 100); dibuja();
+if (enRepeticion) repetir(enRepeticion); else conecta();
 </script>
 </body>
 </html>

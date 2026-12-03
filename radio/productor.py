@@ -221,7 +221,10 @@ class Productor:
             if not x:
                 self.peticiones.poner(pet["id"], "rechazada")
                 raise ValueError("la petición no es apta")
-            pet |= {"tema_en": x["tema"] or self.azar.choice(self.cfg.i.TEMAS), "idioma": x["idioma"], "estilo": x["estilo"]}
+            # Si eligió estilo en la web, manda ese: el que el modelo saca del texto suele ser inventado.
+            elegido = ajustes.nombre(self.cfg, pet["genero"]) if pet["genero"] and pet["genero"] != "@charla" else ""
+            pet |= {"tema_en": x["tema"] or self.azar.choice(self.cfg.i.TEMAS), "idioma": x["idioma"],
+                    "estilo": "" if pet["genero"] else x["estilo"], "elegido": elegido}
             if x["charla"] and not pet["genero"]:
                 pet["genero"] = "@charla"
             if pet["genero"] == "@charla":

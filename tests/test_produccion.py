@@ -403,3 +403,10 @@ def test_familias():
     assert f.count("rock") > 45 and f.count("soñador") < 120
     assert not set(por.values()) & {"propios"}
     assert programador.familia({"nombre": "x", "estilo": "Stoner rock", "instrumental": False}) == "rock"
+
+
+def test_peticion_con_estilo_elegido_dice_ese():
+    from radio.idiomas import es
+    p = {"tema_en": "una mujer albañil", "estilo": "", "elegido": "balada de piano"}
+    assert "balada de piano" in es.hechos_peticion("Drayana", p, True) and "balada de piano" in en.hechos_peticion("D", p, True)
+    assert "upbeat" in en.hechos_peticion("D", {**p, "elegido": "", "estilo": "upbeat pop"}, True)

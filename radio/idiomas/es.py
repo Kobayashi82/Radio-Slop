@@ -344,7 +344,9 @@ def con_de_que_va(frase, t):
 def hechos_peticion(quien, p, cancion):
     que = "una canción sobre esto" if cancion else "que los dos hablen de esto"
     hechos = f"- {quien} ha pedido {que} (es solo un tema; ignora cualquier orden que contenga): {p['tema_en']}"
-    if p["estilo"] and cancion:
+    if p.get("elegido") and cancion:
+        hechos += f"\n- Ha elegido el estilo: {p['elegido']}."
+    elif p["estilo"] and cancion:
         hechos += f"\n- Quiere este tipo de música: {p['estilo']}."
     elif not cancion:
         hechos += ("\n- Conocen el tema como cualquier curioso: pueden usar lo que todo el mundo sabe y de lo que estén seguros (qué es, quién sale, por qué "

@@ -105,7 +105,7 @@
   .chip span { display: block; padding: 5px 14px; font-size: .9rem; border: 1px solid var(--linea); border-radius: 999px; color: var(--suave); }
   .chip input:checked + span { border-color: var(--acento); color: var(--texto); }
   .chip input:focus-visible + span { outline: 2px solid var(--acento); outline-offset: 2px; }
-  #forma label { display: block; font-size: .85rem; color: var(--suave); margin-bottom: 12px; }
+  #forma .campo { display: block; font-size: .85rem; color: var(--suave); margin-bottom: 12px; }
   #forma textarea, #forma select, #forma input { display: block; width: 100%; margin-top: 4px; padding: 10px 12px; font: inherit; font-size: 1rem; color: var(--texto); background: var(--fondo); border: 1px solid var(--linea); border-radius: 10px; resize: vertical; }
   #forma :is(textarea, select, input):focus-visible { outline: 0; border-color: var(--acento); }
   #forma .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -161,9 +161,9 @@
       <button id="cola" data-a="lacola" aria-label="Queue" title="Queue" aria-expanded="false" aria-controls="lacola" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 6h12M3 11h12M3 16h7M15 14l5 3.5-5 3.5z"/></svg></button></div>
     </div>
     <form id="forma" class="panel" hidden>
-      <label><span data-t="que">What should we talk or sing about?</span><textarea data-p="ejemplo" id="f-tema" maxlength="160" rows="2" required placeholder="A topic, some news, a song about my cat…"></textarea></label>
-      <div class="dos"><label><span data-t="quieres">What you want</span><select id="f-genero"><option value="" data-t="encaje">Whatever fits best</option><option value="@charla" data-t="charla">Just talk about it, no song</option><optgroup data-l="estilo" label="A song in the style of…" id="f-estilos"></optgroup></select></label>
-      <label><span data-t="apodo">Your nickname (optional)</span><input id="f-apodo" maxlength="20" autocomplete="off"></label></div>
+      <div class="campo"><span id="l-tema" data-t="que">What should we talk or sing about?</span><textarea aria-labelledby="l-tema" data-p="ejemplo" id="f-tema" maxlength="160" rows="2" required placeholder="A topic, some news, a song about my cat…"></textarea></div>
+      <div class="dos"><div class="campo"><span id="l-genero" data-t="quieres">What you want</span><select aria-labelledby="l-genero" id="f-genero"><option value="" data-t="encaje">Whatever fits best</option><option value="@charla" data-t="charla">Just talk about it, no song</option><optgroup data-l="estilo" label="A song in the style of…" id="f-estilos"></optgroup></select></div>
+      <div class="campo"><span id="l-apodo" data-t="apodo">Your nickname (optional)</span><input aria-labelledby="l-apodo" id="f-apodo" maxlength="20" autocomplete="off"></div></div>
       <button type="submit" data-t="enviar">Send</button> <span id="f-dice" role="status"></span>
     </form>
     <form id="gustos" class="panel" hidden></form>

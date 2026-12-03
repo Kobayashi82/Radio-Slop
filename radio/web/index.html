@@ -29,7 +29,7 @@
   .lema { color: var(--suave); margin: 8px 0 28px; }
   .radio { background: var(--panel); border: 1px solid var(--linea); border-radius: 18px; overflow: hidden; }
   canvas { display: block; width: 100%; height: 120px; }
-  .mando { position: relative; display: flex; gap: 18px; align-items: center; padding: 20px; }
+  .mando { position: relative; display: flex; gap: 18px; align-items: center; padding: 40px 20px 20px; }
   #play { flex: none; width: 72px; height: 72px; border: 0; border-radius: 50%; background: var(--acento); color: var(--fondo); cursor: pointer; display: grid; place-items: center; }
   @media (hover: hover) { #play:hover { filter: brightness(1.1); } }
   :focus-visible { outline: 3px solid var(--texto); outline-offset: 3px; }
@@ -42,19 +42,23 @@
   .estado { font-size: .85rem; color: var(--suave); min-height: 1.4em; }
   .barra { height: 4px; background: var(--linea); }
   .barra i { display: block; height: 100%; width: 0; background: var(--acento); }
-  .boton { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--linea); background: none; color: var(--suave); cursor: pointer; display: grid; place-items: center; }
-  @media (hover: hover) { .boton:hover { color: var(--acento); border-color: var(--acento); } }
-  .boton[aria-expanded=true] { color: var(--acento); border-color: var(--acento); }
-  .boton svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  /* Los botones, pequeños y en fila arriba a la derecha: el texto tiene todo el ancho. */
+  .botones { position: absolute; top: 8px; right: 10px; display: flex; gap: 2px; }
+  .boton { flex: none; width: 32px; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--suave); cursor: pointer; display: grid; place-items: center; }
+  @media (hover: hover) { .boton:hover { color: var(--acento); background: var(--linea); } }
+  .boton[aria-expanded=true] { color: var(--acento); }
+  .boton svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
   .boton[hidden] { display: none; }
   #completo { max-height: 22rem; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
   #completo p { margin: 0; padding: 2px 0; color: var(--suave); }
   #completo p.ahora { color: var(--texto); font-weight: 600; }
   #completo h3 { margin: 12px 0 0; font-size: .85rem; color: var(--acento); font-weight: 600; }
-  .altavoz { flex: none; display: flex; align-items: center; }
-  #vol { width: 0; margin: 0; opacity: 0; accent-color: var(--acento); transition: width .18s, opacity .18s, margin .18s; }
-  @media (hover: hover) { .altavoz:hover #vol { width: 110px; margin: 0 0 0 14px; opacity: 1; } }
-  .altavoz:has(:focus-visible) #vol { width: 110px; margin: 0 0 0 14px; opacity: 1; }
+  /* El volumen flota encima del altavoz, en el hueco de arriba: no mueve el texto. */
+  .altavoz { flex: none; position: relative; display: flex; align-items: center; }
+  .altavoz::before { content: ''; position: absolute; left: -8px; right: -60px; top: -34px; height: 34px; }
+  #vol { position: absolute; left: 0; top: -28px; width: 0; margin: 0; opacity: 0; accent-color: var(--acento); transition: width .18s, opacity .18s; }
+  @media (hover: hover) { .altavoz:hover #vol { width: 130px; opacity: 1; } }
+  .altavoz:has(:focus-visible) #vol { width: 130px; opacity: 1; }
   @media (hover: none) { #vol { display: none; } }
   @media (prefers-reduced-motion: reduce) { #vol { transition: none; } }
   .mando { flex-wrap: wrap; row-gap: 14px; }

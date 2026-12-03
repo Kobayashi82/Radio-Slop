@@ -152,3 +152,10 @@ def test_peticion_de_un_artista_que_esta_en_la_biblioteca(mixp, tmp_path, monkey
         "- Kobayashi asked to hear \"Breathe In\" by Low Roar.")
     monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("", ""))
     assert mixp._peticion_real(None, "una canción sobre mi gato") is None
+
+
+def test_votos_en_la_biblioteca():
+    c = [{"sha": s, "artist": s, "duration_ms": 200000} for s in ("a", "b", "c")]
+    azar = random.Random(3)
+    salen = [reales.elegir_de_biblioteca(c, set(), azar, gustan={"a"}, no={"c"})["sha"] for _ in range(300)]
+    assert "c" not in salen and salen.count("a") > 2 * salen.count("b")

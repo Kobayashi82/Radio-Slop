@@ -102,13 +102,14 @@ def norm(s: str) -> str:
 
 
 def elegir_de_biblioteca(canciones: list[dict], recientes: set[str], azar: random.Random,
-                         artistas_recientes: list[str] = ()) -> dict | None:
-    """Una que no haya sonado hace poco, mejor de un artista que no acabe de sonar."""
-    aptas = [c for c in canciones if c["sha"] not in recientes and MIN_S * 1000 <= c["duration_ms"] <= MAX_S * 1000]
+                         artistas_recientes: list[str] = (), gustan: set[str] = frozenset(), no: set[str] = frozenset()) -> dict | None:
+    """Una que no haya sonado hace poco, mejor de un artista que no acabe de sonar. Las que gustan salen el triple; las
+    que no gustan, nunca."""
+    aptas = [c for c in canciones if c["sha"] not in recientes | no and MIN_S * 1000 <= c["duration_ms"] <= MAX_S * 1000]
     if not aptas:
         return None
-    otras = [c for c in aptas if norm(c["artist"]) not in {norm(a) for a in artistas_recientes[:3]}]
-    return azar.choice(otras or aptas)
+    otras = [c for c in aptas if norm(c["artist"]) not in {norm(a) for a in artistas_recientes[:3]}] or aptas
+    return azar.choices(otras, [3 if c["sha"] in gustan else 1 for c in otras])[0]
 
 
 # ---------- YouTube ----------

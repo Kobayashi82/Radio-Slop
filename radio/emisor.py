@@ -241,8 +241,9 @@ class Emisor:
             carpetas = ajustes.leer(self.cfg)["carpetas"]
             if not carpetas:
                 return False
+            gustan, no = self.almacen.votadas()
             c = reales.elegir_de_biblioteca(reales.Biblioteca(self.cfg).actualizar(carpetas), self.almacen.claves_recientes(),
-                                            random.Random())
+                                            random.Random(), gustan=set(gustan), no=no)
             if not c:
                 return False
             ruta = Path(c["ruta"])

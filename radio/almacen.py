@@ -87,6 +87,12 @@ class Almacen:
         filas += self._filas("SELECT json_extract(info,'$.clave') k FROM piezas WHERE estado='lista'")
         return {f["k"] for f in filas if f["k"]}
 
+    def votadas(self) -> tuple[dict[str, str], set[str]]:
+        """Canciones reales votadas, por clave: las que gustan (con su artista) y las que no."""
+        filas = self._filas("SELECT json_extract(p.info,'$.clave') k, json_extract(p.info,'$.artista') a, v.valor "
+                            "FROM votos v JOIN piezas p ON p.id=v.pieza WHERE json_extract(p.info,'$.clave') IS NOT NULL")
+        return {f["k"]: f["a"] or "" for f in filas if f["valor"] > 0}, {f["k"] for f in filas if f["valor"] < 0}
+
     def cola(self) -> list[dict]:
         return self._filas("SELECT * FROM piezas WHERE estado='lista' AND (caduca IS NULL OR caduca>?) ORDER BY orden",
                            time.time())

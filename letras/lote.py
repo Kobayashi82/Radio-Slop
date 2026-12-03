@@ -126,7 +126,16 @@ def buscar_lrclib(e: dict) -> dict | None:
 MIN_PALABRAS = 20  # menos (sin texto de LRCLIB) no se considera letra
 
 
-def hacer(audio: Path, e: dict, lrclib_id: int | None) -> dict:
+def hacer(audio: Path, e: dict, lrclib_id: int | None, guardar_voz: bool = False) -> dict:
+    """La letra de una canción. La voz separada (~20 MB) se borra al acabar, salvo guardar_voz (para pruebas)."""
+    try:
+        return _hacer(audio, e, lrclib_id)
+    finally:
+        if not guardar_voz:
+            (letras.VOCES / f"{e['sha']}.flac").unlink(missing_ok=True)
+
+
+def _hacer(audio: Path, e: dict, lrclib_id: int | None) -> dict:
     t0 = time.perf_counter()
     rec = letras.lrclib_id(lrclib_id) if lrclib_id else buscar_lrclib(e)
     base = {"version": VERSION, "sha": e["sha"], "audio": str(audio), "title": e["title"], "artist": e["artist"],
@@ -159,6 +168,7 @@ def main() -> int:
     ap.add_argument("--charts", nargs="*", type=Path, default=CHARTS)
     ap.add_argument("--limite", type=int, default=0)
     ap.add_argument("--rehacer", action="store_true")
+    ap.add_argument("--guardar-voz", action="store_true", help="no borrar la voz separada (para pruebas)")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", stream=sys.stdout)
@@ -181,7 +191,7 @@ def main() -> int:
         if salida.exists() and not a.rehacer:
             continue
         try:
-            d = hacer(p, e, ids.get(e["sha"]))
+            d = hacer(p, e, ids.get(e["sha"]), a.guardar_voz)
         except Exception as ex:  # noqa: BLE001 - una canción rara no para el lote
             errores += 1
             log.warning("[%d/%d] %s - %s: error %r", k, len(lista), e["artist"], e["title"], ex)

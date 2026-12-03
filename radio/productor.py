@@ -303,12 +303,13 @@ class Productor:
     def _cancion_real(self, m: guionista.Modelo, ya: list[dict]) -> dict | None:
         a = ajustes.leer(self.cfg)
         claves, nombres, artistas = self._reales_recientes()
-        claves |= {c["clave"] for c in ya if c.get("clave")} | self.alm.claves_recientes()
+        gustan, no = self.alm.votadas()
+        claves |= {c["clave"] for c in ya if c.get("clave")} | self.alm.claves_recientes() | no
         lib = reales.Biblioteca(self.cfg).actualizar(a["carpetas"]) if a["carpetas"] else []
         x = None
         if not lib or self.azar.random() * 100 < a["pct_youtube"]:
-            x = self._de_youtube(m, lib, claves, nombres)
-        if not x and lib and (c := reales.elegir_de_biblioteca(lib, claves, self.azar, artistas)):
+            x = self._de_youtube(m, lib, claves, nombres, list(gustan.values()))
+        if not x and lib and (c := reales.elegir_de_biblioteca(lib, claves, self.azar, artistas, set(gustan))):
             x = self._de_biblioteca(c)
         return self._completar(x) if x else None
 
@@ -358,10 +359,15 @@ class Productor:
         log.info("Canción real (%s): %s - %s%s", x["fuente"]["tipo"], x["artista"], x["titulo"], "" if x["letra"] else ", sin letra")
         return x | {"genero": programador.REAL, "idioma": self.cfg.i.CODIGO, "actual": False}
 
-    def _de_youtube(self, m: guionista.Modelo, lib: list[dict], claves: set[str], nombres: set[str]) -> dict | None:
-        """Una que proponga el modelo a partir de los artistas del oyente y que esté de verdad en YouTube."""
+    def _de_youtube(self, m: guionista.Modelo, lib: list[dict], claves: set[str], nombres: set[str],
+                    favoritos: list[str] = ()) -> dict | None:
+        """Una que proponga el modelo a partir de los artistas del oyente (los de canciones que le gustan, primero) y que
+        esté de verdad en YouTube."""
         suyos = list(dict.fromkeys(c["artist"] for c in lib if c["artist"]))
-        artistas = self.azar.sample(suyos, min(12, len(suyos))) or ["Cigarettes After Sex", "Low Roar", "Beach House"]
+        fav = list(dict.fromkeys(a for a in favoritos if a))
+        fav = self.azar.sample(fav, min(6, len(fav)))
+        artistas = fav + self.azar.sample([a for a in suyos if a not in fav], min(12 - len(fav), len([a for a in suyos if a not in fav])))
+        artistas = artistas or ["Cigarettes After Sex", "Low Roar", "Beach House"]
         estilos = [g["nombre"] for g in ajustes.estilos(self.cfg)][:10]
         recientes = [c for b in self._bloques("WHERE estado<>'fallido' ORDER BY n DESC LIMIT 20")
                      for c in b["guion"].get("canciones", []) if c.get("clave", "").startswith("yt:")]
@@ -404,6 +410,8 @@ class Productor:
                     hecha = reales.letra_hecha(self.cfg, x["sha"])
                     if hecha or final:
                         js.write_text(json.dumps({"subtitulos": reales.subtitulos(hecha)}, ensure_ascii=False), encoding="utf-8")
+                        if x["fuente"]["tipo"] == "youtube" and x.get("origen"):  # ya convertida y con letra: el original sobra
+                            Path(x["origen"]).unlink(missing_ok=True)
                 except Exception as e:
                     log.warning("Canción real «%s - %s»: %r", x["artista"], x["titulo"], e)
                     mp3.unlink(missing_ok=True)

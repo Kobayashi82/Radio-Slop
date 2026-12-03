@@ -21,7 +21,8 @@ PUBLICO = ("estilo", "fuentes", "voces")  # lo que la web enseña de info
 
 def publica(p: dict) -> dict:
     info = json.loads(p.get("info") or "{}")
-    return {"id": p["id"], "tipo": p["tipo"], "titulo": p["titulo"], "duracion": p["duracion"],
+    titulo = f"{p['titulo']} · {info['artista']}" if info.get("artista") else p["titulo"]  # las reales, con su artista
+    return {"id": p["id"], "tipo": p["tipo"], "titulo": titulo, "duracion": p["duracion"],
             **{k: info[k] for k in PUBLICO if k in info}}
 
 

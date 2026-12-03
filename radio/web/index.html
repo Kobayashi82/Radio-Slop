@@ -16,11 +16,15 @@
   h1 { margin: 0; font-size: clamp(2.2rem, 9vw, 3.6rem); line-height: 1; letter-spacing: -.04em; font-weight: 800; }
   h1 span { color: var(--acento); }
   h1 sup { margin-left: .35em; font-size: .28em; vertical-align: top; position: relative; top: .42em; line-height: 1; letter-spacing: .04em; }
-  #idioma { font: inherit; font-size: .9em; font-weight: 700; color: var(--suave); background: none; border: 1px solid transparent; border-radius: 6px; padding: 3px 18px 3px 6px; margin: -5px 0 0 -6px; cursor: pointer;
-    appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
-    background-position: right 8px top 55%, right 4px top 55%; background-size: 4px 4px; background-repeat: no-repeat; }
-  #idioma option { color: initial; font-weight: 400; }
+  .emisora { position: relative; display: inline-block; }
+  #idioma { font: inherit; font-weight: 700; color: var(--suave); background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; margin: -5px 0 0 -6px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+  #idioma::after { content: ''; width: 4px; height: 4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+  #idioma[aria-expanded=true] { color: var(--acento); border-color: var(--linea); }
   @media (hover: hover) { #idioma:hover { color: var(--acento); border-color: var(--linea); } }
+  #emisoras { position: absolute; z-index: 5; top: calc(100% + 4px); left: -6px; margin: 0; padding: 4px; list-style: none; background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; box-shadow: 0 6px 18px #0008; }
+  #emisoras button { display: block; width: 100%; font: inherit; font-weight: 700; letter-spacing: .04em; color: var(--suave); background: none; border: 0; border-radius: 5px; padding: 5px 12px; text-align: left; cursor: pointer; }
+  #emisoras button[aria-current=true] { color: var(--acento); }
+  @media (hover: hover) { #emisoras button:hover { background: var(--linea); color: var(--texto); } }
   .aire { font-size: .85rem; color: var(--suave); }
   .lema { color: var(--suave); margin: 8px 0 28px; }
   .radio { background: var(--panel); border: 1px solid var(--linea); border-radius: 18px; overflow: hidden; }
@@ -115,7 +119,7 @@
 </head>
 <body>
 <main>
-  <header><h1>Radio <span>Slop</span><sup><select id="idioma" aria-label="Station"><option value="en">EN</option><option value="es">ES</option><option value="mix">MIX</option></select></sup></h1></header>
+  <header><h1>Radio <span>Slop</span><sup class="emisora"><button id="idioma" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="emisoras">EN</button><ul id="emisoras" hidden><li><button type="button" data-e="en">EN</button></li><li><button type="button" data-e="es">ES</button></li><li><button type="button" data-e="mix">MIX</button></li></ul></sup></h1></header>
   <p class="lema" data-t="lema">Nobody at the microphone. Everything made by AI.</p>
   <div class="radio">
     <div class="subs"><b id="quien"></b><p id="sub"></p></div>
@@ -151,11 +155,10 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const TEXTOS = {
-  en: { lema: 'Nobody at the microphone. Everything made by AI.', quitar: 'Unmute', silenciar: 'Mute', volumen: 'Volume', directo: 'Live', completo: 'Full text', letra: 'Full lyrics', ver: 'Show ', pedir: 'Make a request', historia: 'History', ajustes: 'Settings', si: 'Like', no: 'Dislike', que: 'What should we talk or sing about?', ejemplo: 'A topic, some news, a song about my cat…', quieres: 'What you want', encaje: 'Whatever fits best', charla: 'Just talk about it, no song', estilo: 'A song in the style of…', apodo: 'Your nickname (optional)', enviar: 'Send', fuentes: 'Sources', cancion: 'Song', locucion: 'On the mic', cuna: 'Jingle', escuchar: 'Listen', parar: 'Stop', conectando: 'Connecting…', cortada: 'Connection lost. Reconnecting…', entrar: 'You need to sign in again.', muda: 'Muted. Press the speaker to listen.', pulsa: 'Press the speaker to listen.', cargando: 'Loading…', dormida: 'Disconnected after a while on mute. Press the speaker.', nada: 'Nothing to play yet. The first block takes a few minutes', preparando: 'Preparing the show…', apagada: 'The station is off', repetida: ' (repeat)', tope: 'Maximum space in GB (both stations)', espacio: 'Space', de: ' of ', temas: 'Topics', misTemas: 'Your own topics, one per line', ejTemas: 'retro computers', medios: 'Sources', misMedios: 'Your own RSS feeds, one per line', musica: 'Music', misEstilos: 'Your own styles, one per line', ejEstilos: 'celtic folk, fiddle, flute, warm female vocal', direccion: 'Change the station address', guardado: 'Saved. You will notice it from the next batch.', algo: 'Keep at least one topic and one style.', noGuarda: 'Could not save.', noEnvia: 'Could not send it.', cambiar: 'Station', fecha: 'en-GB' },
+  en: { lema: 'Nobody at the microphone. Everything made by AI.', quitar: 'Unmute', silenciar: 'Mute', volumen: 'Volume', directo: 'Live', completo: 'Full text', letra: 'Full lyrics', ver: 'Show ', pedir: 'Make a request', historia: 'History', ajustes: 'Settings', si: 'Like', no: 'Dislike', que: 'What should we talk or sing about?', ejemplo: 'A topic, some news, a song about my cat…', quieres: 'What you want', encaje: 'Whatever fits best', charla: 'Just talk about it, no song', estilo: 'A song in the style of…', apodo: 'Your nickname (optional)', enviar: 'Send', fuentes: 'Sources', cancion: 'Song', locucion: 'On the mic', cuna: 'Jingle', escuchar: 'Listen', parar: 'Stop', conectando: 'Connecting…', cortada: 'Connection lost. Reconnecting…', entrar: 'You need to sign in again.', muda: 'Muted. Press the speaker to listen.', pulsa: 'Press the speaker to listen.', cargando: 'Loading…', dormida: 'Disconnected after a while on mute. Press the speaker.', nada: 'Nothing to play yet. The first block takes a few minutes', preparando: 'Preparing the show…', apagada: 'The station is off', repetida: ' (repeat)', tope: 'Maximum space in GB (both stations)', espacio: 'Space', de: ' of ', temas: 'Topics', misTemas: 'Your own topics, one per line', ejTemas: 'retro computers', medios: 'Sources', misMedios: 'Your own RSS feeds, one per line', musica: 'Music', misEstilos: 'Your own styles, one per line', ejEstilos: 'celtic folk, fiddle, flute, warm female vocal', direccion: 'Change the station address', guardado: 'Saved. You will notice it from the next batch.', algo: 'Keep at least one topic and one style.', noGuarda: 'Could not save.', noEnvia: 'Could not send it.', cambiar: 'Station', fecha: 'en-GB', reales: 'Real music', carpetas: 'Music folders on this PC, one per line', nCarpetas: 'folders', pctIa: 'AI-made songs (%)', pctYt: 'Of the real ones, found on YouTube (%)', por: ' · ' },
   es: { lema: 'Nadie al micrófono. Todo hecho por IA.', quitar: 'Quitar el silencio', silenciar: 'Silenciar', volumen: 'Volumen', directo: 'En directo', completo: 'Texto completo', letra: 'Letra completa', ver: 'Ver ', pedir: 'Pedir algo', historia: 'Lo que ha sonado', ajustes: 'Ajustes', si: 'Me gusta', no: 'No me gusta', que: '¿De qué hablamos o cantamos?', ejemplo: 'Un tema, una noticia, una canción sobre mi gato…', quieres: 'Qué quieres', encaje: 'Lo que mejor encaje', charla: 'Solo que lo habléis, sin canción', estilo: 'Una canción de estilo…', apodo: 'Tu apodo (opcional)', enviar: 'Enviar', fuentes: 'Fuentes', cancion: 'Canción', locucion: 'Al micro', cuna: 'Sintonía', escuchar: 'Escuchar', parar: 'Parar', conectando: 'Conectando…', cortada: 'Se ha cortado. Reconectando…', entrar: 'Hay que volver a entrar.', muda: 'En silencio. Pulsa el altavoz para escuchar.', pulsa: 'Pulsa el altavoz para escuchar.', cargando: 'Cargando…', dormida: 'Desconectada tras un rato en silencio. Pulsa el altavoz.', nada: 'Aún no hay nada que emitir. El primer bloque tarda unos minutos', preparando: 'Preparando el programa…', apagada: 'La emisora está apagada', repetida: ' (repetida)', tope: 'Espacio máximo en GB (las dos emisoras)', espacio: 'Espacio', de: ' de ', temas: 'Temas', misTemas: 'Temas tuyos, uno por línea', ejTemas: 'ordenadores antiguos', medios: 'Medios', misMedios: 'RSS tuyos, uno por línea', musica: 'Música', misEstilos: 'Estilos tuyos, uno por línea', ejEstilos: 'folk celta, violín, flauta, voz femenina cálida', direccion: 'Cambiar la dirección de la radio', guardado: 'Guardado. Se notará a partir del próximo lote.', algo: 'Deja al menos un tema y un estilo.', noGuarda: 'No se ha podido guardar.', noEnvia: 'No se ha podido enviar.', cambiar: 'Emisora', fecha: 'es-ES' },
 };
 TEXTOS.mix = { ...TEXTOS.en, lema: 'Real songs, picked by AI hosts. Your music and whatever they dig up.' };
-const EMISORAS = { en: 'English · AI songs', es: 'Español · canciones IA', mix: 'Mix · real music' };
 // El idioma: el de la dirección, el elegido antes o el del navegador. Una app antigua solo tiene la emisora inglesa.
 let L = 'en';
 try { L = location.pathname.slice(1) in TEXTOS ? location.pathname.slice(1) : localStorage.getItem('idioma') ?? (navigator.language.startsWith('es') ? 'es' : 'en'); } catch {}
@@ -168,8 +171,8 @@ function traduce() {
   for (const e of document.querySelectorAll('[data-a]')) { e.setAttribute('aria-label', T[e.dataset.a]); if (e.title) e.title = T[e.dataset.a]; }
   for (const e of document.querySelectorAll('[data-p]')) e.placeholder = T[e.dataset.p];
   for (const e of document.querySelectorAll('[data-l]')) e.label = T[e.dataset.l];
-  $('idioma').value = L; $('idioma').title = T.cambiar; $('idioma').setAttribute('aria-label', T.cambiar);
-  for (const o of $('idioma').options) o.textContent = $('idioma').matches(':focus') ? EMISORAS[o.value] : o.value.toUpperCase();
+  $('idioma').textContent = L.toUpperCase(); $('idioma').title = T.cambiar; $('idioma').setAttribute('aria-label', T.cambiar);
+  for (const b of $('emisoras').querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.e === L);
   $('idioma').disabled = !!app && !app.idioma;
 }
 const SUENA = 'M4 9v6h4l5 4V5L8 9zM16 8.5a4.5 4.5 0 0 1 0 7v-2.2a2.5 2.5 0 0 0 0-2.6zM16 4.6a8 8 0 0 1 0 14.8v-2.1a6 6 0 0 0 0-10.6z';
@@ -412,7 +415,11 @@ async function gustos() {
     const tope = nodo('label', 'ancha', T.tope), num = nodo('input'); num.id = 'g-tope'; num.type = 'number'; num.min = 1; num.max = 500; num.value = a.tope_gb; tope.append(num);
     const d = nodo('div', 'estado'); d.id = 'g-dice'; d.setAttribute('role', 'status');
     const espacio = seccion('espacio', T.espacio, tope); espacio.querySelector('small').textContent = (a.ocupado / 1e9).toFixed(1) + T.de + a.tope_gb + ' GB';
-    $('gustos').replaceChildren(
+    // Mix: de dónde sale la música real.
+    const pct = (id, titulo, valor) => { const l = nodo('label', 'ancha', titulo), n = nodo('input'); n.id = id; n.type = 'number'; n.min = 0; n.max = 100; n.step = 5; n.value = valor; l.append(n); return l; };
+    const reales = a.real ? [seccion('reales', T.reales, texto('g-carpetas', T.carpetas, a.carpetas, 'D:\\Music'), pct('g-ia', T.pctIa, a.pct_ia), pct('g-yt', T.pctYt, a.pct_youtube))] : [];
+    if (a.real) reales[0].querySelector('small').textContent = a.carpetas.length + ' ' + T.nCarpetas;
+    $('gustos').replaceChildren(...reales,
       seccion('temas', T.temas, chips('temas', a.temas), texto('g-temas', T.misTemas, a.mis_temas, T.ejTemas)),
       seccion('medios', T.medios, chips('medios', a.medios), texto('g-medios', T.misMedios, a.mis_medios, 'https://example.com/feed')),
       seccion('estilos', T.musica, ...Object.entries(a.grupos).map(([g, n]) => chips('estilos', a.estilos.filter((x) => x.grupo === g), n)), texto('g-propios', T.misEstilos, a.propios, T.ejEstilos)),
@@ -438,7 +445,8 @@ $('gustos').onchange = async () => {
   cuenta();
   const ids = (n, si) => marcas(n, si).map((x) => x.value);
   try {
-    const r = await fetch(con('/api/ajustes'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ temas: ids('temas', true), mis_temas: escrito('g-temas'), sin_medios: ids('medios', false), mis_medios: escrito('g-medios'), estilos: ids('estilos', true), propios: escrito('g-propios'), tope_gb: +$('g-tope').value || 20 }) });
+    const r = await fetch(con('/api/ajustes'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ temas: ids('temas', true), mis_temas: escrito('g-temas'), sin_medios: ids('medios', false), mis_medios: escrito('g-medios'), estilos: ids('estilos', true), propios: escrito('g-propios'), tope_gb: +$('g-tope').value || 20,
+      ...($('g-carpetas') ? { carpetas: escrito('g-carpetas'), pct_ia: +$('g-ia').value, pct_youtube: +$('g-yt').value } : {}) }) });
     $('g-dice').textContent = r.ok ? T.guardado : T.algo;
   } catch { $('g-dice').textContent = T.noGuarda; }
 };
@@ -466,12 +474,19 @@ function dibuja() {
 }
 if (app) document.body.classList.add('enapp');
 // Desplegado, cada emisora con su nombre; cerrado, solo el código.
-const nombres = (largo) => { for (const o of $('idioma').options) o.textContent = largo ? EMISORAS[o.value] : o.value.toUpperCase(); };
-$('idioma').onfocus = () => nombres(true);
-$('idioma').onblur = () => nombres(false);
-$('idioma').onchange = () => {
-  if (app && !app.idioma) { $('idioma').value = L; return; }
-  L = $('idioma').value; guarda('idioma', L); $('idioma').blur();
+// La emisora: un menú pequeño bajo el código.
+const menu = (si) => { $('emisoras').hidden = !si; $('idioma').setAttribute('aria-expanded', si); };
+$('idioma').onclick = (e) => { e.stopPropagation(); if (!(app && !app.idioma)) menu($('emisoras').hidden); };
+document.addEventListener('click', () => menu(false));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menu(false); });
+$('emisoras').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  menu(false);
+  if (b.dataset.e !== L) cambia(b.dataset.e);
+};
+function cambia(nueva) {
+  if (app && !app.idioma) return;
+  L = nueva; guarda('idioma', L);
   if (location.pathname.slice(1) in TEXTOS) history.replaceState(null, '', '/' + L);
   traduce(); linea = []; actual = null; pausada = true; $('estado').textContent = '';
   $('f-estilos').replaceChildren(); $('f-dice').textContent = '';
@@ -480,7 +495,7 @@ $('idioma').onchange = () => {
   // Parar el audio anterior no es un corte: que no salte la reconexión.
   if (!app) { const oir = audio.onpause; audio.onpause = null; if (!dormida) conecta(); setTimeout(() => { audio.onpause = oir; }, 500); }
   pinta(); estado(); historial(); if (abierto === 'ajustar') gustos(); if (abierto === 'pedir') estilos();
-};
+}
 traduce(); if (app?.idioma) app.idioma(L);
 pinta(); ficha(null); estado(); historial(); setInterval(estado, 3000); setInterval(sigue, 100); dibuja(); conecta();
 </script>

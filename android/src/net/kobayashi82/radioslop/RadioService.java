@@ -52,7 +52,7 @@ public class RadioService extends Service {
     }
 
     static void idioma(Context c, String l) {
-        if (l == null || !l.matches("[a-z]{2}") || l.equals(idioma(c))) return;
+        if (l == null || !l.matches("[a-z]{2,3}") || l.equals(idioma(c))) return;
         idioma = l;
         c.getSharedPreferences("emisora", MODE_PRIVATE).edit().putString("idioma", l).apply();
         inicio = -1;

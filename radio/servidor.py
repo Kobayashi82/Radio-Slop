@@ -271,6 +271,7 @@ def crear(cfg: Config) -> FastAPI:
     @app.get("/")
     @app.get("/en")
     @app.get("/es")
+    @app.get("/mix")
     def portada():
         return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 

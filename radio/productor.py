@@ -251,7 +251,7 @@ class Productor:
                 genero = {**genero, "estilo": guionista.vestir(m, genero["estilo"])}
             if pet and pet["estilo"] and not pet["genero"]:
                 genero = {**genero, "nombre": "on request", "estilo": pet["estilo"], "instrumental": False}
-            x = guionista.cancion(m, genero, tema, titulos, pet["idioma"] if pet and propio else self.cfg.idioma)
+            x = guionista.cancion(m, genero, tema, titulos, pet["idioma"] if pet and propio else self.cfg.i.CODIGO)
             titulos.insert(0, x["titulo"])
             canciones.append({**x, "duracion": dur, "actual": propio and bool(nota)})
         # Las peticiones se cuelan en la cola: no se sabe detrás de qué.
@@ -264,7 +264,7 @@ class Productor:
 
     def trabajos_musica(self, con_coletillas: bool) -> list[dict]:
         return [{"salida": str(self._ruta(b, f"cancion{i}.mp3")), "estilo": x["estilo"], "letra": x["letra"],
-                 "duracion": x["duracion"], "idioma": x.get("idioma", self.cfg.idioma)} for b in self._turno("escrito") for i, x in enumerate(b["guion"]["canciones"])
+                 "duracion": x["duracion"], "idioma": x.get("idioma", self.cfg.i.CODIGO)} for b in self._turno("escrito") for i, x in enumerate(b["guion"]["canciones"])
                 if not self._ruta(b, f"cancion{i}.json").exists()] + (
             self._trabajos_coletilla(coletillas.trabajo_musica, "musica.mp3") if con_coletillas else [])
 
@@ -306,7 +306,7 @@ class Productor:
                 anterior = g["canciones"][-1]["titulo"]
             if not self._ruta(b, "charla.json").exists():
                 trabajos.append({"salida": str(self._ruta(b, "charla.wav")), "turnos": g["turnos"],
-                                 "idioma": self.cfg.idioma, "tomas": 3, "rango": 1.08, "minimo": self.cfg.i.MINIMO})
+                                 "idioma": self.cfg.i.CODIGO, "tomas": 3, "rango": 1.08, "minimo": self.cfg.i.MINIMO})
         return trabajos + self._trabajos_coletilla(coletillas.trabajo_voz, "voz.wav")
 
     def voz_hecha(self):

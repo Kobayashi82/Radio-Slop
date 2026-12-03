@@ -62,7 +62,7 @@ def test_la_web_no_mezcla_emisoras(tmp_path, monkeypatch):
 
 @pytest.fixture
 def dos(tmp_path, monkeypatch):
-    ps = [Productor(c) for c in Config(datos=tmp_path / "d").emisoras()]
+    ps = [Productor(c) for c in Config(datos=tmp_path / "d").emisoras()[:2]]  # en y es
     yield ps
     for p in ps:
         p.alm.cerrar()

@@ -1,0 +1,29 @@
+[project]
+name = "radio-slop-letras"
+version = "0.1.0"
+description = "Letra sincronizada palabra a palabra de canciones reales: voz separada + alineado forzado"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch>=2.6",
+    "torchaudio",
+    "audio-separator[gpu]>=0.30",
+    "uroman>=1.3",
+    "soundfile>=0.12",
+    "mutagen>=1.47",
+    "numpy",
+    "stable-ts>=2.19.1",
+    "audioread>=3.1.0",
+]
+
+[tool.uv]
+environments = ["sys_platform == 'win32'"]
+package = false
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+torchaudio = { index = "pytorch-cu130" }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true

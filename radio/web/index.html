@@ -72,7 +72,7 @@
   #votos { position: absolute; right: 10px; bottom: 3px; display: flex; gap: 2px; }
   @media (max-width: 560px) { .mando { padding-bottom: 28px; } }
   #votos[hidden], #votos button[hidden] { display: none; }
-  .lista { max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; padding: 8px 20px 14px; border-top: 1px solid var(--linea); scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  .lista { padding: 8px 20px 14px; border-top: 1px solid var(--linea); }  /* sin scroll propio: se despliega entera y baja la página */
   .lista h3 { margin: 10px 0 2px; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
   .lista ul { margin: 0; padding: 0; list-style: none; }
   .lista li { display: flex; gap: 14px; padding: 6px 0; }
@@ -132,7 +132,7 @@
   #gustos textarea { margin-bottom: 12px; }
   #gustos :is(textarea, input[type=number]):focus-visible { outline: 0; border-color: var(--acento); }
   #gustos label.ancha { display: block; font-size: .85rem; color: var(--suave); }
-  #hist { max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; padding: 8px 20px 14px; border-top: 1px solid var(--linea); scrollbar-width: thin; scrollbar-color: var(--linea) transparent; }
+  #hist { padding: 8px 20px 14px; border-top: 1px solid var(--linea); }  /* sin scroll propio: se despliega entera y baja la página */
   #hist li { display: flex; gap: 14px; padding: 7px 0; }
   #hist time { flex: none; width: 3.2em; color: var(--suave); font-variant-numeric: tabular-nums; }
   #hist span { min-width: 0; overflow-wrap: anywhere; }

@@ -96,7 +96,7 @@ class Productor:
         if plan["noticia"]:
             self.db.execute("INSERT OR REPLACE INTO noticias VALUES (?,?,?)",
                             (plan["noticia"]["url"], plan["noticia"]["titulo"], time.time()))
-        log.info("Bloque %s (%s): %s, %s%s", bid, self.cfg.idioma, plan["molde"], ", ".join(plan["generos"]),
+        log.info("Bloque %s (%s): %s, %s%s", bid, self.cfg.idioma, plan["molde"], ", ".join(plan["generos"]) if not pet or pet["genero"] else f"«{pet['tema'][:70]}» (el estilo, según lo que pida)",
                  f", «{plan['noticia']['titulo'][:70]}»" if plan["noticia"] else "")
         return self._bloques("WHERE n=?", n)[0]
 

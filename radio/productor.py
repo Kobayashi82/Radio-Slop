@@ -411,6 +411,13 @@ class Productor:
                     artistas.append(c["artista"])
         return claves, nombres, artistas
 
+    def _poco_youtube(self, pct: float) -> bool:
+        """Si en las últimas reales (sin contar especiales ni peticiones, que van aparte) sale menos YouTube del pedido."""
+        tipos = [c["fuente"]["tipo"] for b in self._bloques("WHERE estado<>'fallido' AND json_extract(plan,'$.molde') NOT IN "
+                                                             "('especial','peticion') ORDER BY n DESC LIMIT 30")
+                 for c in b["guion"].get("canciones", []) if c.get("fuente")][:20]
+        return len(tipos) >= 5 and 100 * tipos.count("youtube") / len(tipos) < pct - 10
+
     def _cancion_real(self, m: guionista.Modelo, ya: list[dict], artista: str | None = None) -> dict | None:
         a = ajustes.leer(self.cfg)
         claves, nombres, artistas = self._reales_recientes()
@@ -422,7 +429,7 @@ class Productor:
             if c := reales.elegir_de_biblioteca(suyas, claves, self.azar, [], set(gustan)):
                 return self._completar(self._de_biblioteca(c))
         x = None
-        if not lib or self.azar.random() * 100 < a["pct_youtube"]:
+        if not lib or self.azar.random() * 100 < a["pct_youtube"] or self._poco_youtube(a["pct_youtube"]):
             x = self._de_youtube(m, lib, claves, nombres, list(gustan.values()))
         if not x and lib and (c := reales.elegir_de_biblioteca(lib, claves, self.azar, artistas, set(gustan))):
             x = self._de_biblioteca(c)
@@ -601,24 +608,35 @@ class Productor:
         estilos = [g["nombre"] for g in ajustes.estilos(self.cfg)][:10]
         recientes = [c for b in self._bloques("WHERE estado<>'fallido' ORDER BY n DESC LIMIT 20")
                      for c in b["guion"].get("canciones", []) if c.get("clave", "").startswith("yt:")]
-        try:
-            ideas = guionista.sugerencias(m, artistas, estilos, [f"{c['artista']} - {c['titulo']}" for c in recientes])
-        except Exception as e:
-            log.warning("Sugerencias: %r", e)
-            return None
         tengo = {reales.norm(c["artist"] + c["title"]) for c in lib}
-        self.azar.shuffle(ideas)
-        for artista, titulo in ideas[:6]:
-            if reales.norm(artista + titulo) in nombres | tengo:
-                continue
+        evitar = [f"{c['artista']} - {c['titulo']}" for c in recientes]
+        buscadas = 0
+        # Si todo lo que propone ya está en las carpetas o acaba de sonar, otra tanda, diciéndole qué no.
+        for tanda in range(2):
             try:
-                r = reales.encontrar(artista, titulo)
+                ideas = guionista.sugerencias(m, artistas, estilos, evitar)
             except Exception as e:
-                log.warning("YouTube «%s - %s»: %r", artista, titulo, e)
-                continue
-            if r and f"yt:{r['id']}" not in claves:
-                return self._de_youtube(r, artista, titulo)
-            log.info("YouTube: no encuentro «%s - %s»", artista, titulo)
+                log.warning("Sugerencias: %r", e)
+                return None
+            self.azar.shuffle(ideas)
+            ya = [f"{a} - {t}" for a, t in ideas if reales.norm(a + t) in nombres | tengo]
+            for artista, titulo in ideas:
+                if reales.norm(artista + titulo) in nombres | tengo or buscadas >= 6:
+                    continue
+                buscadas += 1
+                try:
+                    r = reales.encontrar(artista, titulo)
+                except Exception as e:
+                    log.warning("YouTube «%s - %s»: %r", artista, titulo, e)
+                    continue
+                if r and f"yt:{r['id']}" not in claves:
+                    return self._de_youtube(r, artista, titulo)
+                log.info("YouTube: no encuentro «%s - %s»", artista, titulo)
+            log.info("YouTube, tanda %d: %d propuestas, %d ya en las carpetas o recientes, %d buscadas sin suerte",
+                     tanda + 1, len(ideas), len(ya), buscadas)
+            evitar += ya
+            if buscadas >= 6:
+                break
         return None
 
     def preparar_reales(self, final: bool = False):

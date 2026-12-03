@@ -376,14 +376,12 @@ def test_entrada_y_comentario_cortos():
 
         def texto(self, *a, **k):
             return self.r.pop(0)
-    c = {"titulo": "Wet Dog", "letra": "[Verse 1]
-A dog in the rain", "estilo": "e"}
+    c = {"titulo": "Wet Dog", "letra": "[Verse 1]\nA dog in the rain", "estilo": "e"}
     e = g.entrada(M("About a dog that waits in the rain."), c, random.Random(1), "jon")
     assert len(e) == 1 and e[0]["voz"] == "nina" and e[0]["texto"].endswith('"Wet Dog", about a dog that waits in the rain.')
     azar = random.Random(1)
     for _ in range(4):
-        x = g.comentario(M(*["NINA: Poor dog.
-JON: He liked the rain."] * 5), c, azar)
+        x = g.comentario(M(*["NINA: Poor dog.\nJON: He liked the rain."] * 5), c, azar)
         assert len(x) in (1, 2) and '"Wet Dog".' in x[0]["texto"]
 
 

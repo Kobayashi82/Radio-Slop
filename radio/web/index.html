@@ -343,10 +343,15 @@ for (const x of ['ver', 'historia']) $(x).onclick = () => panel(abierto === x ? 
 for (const x of ['cola', 'hace']) $(x).onclick = () => { panel(abierto === x ? '' : x); cola(); };
 setInterval(() => { if (abierto === 'cola' || abierto === 'hace') cola(); }, 5000);
 const mmss = (s) => { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+let ultimaCola = '';
 async function cola() {
   try {
     const era = L, c = await (await fetch(con('/api/cola'))).json();
     if (era !== L) return;
+    // Se pide cada 5 s: si nada ha cambiado no se toca (redibujar devolvía la lista arriba mientras se desplazaba).
+    const firma = L + JSON.stringify(c);
+    if (firma === ultimaCola) return;
+    ultimaCola = firma;
     const n = (t, x, cl) => { const e = document.createElement(t); if (x !== undefined) e.textContent = x; if (cl) e.className = cl; return e; };
     const marca = (o) => L === 'mix' && o ? n('span', o.toUpperCase(), 'marca') : '';
     const viene = n('ul');
@@ -372,8 +377,10 @@ async function cola() {
     // Todo el lote va por la misma fase: se dice una vez, junto al título.
     const titulo = n('h3', T.haciendo);
     if (una) titulo.append(' ', n('em', T.fases[fases[0]] || fases[0], 'fase'));
+    const y1 = $('lacola').scrollTop, y2 = $('lahace').scrollTop;
     $('lacola').replaceChildren(n('h3', T.viene), c.cola.length ? viene : n('p', T.colaVacia));
     $('lahace').replaceChildren(titulo, c.haciendo.length || c.peticiones.length ? hace : n('p', T.nadaHaciendo));
+    $('lacola').scrollTop = y1; $('lahace').scrollTop = y2;
   } catch {}
 }
 let casa = false, vacia = false;

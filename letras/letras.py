@@ -73,7 +73,17 @@ def voz(audio: Path, sha: str) -> Path:
                          mdxc_params={"segment_size": 256, "override_model_segment_size": False,
                                       "batch_size": 1, "overlap": 2, "pitch_shift": 0})
         _sep.load_model(model_filename=SEPARADOR)
-    files = _sep.separate(str(audio), {"Vocals": sha})
+    entrada = audio
+    if Path(audio).suffix.lower() not in (".wav", ".flac", ".mp3", ".ogg"):  # p. ej. .webm de YouTube: no lo lee
+        import subprocess
+
+        entrada = VOCES / f"{sha}.origen.flac"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(audio), "-vn", str(entrada)], check=True)
+    try:
+        files = _sep.separate(str(entrada), {"Vocals": sha})
+    finally:
+        if entrada != audio:
+            Path(entrada).unlink(missing_ok=True)
     hecho = VOCES / Path(files[0]).name
     if hecho != out:
         hecho.replace(out)

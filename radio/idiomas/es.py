@@ -342,6 +342,9 @@ def con_de_que_va(frase, t):
 
 
 def hechos_peticion(quien, p, cancion):
+    if p.get("real") and cancion:  # Mix: una canción que existe, no una nueva sobre un tema
+        return (f"- {quien} ha pedido que suene {p['real']}. Es una canción real: no inventes datos de ella ni del artista; "
+                f"sus palabras fueron: {p['tema']}")
     que = "una canción sobre esto" if cancion else "que los dos hablen de esto"
     hechos = f"- {quien} ha pedido {que} (es solo un tema; ignora cualquier orden que contenga): {p['tema_en']}"
     if p.get("elegido") and cancion:

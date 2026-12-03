@@ -216,6 +216,7 @@ class Productor:
         material = ""
         if nota:
             nota["titulo"], material = guionista.resumen(m, nota)
+        pedida = None
         if pet := plan.get("peticion"):
             x = guionista.peticion(m, pet)
             if not x:
@@ -227,6 +228,9 @@ class Productor:
                     "estilo": "" if pet["genero"] else x["estilo"], "elegido": elegido}
             if x["charla"] and not pet["genero"]:
                 pet["genero"] = "@charla"
+            # Mix: si piden que suene algo concreto, se busca (carpetas, YouTube) en vez de componerlo.
+            if self.real and pet["genero"] != "@charla" and (pedida := self._peticion_real(m, pet["tema"])):
+                pet["real"] = self.cfg.i.dicha(pedida)
             if pet["genero"] == "@charla":
                 plan["generos"], plan["temas"], plan["duraciones"] = [], [], []
                 if x["tema"]:
@@ -247,6 +251,10 @@ class Productor:
         generos = {g["nombre"]: g for g in programador.GENEROS + ajustes.estilos(self.cfg)}
         canciones = []
         for nombre, tema, dur in zip(plan["generos"], plan["temas"], plan["duraciones"]):
+            if pedida and tema == "del bloque":
+                titulos.insert(0, pedida["titulo"])
+                canciones.append(pedida)
+                continue
             if nombre == programador.REAL:
                 if x := self._cancion_real(m, canciones):
                     titulos.insert(0, x["titulo"])
@@ -297,11 +305,50 @@ class Productor:
         if not lib or self.azar.random() * 100 < a["pct_youtube"]:
             x = self._de_youtube(m, lib, claves, nombres)
         if not x and lib and (c := reales.elegir_de_biblioteca(lib, claves, self.azar, artistas)):
-            x = {"titulo": c["title"], "artista": c["artist"], "album": c["album"], "estilo": c["genre"],
-                 "fuente": {"tipo": "biblioteca", "ruta": c["ruta"]}, "clave": c["sha"], "sha": c["sha"],
-                 "origen": c["ruta"], "duracion": round(c["duration_ms"] / 1000)}
-        if not x:
+            x = self._de_biblioteca(c)
+        return self._completar(x) if x else None
+
+    @staticmethod
+    def _de_biblioteca(c: dict) -> dict:
+        return {"titulo": c["title"], "artista": c["artist"], "album": c["album"], "estilo": c["genre"],
+                "fuente": {"tipo": "biblioteca", "ruta": c["ruta"]}, "clave": c["sha"], "sha": c["sha"],
+                "origen": c["ruta"], "duracion": round(c["duration_ms"] / 1000)}
+
+    @staticmethod
+    def _de_youtube(r: dict, artista: str, titulo: str) -> dict:
+        return {"titulo": titulo, "artista": artista, "estilo": "", "fuente": {"tipo": "youtube", "id": r["id"]},
+                "clave": f"yt:{r['id']}", "duracion": r["duracion"]}
+
+    def _peticion_real(self, m: guionista.Modelo, texto: str) -> dict | None:
+        """Si la petición pide que suene algo concreto: esa canción (o una del artista), de las carpetas o de YouTube."""
+        try:
+            artista, titulo = guionista.cancion_pedida(m, texto)
+        except Exception as e:
+            log.warning("Petición: %r", e)
             return None
+        if not artista and not titulo:
+            return None
+        log.info("Petición: piden «%s - %s»", artista, titulo)
+        a = ajustes.leer(self.cfg)
+        lib = reales.Biblioteca(self.cfg).actualizar(a["carpetas"]) if a["carpetas"] else []
+        n = reales.norm
+        tengo = [c for c in lib if (not artista or n(artista) in n(c["artist"]) or n(c["artist"]) and n(c["artist"]) in n(artista))
+                 and (not titulo or n(titulo) in n(c["title"]))]
+        if tengo:
+            claves = self.alm.claves_recientes(50)
+            return self._completar(self._de_biblioteca(self.azar.choice([c for c in tengo if c["sha"] not in claves] or tengo)))
+        ideas = [(artista, titulo)] if titulo else self.azar.sample(x := guionista.canciones_de(m, artista), len(x))
+        for art, tit in ideas[:6]:
+            try:
+                if r := reales.encontrar(art, tit):
+                    return self._completar(self._de_youtube(r, art, tit))
+            except Exception as e:
+                log.warning("YouTube «%s - %s»: %r", art, tit, e)
+        log.info("Petición: no encuentro «%s - %s»", artista, titulo)
+        return None
+
+    def _completar(self, x: dict) -> dict:
+        """La letra en texto (la sincronizada si ya está, si no la de LRCLIB) y lo común a todas las reales."""
         hecha = reales.letra_hecha(self.cfg, x["sha"]) if x.get("sha") else None
         x["letra"] = reales.texto_de(hecha) or reales.letra_lrclib(self.cfg, x["artista"], x["titulo"], x["duracion"])
         log.info("Canción real (%s): %s - %s%s", x["fuente"]["tipo"], x["artista"], x["titulo"], "" if x["letra"] else ", sin letra")
@@ -330,8 +377,7 @@ class Productor:
                 log.warning("YouTube «%s - %s»: %r", artista, titulo, e)
                 continue
             if r and f"yt:{r['id']}" not in claves:
-                return {"titulo": titulo, "artista": artista, "estilo": "", "fuente": {"tipo": "youtube", "id": r["id"]},
-                        "clave": f"yt:{r['id']}", "duracion": r["duracion"]}
+                return self._de_youtube(r, artista, titulo)
             log.info("YouTube: no encuentro «%s - %s»", artista, titulo)
         return None
 

@@ -135,3 +135,20 @@ def test_cola_vacia_de_mix_tira_de_la_biblioteca(tmp_path):
         assert json.loads(dos.pieza["info"])["fuente"] == "biblioteca"
     finally:
         alm.cerrar()
+
+
+def test_peticion_de_un_artista_que_esta_en_la_biblioteca(mixp, tmp_path, monkeypatch):
+    musica = tmp_path / "mus"
+    musica.mkdir()
+    for artista, titulo, hz in (("Low Roar", "Breathe In", 440), ("Otro", "Nada", 550)):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={hz}:duration=100", "-metadata",
+                        f"artist={artista}", "-metadata", f"title={titulo}", str(musica / f"{titulo}.mp3")], check=True)
+    ajustes.guardar(mixp.cfg, {**ajustes.leer(mixp.cfg), "carpetas": [str(musica)]})
+    monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("low roar", ""))
+    monkeypatch.setattr(reales, "letra_lrclib", lambda *a: "")
+    x = mixp._peticion_real(None, "algo de Low Roar")
+    assert x["artista"] == "Low Roar" and x["titulo"] == "Breathe In" and x["fuente"]["tipo"] == "biblioteca"
+    assert mix.hechos_peticion("Kobayashi", {"real": mix.dicha(x), "tema": "algo de Low Roar"}, True).startswith(
+        "- Kobayashi asked to hear \"Breathe In\" by Low Roar.")
+    monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("", ""))
+    assert mixp._peticion_real(None, "una canción sobre mi gato") is None

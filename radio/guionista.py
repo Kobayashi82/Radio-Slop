@@ -514,7 +514,22 @@ def cancion(m: Modelo, genero: dict, tema: str, evitar: list[str], idioma: str =
 
 def sugerencias(m: Modelo, artistas: list[str], estilos: list[str], evitar: list[str]) -> list[tuple[str, str]]:
     """(artista, título) de canciones reales que podrían gustar. Pueden ser inventadas: quien las busca lo comprueba."""
-    x = m.texto(*m.i.sugerir(artistas, estilos, evitar), maximo=300, temperatura=0.9)
+    return _lista(m.texto(*m.i.sugerir(artistas, estilos, evitar), maximo=300, temperatura=0.9))
+
+
+def canciones_de(m: Modelo, artista: str) -> list[tuple[str, str]]:
+    return _lista(m.texto(*m.i.canciones_de(artista), maximo=200, temperatura=0.3))
+
+
+def cancion_pedida(m: Modelo, texto: str) -> tuple[str, str]:
+    """(artista, título) si la petición pide que suene algo concreto; vacíos si no."""
+    r = m.json(*m.i.pide_real(texto), objeto({"artist": {"type": "string", "maxLength": 80}, "title": {"type": "string", "maxLength": 120}}),
+               maximo=80, temperatura=0)
+    limpio = {k: "" if re.search(r"vac[ií]o|empty|none|n/a", r[k][:12], re.I) else r[k].strip(" .\"()«»") for k in ("artist", "title")}
+    return limpio["artist"], limpio["title"]
+
+
+def _lista(x: str) -> list[tuple[str, str]]:
     salida = []
     for linea in x.splitlines():
         linea = re.sub(r"^\s*(?:\d+[.)]|[-*•])\s*", "", linea).replace("\"", "").replace("*", "").strip()

@@ -327,11 +327,12 @@ function texto(x) {
   }
   caja.hidden = !subs.length || abierto !== 'ver';
 }
-// Los cuatro botones abren un panel cada uno; se recuerda el último (menos el de pedir).
+// Cada botón abre su panel; al recargar, todos cerrados.
 const PANELES = { ver: 'completo', pedir: 'forma', historia: 'hist', ajustar: 'gustos', cola: 'lacola', hace: 'lahace' };
 let abierto = '';
 function panel(b) {
-  abierto = b; marcada = null;
+  // Se olvida la línea marcada (para volver a centrarla), pero quitándole antes la marca.
+  abierto = b; marcada?.classList.remove('ahora'); marcada = null;
   for (const [x, y] of Object.entries(PANELES)) {
     $(x).setAttribute('aria-expanded', x === b);
     $(y).hidden = x !== b || (x === 'ver' && !lineas.length);

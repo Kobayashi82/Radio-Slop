@@ -31,7 +31,7 @@ Los modelos no caben juntos en una GPU de 12 GB, así que se trabaja por lotes c
 2. ACE-Step genera las canciones y se cierra.
 3. Libra genera las voces y se cierra.
 
-Un lote de cuatro bloques tarda entre 6 y 9 minutos. Si a una emisora le falta cola y la otra va justa (menos de 24 minutos), el lote es para las dos: cada modelo se carga una vez.
+Un lote de cuatro bloques tarda entre 6 y 9 minutos. Si a una emisora le falta cola y a la otra también, el lote es para las dos: cada modelo se carga una vez.
 Las peticiones de cualquiera van por delante, por orden de llegada. Cada bloque avanza por estados (`planeado`, `escrito`, `musicado`,
 `locutado`, `publicado`) y cada paso queda en disco: al volver de una parada sigue por donde iba. Si falla la primera
 canción de un bloque, se descarta el bloque entero, porque la charla la presenta.

@@ -9,6 +9,8 @@ and how it sounds is made by local models, and you listen from a web page or its
 
 [Español](README.md) · **English**
 
+![Radio Slop playing, with live lyrics](docs/images/radio-slop.jpg)
+
 </div>
 
 ## Features

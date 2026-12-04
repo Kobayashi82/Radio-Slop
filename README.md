@@ -9,6 +9,8 @@ y cómo suena lo hacen modelos en local, y se escucha desde una web o desde su a
 
 **Español** · [English](README.en.md)
 
+![Radio Slop sonando, con la letra en directo](docs/images/radio-slop.jpg)
+
 </div>
 
 ## Qué hace

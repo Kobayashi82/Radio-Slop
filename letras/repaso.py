@@ -1,6 +1,6 @@
 """Página para repasar de oído una muestra del lote: de cada tipo de resultado, unas cuantas canciones.
 
-    uv run python repaso.py [salida.html]
+    uv run python repaso.py [salida.html] [título ...]   (con títulos: solo esas canciones)
 
 Izquierda: la letra que ya tiene Music Hero (si la tiene); derecha: la del lote.
 """
@@ -56,7 +56,12 @@ def main() -> int:
     hechas = [json.loads(f.read_text(encoding="utf-8")) for f in lote.HECHAS.glob("*.json")]
     mh = music_hero()
     datos = []
-    for grupo, d in muestra(hechas, random.Random(7)):
+    titulos = sys.argv[2:]
+    if titulos:
+        elegidas = list({(d["artist"], d["title"]): ("Rehecha", d) for d in hechas if d["title"] in titulos}.values())
+    else:
+        elegidas = muestra(hechas, random.Random(7))
+    for grupo, d in elegidas:
         marca = grupo
         if d["source"] == "lrclib":
             marca += f" · {d['lineas_oidas']}/{d['lineas_texto']} oídas, +{d['lineas_whisper']}"

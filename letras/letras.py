@@ -89,27 +89,15 @@ def voz(audio: Path, sha: str) -> Path:
                          mdxc_params={"segment_size": 256, "override_model_segment_size": False,
                                       "batch_size": 1, "overlap": 2, "pitch_shift": 0})
         _sep.load_model(model_filename=SEPARADOR)
-    envuelto = _mp3_en_wav(audio)
+    # Todo pasa antes por ffmpeg: el separador lee con libsndfile, que con un mp3 de tramas rotas a veces se rinde
+    # y a veces se para en la trama rota sin quejarse (y la canción "dura" unos segundos); un .webm no lo lee.
+    import subprocess
 
-    def a_flac() -> Path:
-        import subprocess
-
-        f = VOCES / f"{sha}.origen.flac"
-        forzar = ["-f", "mp3"] if envuelto else []
-        subprocess.run(["ffmpeg", "-v", "error", "-y", *forzar, "-i", str(audio), "-vn", str(f)], check=True)
-        return f
-
-    # p. ej. .webm de YouTube: el separador no lo lee; un mp3 envuelto en WAV lo lee mal sin quejarse (unos segundos)
-    lee = Path(audio).suffix.lower() in (".wav", ".flac", ".mp3", ".ogg") and not envuelto
-    entrada = audio if lee else a_flac()
+    entrada = VOCES / f"{sha}.origen.flac"
+    forzar = ["-f", "mp3"] if _mp3_en_wav(audio) else []
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *forzar, "-i", str(audio), "-vn", str(entrada)], check=True)
     try:
-        try:
-            files = _sep.separate(str(entrada), {"Vocals": sha})
-        except Exception:  # noqa: BLE001 - mp3 con tramas rotas: libsndfile se rinde, ffmpeg las salta
-            if entrada != audio:
-                raise
-            entrada = a_flac()
-            files = _sep.separate(str(entrada), {"Vocals": sha})
+        files = _sep.separate(str(entrada), {"Vocals": sha})
     finally:
         if entrada != audio:
             Path(entrada).unlink(missing_ok=True)
@@ -383,18 +371,47 @@ FANTASMAS = re.compile(r"(thank you|thanks for watching|subtitles?|subtítulos|g
 _whisper = None
 
 
-def transcribir(voz_path: Path, sha: str) -> dict:
-    """Transcripción libre de la voz, palabra a palabra (guardada por sha)."""
+_VACIAS = {
+    "en": "the you and i to a it me my in is that of your on all we be love don't i'm what so no oh with this",
+    "es": "que de la el y no me en te lo un una se mi por con es tu los las yo del si pero como más ya",
+    "fr": "je de la le et tu les pas que un une est moi ne des toi en mon qui dans pour c'est",
+    "it": "che di la il e non mi un una ti per è io sei con le lo ma come più",
+    "pt": "que de não o a e eu um uma você me meu se do da em com mas é por",
+    "de": "ich und die der du nicht das ist ein mich mir zu es sie wir dich so auf",
+}
+_VACIAS = {k: set(v.split()) for k, v in _VACIAS.items()}
+
+
+def idioma_texto(lineas: list[str]) -> str | None:
+    """Idioma de una letra, si está claro (para corregir a Whisper cuando lo detecta mal)."""
+    t = " ".join(lineas)
+    asia = len(re.findall(r"[぀-ヿ一-鿿가-힯]", t))
+    if asia >= 0.3 * max(len(re.findall(r"\w", t)), 1):  # un "domo arigato" en una canción inglesa no la hace japonesa
+        if re.search(r"[぀-ヿ]", t):
+            return "ja"
+        return "ko" if re.search(r"[가-힯]", t) else "zh"
+    ws = re.findall(r"[\w']+", re.sub(r"[぀-ヿ一-鿿가-힯]+", " ", t).casefold())
+    if len(ws) < 30:
+        return None
+    cuenta = sorted(((sum(w in v for w in ws), k) for k, v in _VACIAS.items()), reverse=True)
+    (a, k), (b, _) = cuenta[0], cuenta[1]
+    return k if a >= 0.15 * len(ws) and a >= 1.6 * b else None
+
+
+def transcribir(voz_path: Path, sha: str, idioma: str | None = None) -> dict:
+    """Transcripción libre de la voz, palabra a palabra (guardada por sha). idioma: no dejar que Whisper lo adivine."""
     out = TRANSCRIPCIONES / f"{sha}.json"
     if out.exists():
-        return json.loads(out.read_text(encoding="utf-8"))
+        d = json.loads(out.read_text(encoding="utf-8"))
+        if not idioma or d["language"] == idioma:
+            return d
     global _whisper
     if _whisper is None:
         import stable_whisper
 
         _whisper = stable_whisper.load_model(WHISPER, device="cuda")
     # sin encadenar trozos: si no, Whisper se queda en bucle repitiendo lo mismo toda la canción
-    r = _whisper.transcribe(str(voz_path), verbose=None, condition_on_previous_text=False)
+    r = _whisper.transcribe(str(voz_path), verbose=None, condition_on_previous_text=False, language=idioma)
     words, last = [], ""
     for seg in r.segments:
         ws = [w for w in seg.words if w.word.strip()]

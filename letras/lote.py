@@ -124,6 +124,8 @@ def buscar_lrclib(e: dict) -> dict | None:
 # ---------- una canción ----------
 
 MIN_PALABRAS = 20  # menos (sin texto de LRCLIB) no se considera letra
+MIN_OIDAS = 0.1  # con texto de LRCLIB: menos parte oída por Whisper...
+MIN_SCORE = 0.1  # ...y peor alineado medio que esto: no se canta ese texto
 
 
 def hacer(audio: Path, e: dict, lrclib_id: int | None, guardar_voz: bool = False) -> dict:
@@ -149,7 +151,8 @@ def _hacer(audio: Path, e: dict, lrclib_id: int | None) -> dict:
     texto = letras.lineas_texto(rec["plainLyrics"]) if rec and rec.get("plainLyrics") else []
     vp = letras.voz(audio, e["sha"])
     v16 = letras.cargar_16k(vp)
-    trans = letras.transcribir(vp, e["sha"])
+    # Whisper adivina el idioma con los primeros segundos y a veces falla (Sabina "en inglés"): entonces no oye nada
+    trans = letras.transcribir(vp, e["sha"], letras.idioma_texto(texto) if texto else None)
     lineas, zonas, origen = letras.zonas_whisper(texto, trans)
     if not lineas:
         return fin(source="none", language=trans["language"], lines=[])
@@ -158,6 +161,10 @@ def _hacer(audio: Path, e: dict, lrclib_id: int | None) -> dict:
     if not texto and palabras < MIN_PALABRAS:
         return fin(source="none", language=trans["language"], lines=[])
     oidas = sum(l.get("zona", False) for l in lines if l.get("origen") != "whisper")
+    if texto and lines and oidas < MIN_OIDAS * len(texto) and sum(l["score"] for l in lines) / len(lines) < MIN_SCORE:
+        # ni Whisper la oye ni el alineado la encuentra: ese texto no se canta aquí (otra parte de la obra, otra versión)
+        return fin(source="none", language=trans["language"], lines=[], lineas_texto=len(texto), lineas_oidas=oidas,
+                   lineas_whisper=0)
     return fin(source="lrclib" if texto else "whisper", language=trans["language"], lines=lines,
                lineas_texto=len(texto), lineas_oidas=oidas, lineas_whisper=sum(l.get("origen") == "whisper" for l in lines))
 

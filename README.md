@@ -1,25 +1,74 @@
 # Radio Slop
 
-Emisora de radio generada en local por IA, en inglés y en español, que se escucha desde una web. Sus locutores comentan noticias, discuten tonterías
-y presentan canciones; todo lo que dicen, lo que suena y cómo suena lo hacen modelos en tu propio equipo.
+Emisora de radio generada en local por IA, que se escucha desde una web. Sus locutores comentan noticias, discuten tonterías
+y presentan canciones; todo lo que dicen, lo que suena y cómo suena lo hacen modelos en tu propio equipo. Tiene tres
+emisoras: **EN** y **ES**, con canciones hechas por IA, y **Mix**, que pone tus canciones (y otras que busca en YouTube)
+entre algunas de IA, con los locutores en inglés o en español.
 
 - **Guion y letras:** Bonsai 2.5 27B (llama.cpp)
 - **Música:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
 - **Voces:** [Libra TTS](https://github.com/ekambrar100/Libra-TTS)
+- **Letra sincronizada de tus canciones (Mix):** RoFormer, Whisper y MMS (`letras/`)
 
 Directo con subtítulos, letra, historial, peticiones, votos y ajustes de
 temas, medios y estilos. Los detalles, en [cómo funciona](docs/DISENO.md).
 
-## Usarla
+## Instalarla
 
-Está hecha para Windows y una GPU NVIDIA de 12 GB. Hacen falta [uv](https://docs.astral.sh/uv/), ffmpeg en el PATH y los
-tres modelos instalados. Sus rutas se ponen en `config.toml`, con las claves de [radio/config.py](radio/config.py):
+Está hecha para Windows y una GPU NVIDIA de 12 GB: la radio carga los modelos de uno en uno, así que no necesita más.
+Los modelos no van en el repositorio y hay que bajarlos aparte: unos 20 GB, más sus entornos de Python.
+
+**1. Programas.** [uv](https://docs.astral.sh/uv/), [ffmpeg](https://ffmpeg.org/) en el PATH y, para Mix,
+[Node.js](https://nodejs.org/) en el PATH (yt-dlp lo usa para YouTube). Luego, en la carpeta del repositorio:
+
+```
+uv sync
+```
+
+**2. Bonsai (guion).** Hace falta el llama.cpp de PrismML, no el normal: la versión que fija su
+[Bonsai-demo](https://github.com/PrismML-Eng/Bonsai-demo) (`setup.ps1`, variable `$ReleaseTag`), bajada de las
+[releases de PrismML-Eng/llama.cpp](https://github.com/PrismML-Eng/llama.cpp/releases) en su versión CUDA para Windows
+(`llama-<versión>-bin-win-cuda-13.3-x64.zip` y `cudart-llama-bin-win-cuda-13.3-x64.zip`), descomprimida en `bin\cuda`
+dentro de una carpeta para Bonsai. El modelo, `Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf` (5,9 GB), de
+[prism-ml en Hugging Face](https://huggingface.co/prism-ml), en `models\Bonsai 2.5 27B\` dentro de esa misma carpeta:
+
+```
+<bonsai>\bin\cuda\llama-server.exe
+<bonsai>\models\Bonsai 2.5 27B\Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf
+```
+
+**3. ACE-Step 1.5 (música).** Instálalo según [su README](https://github.com/ACE-Step/ACE-Step-1.5), con su `.venv`
+de uv. Usa el DiT `acestep-v15-turbo` y el LM `acestep-5Hz-lm-1.7B` (con el VAE y el embedding que bajan con ellos,
+unos 10 GB), en su carpeta `checkpoints`. El LM va con el motor `vllm` de ACE-Step, que en Windows necesita
+triton-windows y flash-attn en su entorno; sin ellos, pon la variable de entorno `RADIO_LM=pt` antes de arrancar la radio
+(va más lento, pero va).
+
+**4. Libra TTS (voces).** En `data\tts\` del repositorio: un entorno de Python 3.11 en `data\tts\env-libra` con Libra
+instalado según [su README](https://github.com/ekambrar100/Libra-TTS) (torch para CUDA), y el modelo de
+[Ekam/Libra-TTS](https://huggingface.co/Ekam/Libra-TTS) (1 GB) en `data\tts\models\libra`:
+
+```
+uv venv --python 3.11 data\tts\env-libra
+uvx --from huggingface_hub hf download Ekam/Libra-TTS --local-dir data\tts\models\libra
+```
+
+**5. Letras de tus canciones (solo Mix).** En la carpeta `letras`, `uv sync` (instala torch para CUDA 13, unos 3,5 GB).
+Sus modelos se bajan solos la primera vez que hacen falta: el separador de voz RoFormer en `data\letras\modelos`
+(600 MB), Whisper large-v3-turbo (1,6 GB) y MMS de torchaudio (1,2 GB) en la caché del usuario.
+
+**6. `config.toml`.** En la raíz del repositorio, con las rutas de Bonsai y ACE-Step y lo que quieras cambiar de
+[radio/config.py](radio/config.py):
 
 ```toml
-host = "0.0.0.0"
-bonsai = 'D:\modelos\bonsai'
-ace = 'D:\modelos\ace-step'
+host = "0.0.0.0"                       # para oírla desde otros equipos de casa
+bonsai = 'D:\modelos\bonsai'           # la carpeta del paso 2
+ace = 'D:\modelos\ACE-Step-1.5'        # la del paso 3
+contacto_wikipedia = "tu@correo"       # Wikipedia pide un contacto; sin él no se consulta (Mix pierde las fichas de artistas)
 ```
+
+Las carpetas de música de Mix se añaden desde los ajustes de la web.
+
+## Usarla
 
 `Radio Slop.vbs` la arranca sin ventanas y `Radio Slop - Close.vbs` la cierra. También a mano, en dos terminales:
 

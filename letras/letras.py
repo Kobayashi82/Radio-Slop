@@ -58,6 +58,22 @@ def cargar_16k(path: Path) -> np.ndarray:
 _sep = None
 
 
+def _mp3_en_wav(audio: Path) -> bool:
+    """Un mp3 dentro de un RIFF/WAV (formato 0x55), con una etiqueta ID3 delante: ni libsndfile ni ffmpeg lo
+    reconocen solos, pero ffmpeg lo lee si se le dice que es mp3 (salta hasta las tramas)."""
+    with open(audio, "rb") as f:
+        cab = f.read(10)
+        salto = 0
+        if cab[:3] == b"ID3":
+            salto = 10 + ((cab[6] << 21) | (cab[7] << 14) | (cab[8] << 7) | cab[9])
+            f.seek(salto)
+            cab = f.read(10)
+        if cab[:4] != b"RIFF":
+            return False
+        f.seek(salto + 20)
+        return f.read(2) == b"\x55\x00"
+
+
 def voz(audio: Path, sha: str) -> Path:
     """Pista de voz (FLAC) de la canción, separada una vez y guardada por sha."""
     out = VOCES / f"{sha}.flac"
@@ -73,14 +89,27 @@ def voz(audio: Path, sha: str) -> Path:
                          mdxc_params={"segment_size": 256, "override_model_segment_size": False,
                                       "batch_size": 1, "overlap": 2, "pitch_shift": 0})
         _sep.load_model(model_filename=SEPARADOR)
-    entrada = audio
-    if Path(audio).suffix.lower() not in (".wav", ".flac", ".mp3", ".ogg"):  # p. ej. .webm de YouTube: no lo lee
+    envuelto = _mp3_en_wav(audio)
+
+    def a_flac() -> Path:
         import subprocess
 
-        entrada = VOCES / f"{sha}.origen.flac"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(audio), "-vn", str(entrada)], check=True)
+        f = VOCES / f"{sha}.origen.flac"
+        forzar = ["-f", "mp3"] if envuelto else []
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *forzar, "-i", str(audio), "-vn", str(f)], check=True)
+        return f
+
+    # p. ej. .webm de YouTube: el separador no lo lee; un mp3 envuelto en WAV lo lee mal sin quejarse (unos segundos)
+    lee = Path(audio).suffix.lower() in (".wav", ".flac", ".mp3", ".ogg") and not envuelto
+    entrada = audio if lee else a_flac()
     try:
-        files = _sep.separate(str(entrada), {"Vocals": sha})
+        try:
+            files = _sep.separate(str(entrada), {"Vocals": sha})
+        except Exception:  # noqa: BLE001 - mp3 con tramas rotas: libsndfile se rinde, ffmpeg las salta
+            if entrada != audio:
+                raise
+            entrada = a_flac()
+            files = _sep.separate(str(entrada), {"Vocals": sha})
     finally:
         if entrada != audio:
             Path(entrada).unlink(missing_ok=True)

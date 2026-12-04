@@ -1,9 +1,19 @@
-# Radio Slop
+<div align="center">
 
-Emisora de radio generada en local por IA, que se escucha desde una web. Sus locutores comentan noticias, discuten tonterías
-y presentan canciones; todo lo que dicen, lo que suena y cómo suena lo hacen modelos en tu propio equipo. Tiene tres
-emisoras: **EN** y **ES**, con canciones hechas por IA, y **Mix**, que pone tus canciones (y otras que busca en YouTube)
-entre algunas de IA, con los locutores en inglés o en español.
+# 📻 Radio Slop
+
+**Una emisora de radio hecha entera por IA, en tu propio PC.**
+
+Locutores que comentan noticias, discuten tonterías y presentan canciones. Lo que dicen, lo que suena<br>
+y cómo suena lo hacen modelos en local, y se escucha desde una web o desde su app de Android.
+
+**Español** · [English](README.en.md)
+
+</div>
+
+## Qué hace
+
+Tiene tres emisoras: **EN** y **ES**, con canciones hechas por IA, y **Mix**, que pone tus canciones (y otras que busca en YouTube) entre algunas de IA, con los locutores en inglés o en español.
 
 - **Guion y letras:** Bonsai 2.5 27B (llama.cpp)
 - **Música:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
@@ -93,4 +103,8 @@ Si la radio se para al perder el Bluetooth del coche, vuelve a sonar al reconect
 Si publicas la radio detrás de ese control, pon `proxy_con_acceso = true` para poder votar y ajustar desde fuera. No lo
 pongas si el proxy deja pasar a cualquiera.
 
-Pruebas: `uv run python -m pytest`
+## Pruebas
+
+```
+uv run python -m pytest
+```

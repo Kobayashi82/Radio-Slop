@@ -282,3 +282,21 @@ def test_recoger_limpia_lo_que_sobra_de_youtube(mixp):
     mixp.db.execute("INSERT INTO bloques(id,estado,plan,guion,creado) VALUES ('b1','escrito','{}',?,0)", (json.dumps(guion),))
     mixp.recoger()
     assert sorted(f.name for f in yt.iterdir()) == ["nuevo.webm", "usado.webm"]
+
+
+def test_mucha_ia_fuerza_reales():
+    R = programador.REAL
+    p = lambda molde, *g: {"molde": molde, "generos": list(g)}
+    assert Productor._mucha_ia([p("debate", "rock", R), p("noticia", "pop", "rock"), p("enlace", R)], 15)
+    assert not Productor._mucha_ia([p("debate", R, R), p("noticia", R, "pop")] + [p("enlace", R)] * 10, 15)
+    # las peticiones no cuentan
+    assert not Productor._mucha_ia([p("peticion", "rock")] * 5 + [p("debate", R, R)] * 3, 15)
+
+
+def test_peticion_dedicada():
+    from radio.idiomas import es
+    p = {"tema_en": "a song for Mario", "tema": "dedicada a Mario", "estilo": "", "elegido": "rock",
+         "matiz": "modern upbeat rock", "dedicatoria": "Mario"}
+    for idi in (en, es):
+        h = idi.hechos_peticion("K", p, True)
+        assert h.count("Mario") >= 4 and "modern upbeat rock" in h

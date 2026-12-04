@@ -85,6 +85,8 @@ class Productor:
         usados = [t for p in pasado for t in p["temas"]] + [p["asunto"] for p in pasado]
         libres = [[x for x in l if x not in usados] for l in (self.temas, self.vivos, self.debates)]
         reales_ = 1 - ajustes.leer(self.cfg)["pct_ia"] / 100 if self.real else 0.0
+        if self.real and self._mucha_ia(pasado, 100 * (1 - reales_)):
+            reales_ = 1.0
         plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, idi or self.cfg.i, reales_)
         if self.real and not pet and not molde and (esp := self._especial(pasado, idi or self.cfg.i)):
             plan |= esp
@@ -243,7 +245,9 @@ class Productor:
             # Si eligió estilo en la web, manda ese: el que el modelo saca del texto suele ser inventado.
             elegido = ajustes.nombre(self.cfg, pet["genero"]) if pet["genero"] and pet["genero"] != "@charla" else ""
             pet |= {"tema_en": x["tema"] or self.azar.choice(self.cfg.i.TEMAS), "idioma": x["idioma"],
-                    "estilo": "" if pet["genero"] else x["estilo"], "elegido": elegido}
+                    "estilo": "" if pet["genero"] else x["estilo"], "elegido": elegido,
+                    # Con estilo elegido en la web, lo que diga el texto («moderna y animada») matiza ese estilo.
+                    "matiz": x["estilo"] if elegido else "", "dedicatoria": x.get("dedicatoria", "")}
             if x["charla"] and not pet["genero"]:
                 pet["genero"] = "@charla"
             if pedida:
@@ -294,6 +298,8 @@ class Productor:
                 genero = {**genero, "estilo": guionista.vestir(m, genero["estilo"])}
             if pet and pet["estilo"] and not pet["genero"]:
                 genero = {**genero, "nombre": "on request", "estilo": pet["estilo"], "instrumental": False}
+            elif pet and propio and pet.get("matiz"):
+                genero = {**genero, "estilo": f"{genero['estilo']}, {pet['matiz']}"}
             x = guionista.cancion(m, genero, tema, titulos, pet["idioma"] if pet and propio else self._lengua())
             titulos.insert(0, x["titulo"])
             canciones.append({**x, "duracion": dur, "actual": propio and bool(nota)})
@@ -412,6 +418,13 @@ class Productor:
                     nombres.add(reales.norm(c["artista"] + c["titulo"]))
                     artistas.append(c["artista"])
         return claves, nombres, artistas
+
+    @staticmethod
+    def _mucha_ia(pasado: list[dict], pct: float) -> bool:
+        """Si en las últimas canciones planeadas (sin peticiones ni especiales) hay más de IA de lo pedido: al azar solo,
+        salían rachas de cuatro o cinco seguidas."""
+        g = [x for p in pasado if p["molde"] not in ("especial", "peticion") for x in p["generos"]][:12]
+        return len(g) >= 4 and 100 * sum(x != programador.REAL for x in g) / len(g) > pct
 
     def _poco_youtube(self, pct: float) -> bool:
         """Si en las últimas reales (sin contar especiales ni peticiones, que van aparte) sale menos YouTube del pedido."""

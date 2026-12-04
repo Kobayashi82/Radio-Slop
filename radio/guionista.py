@@ -134,12 +134,14 @@ def peticion(m: Modelo, p: dict) -> dict | None:
     """El encargo en el idioma de la emisora y el de la canción, o None si no es apto. Se canta en el suyo, salvo que pidan el otro expresamente."""
     r = m.json(*m.i.peticion(p),
                objeto({"ok": {"type": "boolean"}, "topic": {"type": "string", "maxLength": 200}, "style": {"type": "string", "maxLength": 140},
-                       "language": {"enum": ["en", "es"]}, "kind": {"enum": ["song", "talk"]}}), maximo=220, temperatura=0)
-    r |= {k: "" if re.search(r"vac[ií]o|empty|none", r[k][:12], re.I) else r[k].strip(" .()") for k in ("topic", "style")}
+                       "language": {"enum": ["en", "es"]}, "kind": {"enum": ["song", "talk"]},
+                       "dedication": {"type": "string", "maxLength": 80}}), maximo=260, temperatura=0)
+    r |= {k: "" if re.search(r"vac[ií]o|empty|none", r.get(k, "")[:12], re.I) else r.get(k, "").strip(" .()") for k in ("topic", "style", "dedication")}
     # Que el modelo no se invente el idioma: tiene que estar pedido con palabras.
     pedido = m.i.PIDE_OTRO.search(p["tema"])
     return {"tema": r["topic"], "idioma": m.i.OTRO if pedido and r["language"] == m.i.OTRO else m.i.CODIGO,
-            "charla": r["kind"] == "talk", "estilo": re.sub(r"[^\w ,'&-]", "", r["style"]).strip()} if r["ok"] else None
+            "charla": r["kind"] == "talk", "estilo": re.sub(r"[^\w ,'&-]", "", r["style"]).strip(),
+            "dedicatoria": r["dedication"]} if r["ok"] else None
 
 
 def escoger(m: Modelo, tema: str, noticias: list[dict], juntar: bool = True) -> dict | None:

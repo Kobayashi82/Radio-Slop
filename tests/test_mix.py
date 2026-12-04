@@ -264,3 +264,21 @@ def test_quien_escucha_una_repeticion_mantiene_la_emisora(tmp_path):
         assert e._esperar_oyentes() is False and not e.pausada  # sin oyentes del directo, pero con alguien en una repetición
     finally:
         alm.cerrar()
+
+
+def test_recoger_limpia_lo_que_sobra_de_youtube(mixp):
+    """Lo bajado de YouTube que no usa ningún bloque (fallidos, descartados) se borra; lo recién bajado o en uso, no."""
+    import os
+    import time
+
+    yt = mixp.cfg.datos / "youtube"
+    yt.mkdir(parents=True)
+    viejo = time.time() - 2 * 3600
+    for nombre in ("usado.webm", "huerfano.webm", "huerfano2.webm.part", "nuevo.webm"):
+        (yt / nombre).write_bytes(b"x")
+        if nombre != "nuevo.webm":
+            os.utime(yt / nombre, (viejo, viejo))
+    guion = {"canciones": [{"genero": programador.REAL, "fuente": {"tipo": "youtube", "id": "usado"}}]}
+    mixp.db.execute("INSERT INTO bloques(id,estado,plan,guion,creado) VALUES ('b1','escrito','{}',?,0)", (json.dumps(guion),))
+    mixp.recoger()
+    assert sorted(f.name for f in yt.iterdir()) == ["nuevo.webm", "usado.webm"]

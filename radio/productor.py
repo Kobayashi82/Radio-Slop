@@ -781,11 +781,22 @@ class Productor:
 
     def recoger(self):
         """Borra las copias de trabajo de lo publicado o fallido."""
-        vivos = {b["id"] for b in self._en("planeado", "escrito", "musicado", "locutado")}
+        bloques = self._en("planeado", "escrito", "musicado", "locutado")
+        vivos = {b["id"] for b in bloques}
         conocidos = {f["id"] for f in self.db.execute("SELECT id FROM bloques")}
         for d in self.taller.iterdir() if self.taller.exists() else ():
             if d.is_dir() and d.name in conocidos and d.name not in vivos:
                 shutil.rmtree(d, ignore_errors=True)
+        # Lo bajado de YouTube se borra al convertirlo; lo que queda es de bloques que fallaron o se descartaron.
+        yt = self.cfg.datos / "youtube"
+        usados = {x["fuente"]["id"] for b in bloques for x in b["guion"].get("canciones", [])
+                  if x.get("fuente", {}).get("tipo") == "youtube"}
+        for f in yt.iterdir() if yt.exists() else ():
+            try:
+                if f.name.split(".")[0] not in usados and f.stat().st_mtime < time.time() - 3600:
+                    f.unlink()
+            except OSError:
+                pass
 
     def minutos(self) -> float:
         return sum(p["duracion"] for p in self.alm.cola()) / 60

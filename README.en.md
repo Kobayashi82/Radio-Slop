@@ -5,7 +5,7 @@
 **A radio station made entirely by AI, on your own PC.**
 
 Hosts who comment on the news, argue about nonsense and introduce songs. What they say, what plays<br>
-and how it sounds is made by local models, and you listen from a web page or its Android app.
+and how it sounds is made by local models. Three stations: **ES**, **EN** and **Mix**, from a web page or its Android app.
 
 [Español](README.md) · **English**
 
@@ -13,9 +13,17 @@ and how it sounds is made by local models, and you listen from a web page or its
 
 </div>
 
-## Features
+## The stations
 
-It has three stations: **EN** and **ES**, with AI-made songs, and **Mix**, which plays your own songs (and others it finds on YouTube) among some AI ones, with the hosts in English or Spanish.
+| Station | Hosts | Music |
+| --- | --- | --- |
+| **ES** | In Spanish | AI-made songs, with Spanish lyrics |
+| **EN** | In English | AI-made songs, with English lyrics |
+| **Mix** | In English or Spanish (chosen on the web page) | Real songs: the ones in your folders and similar ones it finds on YouTube, with some AI ones in between |
+
+Each one has its own queue, history, votes and settings. On the web page you switch with the selector next to the title, or go straight to `/es`, `/en` and `/mix`. On Mix, requests can also ask for a real song or artist, and your songs' lyrics show up synced.
+
+## Features
 
 - **Script and lyrics:** Bonsai 2.5 27B (llama.cpp)
 - **Music:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)

@@ -3,10 +3,12 @@
 El código decide y el modelo de lenguaje escribe. Nada se genera en directo: solo se emite lo que ya está terminado en
 disco.
 
-Hay dos emisoras, en inglés y en español, con el mismo código y el mismo servidor. Cada una tiene su cola, su historial, sus
-votos y sus ajustes, y se pausa por su cuenta; el tope de espacio es común. Lo propio de cada idioma está en `radio/idiomas/`:
-locutores, temas, medios, filtros y todo lo que se le pide al modelo. La web y la app pasan de una a otra con el «EN»/«ES» del
-título, y `/en` y `/es` llevan a cada una.
+Hay tres emisoras con el mismo código y el mismo servidor: **EN** y **ES**, con canciones hechas por IA, y **Mix**, con música
+real (las carpetas del usuario y lo que busca en YouTube, `radio/reales.py`) y algo de IA, con los locutores en inglés o en
+español. Cada una tiene su cola, su historial, sus votos y sus ajustes, y se pausa por su cuenta; el tope de espacio es común.
+Lo propio de cada idioma está en `radio/idiomas/` (`en.py`, `es.py`; Mix en `mix.py`, con las voces de `mix_es.py` cuando
+habla en español): locutores, temas, medios, filtros y todo lo que se le pide al modelo. La web y la app pasan de una a otra
+con el selector del título, y `/en`, `/es` y `/mix` llevan a cada una.
 
 ## Partes
 
@@ -102,7 +104,7 @@ ajustes solo se aceptan desde la red local.
 Todo lo generado está en `data/`, que no se sube a Git:
 
 ```
-data/                            la emisora inglesa; la española, igual, en data/es/
+data/                            la emisora inglesa; la española y Mix, igual, en data/es/ y data/mix/
 data/cola/                       lo terminado y aún no emitido
 data/emision/2026-12-02/
   212700_locucion_nina-jon/      audio e info.json; la hora es la de emisión

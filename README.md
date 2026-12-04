@@ -5,7 +5,7 @@
 **Una emisora de radio hecha entera por IA, en tu propio PC.**
 
 Locutores que comentan noticias, discuten tonterías y presentan canciones. Lo que dicen, lo que suena<br>
-y cómo suena lo hacen modelos en local, y se escucha desde una web o desde su app de Android.
+y cómo suena lo hacen modelos en local. Tres emisoras: **ES**, **EN** y **Mix**, desde una web o su app de Android.
 
 **Español** · [English](README.en.md)
 
@@ -13,9 +13,17 @@ y cómo suena lo hacen modelos en local, y se escucha desde una web o desde su a
 
 </div>
 
-## Qué hace
+## Las emisoras
 
-Tiene tres emisoras: **EN** y **ES**, con canciones hechas por IA, y **Mix**, que pone tus canciones (y otras que busca en YouTube) entre algunas de IA, con los locutores en inglés o en español.
+| Emisora | Locutores | Música |
+| --- | --- | --- |
+| **ES** | En español | Canciones hechas por IA, con letra en español |
+| **EN** | En inglés | Canciones hechas por IA, con letra en inglés |
+| **Mix** | En inglés o en español (se elige en la web) | Canciones de verdad: las de tus carpetas y otras parecidas que busca en YouTube, con alguna de IA entre medias |
+
+Cada una tiene su cola, su historial, sus votos y sus ajustes. En la web se cambia con el selector junto al título, o directamente en `/es`, `/en` y `/mix`. En Mix, las peticiones también pueden pedir una canción o un artista de verdad, y la letra de tus canciones sale sincronizada.
+
+## Qué hace
 
 - **Guion y letras:** Bonsai 2.5 27B (llama.cpp)
 - **Música:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)

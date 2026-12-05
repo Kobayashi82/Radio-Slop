@@ -254,7 +254,7 @@ def crear(cfg: Config) -> FastAPI:
         try:
             nuevo = ajustes.guardar(de(l).cfg, await cuerpo_json(r))
             for e in todas.values():
-                ajustes.poner_comunes(e.cfg, nuevo["tope_gb"], nuevo["tono"])
+                ajustes.poner_tope(e.cfg, nuevo["tope_gb"])
         except ValueError:
             raise HTTPException(400) from None
         return ajustes.para_web(de(l).cfg)

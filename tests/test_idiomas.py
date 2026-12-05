@@ -125,17 +125,16 @@ def test_peticiones_de_las_dos_por_orden(dos, monkeypatch):
     assert hechas == ["es", "en"] and d.activos == dos and not d.hay_prisa() and idiomas.cargar("es") is es
 
 
-def test_tono_comun_a_todas_y_en_los_encargos(tmp_path):
+def test_tono_de_cada_emisora_y_en_los_encargos(tmp_path):
     from radio import ajustes
     cfg = Config(datos=tmp_path / "d", letras_datos=tmp_path / "l")
     a, b = cfg.emisora("en"), cfg.emisora("es")
     assert ajustes.leer(a)["tono"] == "normal"
-    nuevo = ajustes.guardar(a, {**ajustes.leer(a), "tono": "crudo"})
-    for x in (a, b):  # lo que hace la web al guardar
-        ajustes.poner_comunes(x, nuevo["tope_gb"], nuevo["tono"])
-    assert ajustes.para_web(b)["tono"] == "crudo"
+    nuevo = ajustes.guardar(a, {**ajustes.leer(a), "tono": "crudo", "tope_gb": 30})
+    for x in (a, b):  # lo que hace la web al guardar: el espacio es común; el tono, de cada una
+        ajustes.poner_tope(x, nuevo["tope_gb"])
+    assert ajustes.para_web(a)["tono"] == "crudo" and ajustes.leer(b)["tono"] == "normal" and ajustes.leer(b)["tope_gb"] == 30
     assert ajustes.guardar(a, {**ajustes.leer(a), "tono": "otro"})["tono"] == "crudo"  # lo que no existe no cambia nada
-    assert ajustes.leer(a)["tono"] == ajustes.leer(b)["tono"] == "crudo"
 
     class M:
         i, tono = en, "crudo"

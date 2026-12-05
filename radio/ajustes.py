@@ -49,7 +49,7 @@ def _pct(x, defecto: int) -> int:
     return int(min(100, max(0, x))) if isinstance(x, (int, float)) and x == x else defecto
 
 
-TONOS = ("normal", "picante", "crudo")  # de qué tono son las charlas, las noticias y las letras (todas las emisoras)
+TONOS = ("normal", "picante", "crudo")  # de qué tono son las charlas, las noticias y las letras de cada emisora
 REAL = {"carpetas": [], "pct_ia": 15, "pct_youtube": 40, "voces": "en"}  # solo en las emisoras de música real
 
 
@@ -117,11 +117,11 @@ def guardar(cfg: Config, d: dict) -> dict:
     return limpio
 
 
-def poner_comunes(cfg: Config, tope, tono: str):
-    """El espacio y el tono son de todas las emisoras: se guardan igual en cada una."""
+def poner_tope(cfg: Config, tope):
+    """El espacio es de todas las emisoras: se guarda igual en cada una."""
     a = leer(cfg)
-    if a["tope_gb"] != _tope(tope) or a["tono"] != tono:
-        guardar(cfg, {**a, "tope_gb": tope, "tono": tono})
+    if a["tope_gb"] != _tope(tope):
+        guardar(cfg, {**a, "tope_gb": tope})
 
 
 def para_web(cfg: Config) -> dict:

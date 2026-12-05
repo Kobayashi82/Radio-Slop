@@ -49,6 +49,7 @@ def _pct(x, defecto: int) -> int:
     return int(min(100, max(0, x))) if isinstance(x, (int, float)) and x == x else defecto
 
 
+TONOS = ("normal", "picante", "crudo")  # de qué tono son las charlas, las noticias y las letras (todas las emisoras)
 REAL = {"carpetas": [], "pct_ia": 15, "pct_youtube": 40, "voces": "en"}  # solo en las emisoras de música real
 
 
@@ -69,7 +70,8 @@ def leer(cfg: Config) -> dict:
             "estilos": [g["nombre"] for g in GENEROS if g["nombre"] in d["estilos"]] if "estilos" in d else [
                 g["nombre"] for g in GENEROS if g["activo"]], "propios": _propios(d.get("propios", [])), "tope_gb": _tope(d.get("tope_gb")),
             "carpetas": _carpetas(d.get("carpetas")), "pct_ia": _pct(d.get("pct_ia"), REAL["pct_ia"]),
-            "pct_youtube": _pct(d.get("pct_youtube"), REAL["pct_youtube"]), "voces": _voces(cfg, d.get("voces"))}
+            "pct_youtube": _pct(d.get("pct_youtube"), REAL["pct_youtube"]), "voces": _voces(cfg, d.get("voces")),
+            "tono": d.get("tono") if d.get("tono") in TONOS else "normal"}
 
 
 def medios(cfg: Config) -> dict[str, str]:
@@ -104,7 +106,8 @@ def guardar(cfg: Config, d: dict) -> dict:
               "estilos": [g["nombre"] for g in GENEROS if g["nombre"] in d["estilos"]], "propios": _propios(d["propios"]),
               "tope_gb": _tope(d.get("tope_gb")), "carpetas": _carpetas(d.get("carpetas")),
               "pct_ia": _pct(d.get("pct_ia"), REAL["pct_ia"]), "pct_youtube": _pct(d.get("pct_youtube"), REAL["pct_youtube"]),
-              "voces": _voces(cfg, d.get("voces", leer(cfg)["voces"]))}
+              "voces": _voces(cfg, d.get("voces", leer(cfg)["voces"])),
+              "tono": d["tono"] if d.get("tono") in TONOS else leer(cfg)["tono"]}
     if not (limpio["temas"] or limpio["mis_temas"]) or not (limpio["estilos"] or limpio["propios"]):
         raise ValueError
     cfg.datos.mkdir(parents=True, exist_ok=True)
@@ -114,11 +117,11 @@ def guardar(cfg: Config, d: dict) -> dict:
     return limpio
 
 
-def poner_tope(cfg: Config, tope):
-    """El espacio es de todas las emisoras: se guarda igual en cada una."""
+def poner_comunes(cfg: Config, tope, tono: str):
+    """El espacio y el tono son de todas las emisoras: se guardan igual en cada una."""
     a = leer(cfg)
-    if a["tope_gb"] != _tope(tope):
-        guardar(cfg, {**a, "tope_gb": tope})
+    if a["tope_gb"] != _tope(tope) or a["tono"] != tono:
+        guardar(cfg, {**a, "tope_gb": tope, "tono": tono})
 
 
 def para_web(cfg: Config) -> dict:
@@ -132,5 +135,5 @@ def para_web(cfg: Config) -> dict:
             "estilos": sorted(({"id": g["nombre"], "nombre": mayuscula(nombre(cfg, g["nombre"], True)), "activo": g["nombre"] in a["estilos"],
                                 "grupo": grupo(g)} for g in GENEROS), key=lambda x: list(cfg.web.GRUPOS).index(x["grupo"])),
             "grupos": cfg.web.GRUPOS,
-            **{k: a[k] for k in ("propios", "mis_temas", "mis_medios", "tope_gb")},
+            **{k: a[k] for k in ("propios", "mis_temas", "mis_medios", "tope_gb", "tono")},
             **({k: a[k] for k in REAL} | {"real": True} if getattr(cfg.i, "MUSICA_REAL", False) else {"real": False})}

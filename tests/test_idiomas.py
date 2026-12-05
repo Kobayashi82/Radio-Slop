@@ -123,3 +123,29 @@ def test_peticiones_de_las_dos_por_orden(dos, monkeypatch):
     assert d.hay_prisa()
     d.atender()
     assert hechas == ["es", "en"] and d.activos == dos and not d.hay_prisa() and idiomas.cargar("es") is es
+
+
+def test_tono_comun_a_todas_y_en_los_encargos(tmp_path):
+    from radio import ajustes
+    cfg = Config(datos=tmp_path / "d", letras_datos=tmp_path / "l")
+    a, b = cfg.emisora("en"), cfg.emisora("es")
+    assert ajustes.leer(a)["tono"] == "normal"
+    nuevo = ajustes.guardar(a, {**ajustes.leer(a), "tono": "crudo"})
+    for x in (a, b):  # lo que hace la web al guardar
+        ajustes.poner_comunes(x, nuevo["tope_gb"], nuevo["tono"])
+    assert ajustes.para_web(b)["tono"] == "crudo"
+    assert ajustes.guardar(a, {**ajustes.leer(a), "tono": "otro"})["tono"] == "crudo"  # lo que no existe no cambia nada
+    assert ajustes.leer(a)["tono"] == ajustes.leer(b)["tono"] == "crudo"
+
+    class M:
+        i, tono = en, "crudo"
+    assert "no-filter" in guionista.tono(M, "charla") and guionista.tono(M, "nada") == ""
+    M.tono = "normal"
+    assert guionista.tono(M, "charla") == ""
+    for idi in (en, es):
+        assert set(idi.TONO) == {"picante", "crudo"} and all(set(v) == set(idi.TONO["picante"]) for v in idi.TONO.values())
+
+
+def test_muletillas():
+    assert any("specifically" in m for _, m in guionista.defectos([{"texto": "That is specifically what I meant, Nina."}], "", en))
+    assert any("específica" in m for _, m in guionista.defectos([{"texto": "Es una cosa muy específica, Jon."}], "", es))

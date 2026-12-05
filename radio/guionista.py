@@ -25,8 +25,8 @@ VERSIONES = 6
 class Modelo:
     """Cliente del servidor llama.cpp."""
 
-    def __init__(self, puerto: int, parar, idioma=en):
-        self.i = idioma
+    def __init__(self, puerto: int, parar, idioma=en, tono: str = "normal"):
+        self.i, self.tono = idioma, tono
         self.url, self.parar = f"http://127.0.0.1:{puerto}/v1/chat/completions", parar
 
     def _pide(self, mensajes, maximo, temperatura, **mas):
@@ -93,7 +93,7 @@ def defectos(turnos: list[dict], material: str, idi=en) -> list[tuple[int, str]]
         d.append((3 * len(x), f"palabras raras: {', '.join(x)}"))
     if x := propios([t["texto"] for t in turnos], material, idi):
         d.append((4 * len(x), f"nombres sin origen: {', '.join(x)}"))
-    for patron, peso in ((idi.VETADAS, 3), (idi.HORAS, 4)):
+    for patron, peso in ((idi.VETADAS, 3), (idi.HORAS, 4), (idi.MULETILLAS, 3)):
         if x := patron.findall(todo):
             d.append((peso * len(x), f"expresiones vetadas: {', '.join(x)}"))
     if re.search(r"[*#\[\]{}]|\(.*?\)|[^\x00-ɏ‐-…]", todo):
@@ -114,6 +114,17 @@ def defectos(turnos: list[dict], material: str, idi=en) -> list[tuple[int, str]]
     return d
 
 
+def tono(m: Modelo, que: str) -> str:
+    """Lo que se añade a un encargo según el tono elegido en la web (vacío en el normal)."""
+    t = getattr(m.i, "TONO", {}).get(getattr(m, "tono", "normal"), {}).get(que, "")
+    return " " + t if t else ""
+
+
+def _con(par: tuple[str, str], extra: str, donde: int = 1) -> tuple[str, str]:
+    """El encargo (sistema, usuario) con algo más al final de una de sus partes."""
+    return tuple(x + extra if i == donde else x for i, x in enumerate(par))
+
+
 # -- Noticias y peticiones
 def clasificar(m: Modelo, noticias: list[dict], temas: dict[str, str]) -> list[dict]:
     """Se queda con las aptas, ordenadas por interés."""
@@ -121,7 +132,7 @@ def clasificar(m: Modelo, noticias: list[dict], temas: dict[str, str]) -> list[d
         return []
     lista = "\n".join(f"{i}. [{n['medio']}] {n['titulo']}" for i, n in enumerate(noticias))
     r = m.json(
-        *m.i.clasificar(lista, temas),
+        *_con(m.i.clasificar(lista, temas), tono(m, "noticias")),
         objeto({"ratings": {"type": "array", "minItems": len(noticias), "maxItems": len(noticias), "items": objeto(
             {"n": {"type": "integer"}, "topic": {"enum": [*temas, "other"]}, "ok": {"type": "boolean"}, "interest": {"type": "integer"}})}}),
         maximo=75 * len(noticias), temperatura=0.2)
@@ -132,7 +143,7 @@ def clasificar(m: Modelo, noticias: list[dict], temas: dict[str, str]) -> list[d
 
 def peticion(m: Modelo, p: dict) -> dict | None:
     """El encargo en el idioma de la emisora y el de la canción, o None si no es apto. Se canta en el suyo, salvo que pidan el otro expresamente."""
-    r = m.json(*m.i.peticion(p),
+    r = m.json(*_con(m.i.peticion(p), tono(m, "peticion")),
                objeto({"ok": {"type": "boolean"}, "topic": {"type": "string", "maxLength": 200}, "style": {"type": "string", "maxLength": 140},
                        "language": {"enum": ["en", "es"]}, "kind": {"enum": ["song", "talk"]},
                        "dedication": {"type": "string", "maxLength": 80}}), maximo=260, temperatura=0)
@@ -233,7 +244,7 @@ def dato(m: Modelo, c: dict) -> str | None:
 def ocurrencias(m: Modelo, que: str, ejemplos: list[str], evitar: list[str]) -> list[str]:
     """Ideas nuevas al estilo de las de la lista, para no repetir siempre las mismas."""
     try:
-        r = m.json(*m.i.ocurrencias(ejemplos, evitar, que),
+        r = m.json(*_con(m.i.ocurrencias(ejemplos, evitar, que), tono(m, "ideas"), 0),
                    objeto({"l": {"type": "array", "minItems": 8, "maxItems": 8, "items": {"type": "string", "maxLength": 110}}}),
                    maximo=500, temperatura=1.0)["l"]
     except ValueError:
@@ -275,7 +286,7 @@ def inventado(m: Modelo, dialogo: str, material: str) -> int:
 
 
 def nota(m: Modelo, dialogo: str) -> int:
-    r = m.json(*m.i.nota(dialogo),
+    r = m.json(*_con(m.i.nota(dialogo), tono(m, "nota"), 0),
                objeto({k: {"type": "integer"} for k in ("natural", "clear", "funny", "ending")}), maximo=60, temperatura=0)
     return sum(min(10, max(0, v)) for v in r.values())
 
@@ -291,7 +302,7 @@ def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, v
         if len(buenos) >= 4 or i >= versiones and buenos:
             break
         try:
-            turnos = leer(m.texto(m.i.SISTEMA, *muestras, pedido), m.i)
+            turnos = leer(m.texto(m.i.SISTEMA + tono(m, "charla"), *muestras, pedido), m.i)
         except ValueError as e:
             motivos.append(str(e))
             continue
@@ -325,7 +336,7 @@ def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, v
 def linea(m: Modelo, encargo: str, conocido: str, obligado: str = "", maximo: int = 34, minimo: int = 5) -> str | None:
     """Una intervención corta de quien lleva el programa, con varios intentos."""
     for _ in range(6):
-        t = " ".join(m.texto(m.i.linea(), encargo,
+        t = " ".join(m.texto(m.i.linea() + tono(m, "charla"), encargo,
                              maximo=220).split())
         t = re.sub(rf"^{m.i.LOCUTORES[0]}:\s*", "", t, flags=re.I).replace("*", "").strip()
         if t[:1] in "\"“" and t[-1:] in "\"”":
@@ -342,7 +353,7 @@ def cruce(m: Modelo, encargo: str, conocido: str, obligado: str, turnos: str, mi
     """Unas pocas réplicas entre los dos. Vacío, si no sale nada decente."""
     for _ in range(5):
         try:
-            x = leer(m.texto(m.i.cruce(), f"{encargo}\n{turnos}", maximo=260), m.i)
+            x = leer(m.texto(m.i.cruce() + tono(m, "charla"), f"{encargo}\n{turnos}", maximo=260), m.i)
         except ValueError:
             continue
         x = x[:maximo]
@@ -529,7 +540,7 @@ def cancion(m: Modelo, genero: dict, tema: str, evitar: list[str], idioma: str =
             t = m.texto(*m.i.titulo_instrumental(genero, tema), maximo=20, temperatura=1.0)
             titulo, letra, f = t.splitlines()[0], "[Instrumental]", 0
         else:
-            x = m.texto(idi.letrista(genero, movido(genero)), idi.letra(evitar, genero, tema), maximo=600)
+            x = m.texto(idi.letrista(genero, movido(genero)) + tono(m, "letra"), idi.letra(evitar, genero, tema), maximo=600)
             titulo, _, letra = x.replace("*", "").replace("’", "'").partition("\n")
             letra = "\n".join(v.strip() for v in letra.strip().splitlines())
             letra = re.sub(r"\n{2,}", "\n", letra).replace("\n[", "\n\n[")

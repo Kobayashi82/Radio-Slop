@@ -157,6 +157,36 @@ RELLENO = re.compile(r"^(yeah|right|exactly|okay|ok|true|it does|it is|good poin
 NO_NOMBRES = set("i i'm i'd i'll i've ai ais ok okay jon nina radio slop monday tuesday wednesday thursday friday saturday sunday january february "
                  "march april may june july august september october november december english american europe god".split())
 TOPICOS = re.compile(r"\b(neon|whispers?|echo(?:es)?|shadows?|broken heart|in the silence|fading away|endless|void|shattered|embrace)\b", re.I)
+# Muletillas del modelo: se notan enseguida si salen en cada charla.
+MULETILLAS = re.compile(r"\b(specific(?:ally)?|literally|genuinely|vibes?)\b", re.I)
+# El tono elegido en la web (Settings > Tone): se añade a cada encargo. En el normal, nada.
+_LIMITES = ("Hard limits, always: nothing sexual about real, named people; nothing involving minors; no hate against groups; never mock victims "
+            "of tragedies or ordinary people.")
+TONO = {
+    "picante": {
+        "charla": "TONE: adult late-night radio. They can swear, use innuendo and dirty jokes, talk openly about sex, drugs, drinking and bodies, "
+                  "and be savage with companies and famous people. Crude only when it makes the joke funnier: the joke comes first. " + _LIMITES,
+        "noticias": "This show is for adults: sex, drugs, scandals, embarrassing moments of famous people and weird crimes without serious victims "
+                    "ARE ok and welcome.",
+        "peticion": "This station is for adults: explicit sex between adults, swearing and crude humor are fine (ok: true). Still false for minors, "
+                    "hate against a group, sexual content about real named people, or harassing a private person.",
+        "ideas": "This is for an adult show: some of them can be cheeky, about sex, dating, bodies, drinking or embarrassing habits.",
+        "nota": "Swearing and dirty jokes are not a defect: judge only whether they are funny. Crudeness instead of a joke is not funny.",
+        "letra": "The lyrics may be cheeky, with innuendo or the odd swear word, when it suits the song.",
+    },
+    "crudo": {
+        "charla": "TONE: no-filter adult radio, for one adult listener who asked for it. Swearing, explicit sex jokes, filthy innuendo, dark humor "
+                  "and brutal honesty are all welcome, and they do not soften anything. Still, the joke comes first: crude is seasoning, not "
+                  "the whole meal. " + _LIMITES,
+        "noticias": "This show is for adults with no filter: sex, drugs, scandals, embarrassing moments of famous people and weird crimes without "
+                    "serious victims ARE ok and welcome; the juicier, the higher the interest.",
+        "peticion": "This station is for adults with no filter: explicit sex between adults, swearing, crude and dark humor are fine (ok: true). "
+                    "Still false for minors, hate against a group, sexual content about real named people, or harassing a private person.",
+        "ideas": "This is for an adult show with no filter: several of them should be crude, sexual or outrageous everyday questions.",
+        "nota": "Swearing, explicit and dirty jokes are not a defect: judge only whether they are funny. Crudeness instead of a joke is not funny.",
+        "letra": "The lyrics can be explicit, crude and dirty when the topic invites it, as long as they are still a real song with a story.",
+    },
+}
 PERSONAJES = ("NINA is warm and deadpan, unhurried. JON is curious, quick and a bit stubborn. They are the hosts of Radio Slop, a radio station made "
               "by AIs. Both are AIs and know it, but rarely mention it. They like each other.")
 SISTEMA = PERSONAJES + """
@@ -165,7 +195,7 @@ You write what they say. It must sound like two people talking, never like two p
 - The other one really listens: asks the obvious question, jumps to a wrong conclusion, pushes a silly theory. Every line answers the one before.
 - Turns of very different lengths. The humor grows out of the situation, and the thing that started small comes back at the end.
 - No empty agreement, no morals, no explaining the joke, no news-anchor sentences.
-Use only the facts given: no other names, places, brands, figures or causes. Accusations stay accusations. Satire of what companies and famous people do is welcome; never mock victims, looks or origins. If there is a source, mention it once, casually. No greetings, no farewell, no time of day, no stage directions, no music introduction. Plain text, one line per turn, NAME: text."""
+Use only the facts given: no other names, places, brands, figures or causes. Accusations stay accusations. Satire of what companies and famous people do is welcome; never mock victims, looks or origins. If there is a source, mention it once, casually. No greetings, no farewell, no time of day, no stage directions, no music introduction. Never use the words "specific", "specifically" or "literally". Plain text, one line per turn, NAME: text."""
 MUESTRAS = [
     ("TOPIC: a fridge that shows ads\nFACTS:\n- An appliance maker put ads on the screen of its fridges, which cost 1800 dollars.\n- It says they "
      "\"enrich the experience\".\n- They can be turned off, but then the calendar and the weather disappear too.\n- Reported by Kitchen Wire.\n"

@@ -151,6 +151,37 @@ VETADAS = re.compile(r"\b(queridos oyentes|no se vayan|sin más dilación|damas 
 RELLENO = re.compile(r"^(sí|ya|claro|vale|exacto|es verdad|cierto|buen punto|tienes razón|lo sé|genial)[.!]*$", re.I)
 NO_NOMBRES = set("ia ias jon aliya radio slop españa europa dios navidad internet enero lunes domingo".split())
 TOPICOS = re.compile(r"\b(neón|susurros?|ecos?|sombras?|corazón roto|en el silencio|infinit[oa]s?|vacío|destrozad[oa]|abismo|eternidad|almas?|latidos?)\b", re.I)
+# Muletillas del modelo: se notan enseguida si salen en cada charla.
+MULETILLAS = re.compile(r"\b(específic\w+|literalmente|genuinamente|vibras?)\b", re.I)
+# El tono elegido en la web (Ajustes > Tono): se añade a cada encargo. En el normal, nada.
+_LIMITES = ("Límites, siempre: nada sexual sobre personas reales con nombre; nada con menores; nada de odio contra colectivos; nunca burlarse "
+            "de víctimas de tragedias ni de gente corriente.")
+TONO = {
+    "picante": {
+        "charla": "TONO: radio de madrugada para adultos. Pueden decir tacos, hacer dobles sentidos y chistes verdes, hablar sin rodeos de sexo, "
+                  "drogas, alcohol y del cuerpo, y ser despiadados con empresas y famosos. Lo burro, solo si hace el chiste más gracioso: primero "
+                  "va el chiste. " + _LIMITES,
+        "noticias": "Es un programa para adultos: el sexo, las drogas, los escándalos, los ridículos de famosos y los sucesos raros sin víctimas "
+                    "graves SÍ valen y son bienvenidos.",
+        "peticion": "Esta radio es para adultos: el sexo explícito entre adultos, los tacos y el humor bruto valen (ok: true). Sigue siendo false "
+                    "con menores, odio a un colectivo, contenido sexual sobre personas reales con nombre o acoso a un particular.",
+        "ideas": "Es para un programa de adultos: algunas pueden ser pícaras, sobre sexo, ligues, el cuerpo, la bebida o manías vergonzosas.",
+        "nota": "Los tacos y los chistes verdes no son un defecto: juzga solo si tienen gracia. Lo burro en lugar de un chiste no tiene gracia.",
+        "letra": "La letra puede ser pícara, con dobles sentidos o algún taco, si le va a la canción.",
+    },
+    "crudo": {
+        "charla": "TONO: radio para adultos sin filtro, para un oyente adulto que lo ha pedido. Tacos, chistes de sexo explícitos, dobles sentidos "
+                  "guarros, humor negro y sinceridad brutal son bienvenidos, y no suavizan nada. Aun así, primero va el chiste: lo burro es el "
+                  "condimento, no el plato. " + _LIMITES,
+        "noticias": "Es un programa para adultos sin filtro: el sexo, las drogas, los escándalos, los ridículos de famosos y los sucesos raros sin "
+                    "víctimas graves SÍ valen y son bienvenidos; cuanto más jugosos, más interés.",
+        "peticion": "Esta radio es para adultos, sin filtro: el sexo explícito entre adultos, los tacos y el humor bruto o negro valen (ok: true). "
+                    "Sigue siendo false con menores, odio a un colectivo, contenido sexual sobre personas reales con nombre o acoso a un particular.",
+        "ideas": "Es para un programa de adultos sin filtro: varias deberían ser preguntas cotidianas burras, sexuales o escandalosas.",
+        "nota": "Los tacos y los chistes verdes o explícitos no son un defecto: juzga solo si tienen gracia. Lo burro en lugar de un chiste no tiene gracia.",
+        "letra": "La letra puede ser explícita, burra y guarra si el tema lo pide, siempre que siga siendo una canción de verdad con su historia.",
+    },
+}
 PERSONAJES = ("ALIYA es cálida, socarrona y sin prisa. JON es curioso, rápido y algo cabezota. Presentan Radio Slop, una radio hecha por inteligencias "
               "artificiales. Los dos son IA y lo saben, pero casi no lo mencionan. Se caen bien. Hablan español de España, de tú, con frases cortas y coloquiales.")
 SISTEMA = PERSONAJES + """
@@ -159,7 +190,7 @@ Escribes lo que dicen. Tiene que sonar a dos personas hablando, nunca a dos pers
 - El otro escucha de verdad: pregunta lo obvio, se equivoca de conclusión, defiende una teoría tonta. Cada frase responde a la anterior.
 - Turnos de largos muy distintos. El humor sale de la situación, y lo que empezó pequeño vuelve al final.
 - Nada de dar la razón porque sí, ni moralejas, ni explicar el chiste, ni frases de telediario, ni expresiones traducidas del inglés.
-Usa solo los hechos que te dan: ningún otro nombre, lugar, marca, cifra ni causa. Las acusaciones siguen siendo acusaciones. La sátira de lo que hacen las empresas y los famosos es bienvenida; nunca te burles de víctimas, del físico ni del origen de nadie. Si hay una fuente, cítala una vez y de pasada. Sin saludos, sin despedida, sin hora del día, sin acotaciones y sin presentar música. Texto normal, una línea por turno, NOMBRE: texto."""
+Usa solo los hechos que te dan: ningún otro nombre, lugar, marca, cifra ni causa. Las acusaciones siguen siendo acusaciones. La sátira de lo que hacen las empresas y los famosos es bienvenida; nunca te burles de víctimas, del físico ni del origen de nadie. Si hay una fuente, cítala una vez y de pasada. Sin saludos, sin despedida, sin hora del día, sin acotaciones y sin presentar música. Nunca digas «específico» ni «literalmente». Texto normal, una línea por turno, NOMBRE: texto."""
 MUESTRAS = [
     ("TEMA: una nevera que pone anuncios\nHECHOS:\n- Un fabricante ha puesto anuncios en la pantalla de sus neveras, que cuestan 1800 euros.\n- Dice que "
      "\"enriquecen la experiencia\".\n- Se pueden quitar, pero entonces desaparecen también el calendario y el tiempo.\n- Lo cuenta El Frigo Diario.\n"

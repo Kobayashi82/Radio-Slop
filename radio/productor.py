@@ -936,7 +936,7 @@ class Director:
                 n = cuantos.get(p, 0)
                 if self.hay_prisa():
                     self.restan[p] = n
-                elif r := p.escribir(guionista.Modelo(c.puerto_llm, self.parar, p.cfg.i), n, molde, frescas[p]):
+                elif r := p.escribir(guionista.Modelo(c.puerto_llm, self.parar, p.cfg.i, ajustes.leer(p.cfg)["tono"]), n, molde, frescas[p]):
                     self.restan[p] = r
                 self.cortada = self.cortada or self.hay_prisa()
 

@@ -579,15 +579,18 @@ class Productor:
     def _peticion_real(self, m: guionista.Modelo, texto: str) -> dict | None:
         """Si la petición pide que suene algo concreto: esa canción (o una del artista), de las carpetas o de YouTube."""
         try:
-            artista, titulo = guionista.cancion_pedida(m, texto)
+            artista, titulo, verso = guionista.cancion_pedida(m, texto)
         except Exception as e:
             log.warning("Petición: %r", e)
             return None
+        a = ajustes.leer(self.cfg)
+        lib = reales.Biblioteca(self.cfg).actualizar(a["carpetas"]) if a["carpetas"] else []
+        if verso:
+            log.info("Petición: buscan la que dice «%s» (¿%s - %s?)", verso, artista, titulo)
+            return self._por_verso(m, verso, artista, titulo, lib)
         if not artista and not titulo:
             return None
         log.info("Petición: piden «%s - %s»", artista, titulo)
-        a = ajustes.leer(self.cfg)
-        lib = reales.Biblioteca(self.cfg).actualizar(a["carpetas"]) if a["carpetas"] else []
         n = reales.norm
         tengo = [c for c in lib if (not artista or n(artista) in n(c["artist"]) or n(c["artist"]) and n(c["artist"]) in n(artista))
                  and (not titulo or n(titulo) in n(c["title"]))]
@@ -602,6 +605,40 @@ class Productor:
             except Exception as e:
                 log.warning("YouTube «%s - %s»: %r", art, tit, e)
         log.info("Petición: no encuentro «%s - %s»", artista, titulo)
+        return None
+
+    def _por_verso(self, m: guionista.Modelo, verso: str, artista: str, titulo: str, lib: list[dict]) -> dict | None:
+        """La canción que lleva ese verso: primero en las letras de las carpetas; si no, entre lo que propone el modelo
+        y lo que da YouTube al buscarlo, comprobando con su letra de LRCLIB que de verdad lo lleva. Si no aparece, nada
+        (la petición se hace como una canción nueva sobre eso)."""
+        for c in lib:
+            if (h := reales.letra_hecha(self.cfg, c["sha"])) and reales.lleva_verso(reales.texto_de(h), verso):
+                log.info("Petición: el verso está en «%s - %s» (carpetas)", c["artist"], c["title"])
+                return self._completar(self._de_biblioteca(c))
+        ideas = [(artista, titulo)] if artista and titulo else []
+        for buscar in (lambda: guionista.por_letra(m, verso), lambda: reales.candidatas_youtube(verso)):
+            try:
+                ideas += buscar()
+            except Exception as e:
+                log.warning("Petición, candidatas para «%s»: %r", verso, e)
+        n, vistas = reales.norm, set()
+        for i, (art, tit) in enumerate(ideas):
+            if (clave := n(art + tit)) in vistas or len(vistas) >= 10:
+                continue
+            vistas.add(clave)
+            letra = reales.letra_lrclib(self.cfg, art, tit, 0)
+            # La que el modelo da por segura vale aunque LRCLIB no tenga su letra; las demás, solo si la letra lo confirma.
+            if not (reales.lleva_verso(letra, verso) or (i == 0 and artista and titulo and not letra)):
+                continue
+            log.info("Petición: el verso está en «%s - %s»", art, tit)
+            if suya := next((c for c in lib if n(art) in n(c["artist"]) and n(tit) == n(c["title"])), None):
+                return self._completar(self._de_biblioteca(suya))
+            try:
+                if r := reales.encontrar(art, tit):
+                    return self._completar(self._cancion_youtube(r, art, tit))
+            except Exception as e:
+                log.warning("YouTube «%s - %s»: %r", art, tit, e)
+        log.info("Petición: no encuentro ninguna canción que diga «%s»", verso)
         return None
 
     def _completar(self, x: dict) -> dict:

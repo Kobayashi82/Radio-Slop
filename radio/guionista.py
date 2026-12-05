@@ -569,12 +569,18 @@ def canciones_de(m: Modelo, artista: str) -> list[tuple[str, str]]:
     return _lista(m.texto(*m.i.canciones_de(artista), maximo=200, temperatura=0.3))
 
 
-def cancion_pedida(m: Modelo, texto: str) -> tuple[str, str]:
-    """(artista, título) si la petición pide que suene algo concreto; vacíos si no."""
-    r = m.json(*m.i.pide_real(texto), objeto({"artist": {"type": "string", "maxLength": 80}, "title": {"type": "string", "maxLength": 120}}),
-               maximo=80, temperatura=0)
-    limpio = {k: "" if re.search(r"vac[ií]o|empty|none|n/a", r[k][:12], re.I) else r[k].strip(" .\"()«»") for k in ("artist", "title")}
-    return limpio["artist"], limpio["title"]
+def cancion_pedida(m: Modelo, texto: str) -> tuple[str, str, str]:
+    """(artista, título, verso) si la petición pide que suene algo concreto: el verso, si cita la letra sin saber el título.
+    Vacíos si no."""
+    r = m.json(*m.i.pide_real(texto), objeto({"artist": {"type": "string", "maxLength": 80}, "title": {"type": "string", "maxLength": 120},
+                                               "lyrics": {"type": "string", "maxLength": 300}}),
+               maximo=160, temperatura=0)
+    limpio = {k: "" if re.search(r"vac[ií]o|empty|none|n/a", r.get(k, "")[:12], re.I) else r.get(k, "").strip(" .\"'()«»“”") for k in ("artist", "title", "lyrics")}
+    return limpio["artist"], limpio["title"], limpio["lyrics"]
+
+
+def por_letra(m: Modelo, verso: str) -> list[tuple[str, str]]:
+    return _lista(m.texto(*m.i.por_letra(verso), maximo=200, temperatura=0.2))
 
 
 def _lista(x: str) -> list[tuple[str, str]]:

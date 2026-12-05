@@ -149,6 +149,44 @@ def encontrar(artista: str, titulo: str, maximo: int = MAX_S) -> dict | None:
     return None
 
 
+def _palabras(s: str) -> list[str]:
+    s = "".join(c for c in unicodedata.normalize("NFKD", s.casefold()) if not unicodedata.combining(c))
+    return re.findall(r"[^\W_]+", s.replace("'", "").replace("’", ""))
+
+
+def lleva_verso(letra: str, verso: str, umbral: float = 0.75) -> bool:
+    """Si la letra contiene ese verso, aunque el oyente lo recuerde con alguna palabra cambiada."""
+    import difflib
+
+    v, l = _palabras(verso), _palabras(letra)
+    if len(v) < 3 or not l:
+        return False
+    if " ".join(v) in " ".join(l):
+        return True
+    if len(set(v) & set(l)) < umbral * len(set(v)):  # filtro rápido: ni siquiera tiene sus palabras
+        return False
+    n = len(v)
+    for i in range(max(1, len(l) - n + 1)):
+        trozo = l[i:i + n + 2]
+        if difflib.SequenceMatcher(None, v, trozo, autojunk=False).ratio() >= umbral:
+            return True
+    return False
+
+
+def candidatas_youtube(verso: str) -> list[tuple[str, str]]:
+    """«Artista - Título» de lo que devuelve YouTube al buscar el verso (luego se comprueba con la letra)."""
+    salida = []
+    for r in buscar_youtube(f"{verso} lyrics", 6):
+        t = re.sub(r"[\(\[].*?[\)\]]", "", r["titulo"]).replace("–", "-").replace("—", "-")
+        if " - " in t:
+            a, tit = (x.strip(" \"'|") for x in t.split(" - ", 1))
+            tit = re.split(r"\s[|/]\s|\s(?:ft|feat)\.?\s", tit, maxsplit=1, flags=re.I)[0].strip()
+            tit = re.sub(r"\s+(?:lyrics?|letra|subtitulad[oa]|sub(?:s|titles)?\b|traducida|official|video|audio)\b.*$", "", tit, flags=re.I).strip()
+            if a and tit:
+                salida.append((a, tit))
+    return salida
+
+
 def bajar_youtube(vid: str, carpeta: Path) -> Path:
     """Solo el audio (Opus/WebM). Devuelve el archivo; si ya estaba, no lo baja otra vez."""
     carpeta.mkdir(parents=True, exist_ok=True)

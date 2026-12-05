@@ -146,13 +146,13 @@ def test_peticion_de_un_artista_que_esta_en_la_biblioteca(mixp, tmp_path, monkey
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={hz}:duration=100", "-metadata",
                         f"artist={artista}", "-metadata", f"title={titulo}", str(musica / f"{titulo}.mp3")], check=True)
     ajustes.guardar(mixp.cfg, {**ajustes.leer(mixp.cfg), "carpetas": [str(musica)]})
-    monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("low roar", ""))
+    monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("low roar", "", ""))
     monkeypatch.setattr(reales, "letra_lrclib", lambda *a: "")
     x = mixp._peticion_real(None, "algo de Low Roar")
     assert x["artista"] == "Low Roar" and x["titulo"] == "Breathe In" and x["fuente"]["tipo"] == "biblioteca"
     assert mix.hechos_peticion("Kobayashi", {"real": mix.dicha(x), "tema": "algo de Low Roar"}, True).startswith(
         "- Kobayashi asked to hear \"Breathe In\" by Low Roar.")
-    monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("", ""))
+    monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("", "", ""))
     assert mixp._peticion_real(None, "una canción sobre mi gato") is None
 
 
@@ -250,7 +250,7 @@ def test_cancion_de_youtube_y_peticion_de_youtube(mixp, monkeypatch):
     ajustes.guardar(mixp.cfg, {**ajustes.leer(mixp.cfg), "pct_youtube": 100})
     x = mixp._cancion_real(None, [])
     assert x["fuente"] == {"tipo": "youtube", "id": "abc"} and x["artista"] == "Beach House" and x["clave"] == "yt:abc"
-    monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("Beach House", "Space Song"))
+    monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("Beach House", "Space Song", ""))
     assert mixp._peticion_real(None, "pon Space Song")["clave"] == "yt:abc"
 
 
@@ -315,3 +315,25 @@ def test_la_voz_no_pisa_el_primer_verso():
     assert Emisor._cruce(voz, cancion(20.0)) == 3.0  # introducción larga: la voz la pisa
     assert Emisor._cruce(voz, cancion(2.0)) == 0.5  # la voz acaba 1,5 s antes de que se cante
     assert Emisor._cruce(voz, cancion(0.0)) == -1.0  # canta desde el principio: pausa
+
+
+def test_lleva_verso_aunque_se_recuerde_mal():
+    letra = "When the night has come\nAnd the land is dark\nAnd the moon is the only light we'll see"
+    assert reales.lleva_verso(letra, "and the land is dark and the moon is the only light")
+    assert reales.lleva_verso(letra, "when the night comes and the land is dark")  # mal recordado
+    assert not reales.lleva_verso(letra, "is this the real life is this just fantasy")
+    assert not reales.lleva_verso(letra, "the moon")  # demasiado corto para fiarse
+
+
+def test_peticion_por_verso_comprueba_la_letra(mixp, monkeypatch):
+    monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("", "", "the land is dark and the moon is the only light"))
+    monkeypatch.setattr(guionista, "por_letra", lambda m, v: [("Someone", "Wrong Song"), ("Ben E. King", "Stand by Me")])
+    monkeypatch.setattr(reales, "candidatas_youtube", lambda v: [])
+    letras = {"Wrong Song": "nothing to do with it at all", "Stand by Me": "When the night has come\nAnd the land is dark\nAnd the moon is the only light we'll see"}
+    monkeypatch.setattr(reales, "letra_lrclib", lambda cfg, a, t, d: letras.get(t, ""))
+    monkeypatch.setattr(reales, "encontrar", lambda a, t, maximo=reales.MAX_S: {"id": "sbm", "titulo": t, "canal": a, "duracion": 180})
+    x = mixp._peticion_real(None, "no sé el título, una que dice the land is dark and the moon is the only light")
+    assert (x["artista"], x["titulo"], x["fuente"]["id"]) == ("Ben E. King", "Stand by Me", "sbm")
+    # Si ninguna lleva el verso, nada: se hará una canción nueva sobre eso.
+    letras["Stand by Me"] = "otra letra"
+    assert mixp._peticion_real(None, "...") is None

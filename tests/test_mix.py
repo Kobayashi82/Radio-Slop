@@ -337,3 +337,11 @@ def test_peticion_por_verso_comprueba_la_letra(mixp, monkeypatch):
     # Si ninguna lleva el verso, nada: se hará una canción nueva sobre eso.
     letras["Stand by Me"] = "otra letra"
     assert mixp._peticion_real(None, "...") is None
+
+
+def test_plan_hecho_en_otro_idioma_se_pasa_al_de_los_locutores(mixp, monkeypatch):
+    monkeypatch.setattr(guionista, "traducir", lambda m, t: "whether a smart fridge is mocking your insomnia")
+    plan = {"voces": ["aliya", "jon"], "molde": "debate", "asunto": "si una nevera inteligente se burla de tu insomnio", "giro": "x"}
+    mixp._plan_al_idioma(None, plan)
+    assert plan["asunto"] == "whether a smart fridge is mocking your insomnia"
+    assert plan["voces"] == list(mixp.cfg.i.LOCUTORES[:2])

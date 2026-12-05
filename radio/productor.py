@@ -92,6 +92,7 @@ class Productor:
             plan |= esp
         elif not pet and not molde and (res := self._resumen(idi or self.cfg.i)):
             plan |= res
+        plan["habla"] = (idi or self.cfg.i).CODIGO  # Mix: si cambian los locutores antes de escribirlo, se pasa al nuevo
         bid = uuid.uuid4().hex[:8]
         n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
                             (bid, json.dumps(plan, ensure_ascii=False), time.time())).lastrowid
@@ -227,6 +228,10 @@ class Productor:
 
     def _escribir_bloque(self, m: guionista.Modelo, b: dict):
         plan = b["plan"]
+        if plan.get("habla", m.i.CODIGO) != m.i.CODIGO:  # planeado antes de que los locutores cambiaran de idioma
+            self._plan_al_idioma(m, plan)
+            log.info("Bloque %s: planeado en «%s», se escribe en «%s»", b["id"], plan["habla"], m.i.CODIGO)
+            plan["habla"] = m.i.CODIGO
         nota = plan["noticia"]
         material = ""
         if nota:
@@ -369,12 +374,26 @@ class Productor:
         log.info("Bloque %s: su charla ya ha sonado; no se rehace", b["id"])
         return True
 
+    def _plan_al_idioma(self, m: guionista.Modelo, plan: dict, sin_asunto: bool = False):
+        """Voces, enfoque y asunto del plan, en el idioma en que hablan ahora los locutores (el titular de la noticia lo
+        rehace el resumen al escribir)."""
+        i = self.cfg.i
+        plan["voces"] = list(i.LOCUTORES[:len(plan["voces"])])
+        plan["giro"] = self.azar.choices([x for x, _ in i.GIROS], [w for _, w in i.GIROS])[0]
+        if sin_asunto:
+            return
+        if plan["molde"] == "especial":
+            plan |= {"asunto": i.ESPECIAL.format(plan["artista"]), "giro": i.GIRO_ESPECIAL}
+        elif plan["molde"] == "resumen":
+            plan |= {"asunto": i.RESUMEN, "giro": i.GIRO_RESUMEN}
+        elif plan.get("asunto"):
+            plan["asunto"] = guionista.traducir(m, plan["asunto"])
+
     def _rehablar(self, m: guionista.Modelo, b: dict):
         """La charla de un bloque, otra vez y con los otros locutores, para las mismas canciones."""
         i, plan, g = self.cfg.i, b["plan"], b["guion"]
         try:
-            plan["voces"] = list(i.LOCUTORES[:len(plan["voces"])])
-            plan["giro"] = self.azar.choices([x for x, _ in i.GIROS], [w for _, w in i.GIROS])[0]
+            self._plan_al_idioma(m, plan, sin_asunto=True)
             if pet := plan.get("peticion"):
                 if pet.get("real") and (c := next((c for c in g["canciones"] if c.get("artista")), None)):
                     pet["real"] = i.dicha(c)
@@ -394,6 +413,7 @@ class Productor:
                 g["material"] = self._material_resumen(plan, g["canciones"])
             elif plan.get("asunto"):
                 plan["asunto"] = guionista.traducir(m, plan["asunto"])
+            plan["habla"] = i.CODIGO
             # Sin comentar la canción anterior: en medio de la cola ya no se sabe cuál será.
             g["turnos"] = guionista.charla(m, plan, g["material"], None, g["canciones"], self.azar)
             g["anterior"] = None

@@ -173,6 +173,7 @@ TONO = {
         "ideas": "This is for an adult show: some of them can be cheeky, about sex, dating, bodies, drinking or embarrassing habits.",
         "nota": "Swearing and dirty jokes are not a defect: judge only whether they are funny. Crudeness instead of a joke is not funny.",
         "letra": "The lyrics may be cheeky, with innuendo or the odd swear word, when it suits the song.",
+        "pedido": "TONE: adult, late night. Let them swear a little and slip in at least one dirty double meaning or cheeky joke where it lands.",
     },
     "crudo": {
         "charla": "TONE: no-filter adult radio, for one adult listener who asked for it. Swearing, explicit sex jokes, filthy innuendo, dark humor "
@@ -185,6 +186,8 @@ TONO = {
         "ideas": "This is for an adult show with no filter: several of them should be crude, sexual or outrageous everyday questions.",
         "nota": "Swearing, explicit and dirty jokes are not a defect: judge only whether they are funny. Crudeness instead of a joke is not funny.",
         "letra": "The lyrics can be explicit, crude and dirty when the topic invites it, as long as they are still a real song with a story.",
+        "pedido": "TONE: no filter. They swear freely and go for explicit, filthy or dark jokes; nothing is softened. That is expected, not "
+                  "optional, but every crude line must still be funny.",
     },
 }
 PERSONAJES = ("NINA is warm and deadpan, unhurried. JON is curious, quick and a bit stubborn. They are the hosts of Radio Slop, a radio station made "

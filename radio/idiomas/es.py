@@ -168,6 +168,7 @@ TONO = {
         "ideas": "Es para un programa de adultos: algunas pueden ser pícaras, sobre sexo, ligues, el cuerpo, la bebida o manías vergonzosas.",
         "nota": "Los tacos y los chistes verdes no son un defecto: juzga solo si tienen gracia. Lo burro en lugar de un chiste no tiene gracia.",
         "letra": "La letra puede ser pícara, con dobles sentidos o algún taco, si le va a la canción.",
+        "pedido": "TONO: de adultos, de madrugada. Que suelten algún taco y cuelen al menos un doble sentido verde o un chiste pícaro donde encaje.",
     },
     "crudo": {
         "charla": "TONO: radio para adultos sin filtro, para un oyente adulto que lo ha pedido. Tacos, chistes de sexo explícitos, dobles sentidos "
@@ -180,6 +181,8 @@ TONO = {
         "ideas": "Es para un programa de adultos sin filtro: varias deberían ser preguntas cotidianas burras, sexuales o escandalosas.",
         "nota": "Los tacos y los chistes verdes o explícitos no son un defecto: juzga solo si tienen gracia. Lo burro en lugar de un chiste no tiene gracia.",
         "letra": "La letra puede ser explícita, burra y guarra si el tema lo pide, siempre que siga siendo una canción de verdad con su historia.",
+        "pedido": "TONO: sin filtro. Dicen tacos sin cortarse y van a por chistes explícitos, guarros o negros; no se suaviza nada. Eso se "
+                  "espera, no es opcional, pero cada burrada tiene que tener gracia.",
     },
 }
 PERSONAJES = ("ALIYA es cálida, socarrona y sin prisa. JON es curioso, rápido y algo cabezota. Presentan Radio Slop, una radio hecha por inteligencias "

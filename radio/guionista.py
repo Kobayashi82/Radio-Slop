@@ -93,7 +93,7 @@ def defectos(turnos: list[dict], material: str, idi=en) -> list[tuple[int, str]]
         d.append((3 * len(x), f"palabras raras: {', '.join(x)}"))
     if x := propios([t["texto"] for t in turnos], material, idi):
         d.append((4 * len(x), f"nombres sin origen: {', '.join(x)}"))
-    for patron, peso in ((idi.VETADAS, 3), (idi.HORAS, 4), (idi.MULETILLAS, 3)):
+    for patron, peso in ((idi.VETADAS, 3), (idi.HORAS, 4), (idi.MULETILLAS, 5)):
         if x := patron.findall(todo):
             d.append((peso * len(x), f"expresiones vetadas: {', '.join(x)}"))
     if re.search(r"[*#\[\]{}]|\(.*?\)|[^\x00-ɏ‐-…]", todo):
@@ -249,7 +249,8 @@ def ocurrencias(m: Modelo, que: str, ejemplos: list[str], evitar: list[str]) -> 
                    maximo=500, temperatura=1.0)["l"]
     except ValueError:
         return []
-    return [x.replace("*", "").strip(" .-") for x in r if 3 <= len(x.split()) <= 18 and not raras(x, "", m.i) and not m.i.TOPICOS.search(x)]
+    return [x.replace("*", "").strip(" .-") for x in r if 3 <= len(x.split()) <= 18 and not raras(x, "", m.i) and not m.i.TOPICOS.search(x)
+            and not m.i.MULETILLAS.search(x)]
 
 
 # -- Charlas
@@ -296,7 +297,8 @@ def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, v
     material = f"{tema} {hechos}"
     muestras = [x for par in azar.sample(m.i.MUESTRAS, len(m.i.MUESTRAS)) for x in par]
     copias = {t.split(": ", 1)[1].lower() for _, d in m.i.MUESTRAS for t in d.splitlines() if len(t.split()) > 4}
-    pedido = m.i.pedido(giro, hechos, tema)
+    # El tono, también en el encargo: solo en las instrucciones generales pesaban más las muestras, que son limpias.
+    pedido = m.i.pedido(giro, hechos, tema) + tono(m, "pedido")
     buenos, motivos = [], []
     for i in range(versiones * 2):
         if len(buenos) >= 4 or i >= versiones and buenos:
@@ -424,7 +426,7 @@ def charla(m: Modelo, plan: dict, material: str, anterior: dict | None, cancione
             hechos = m.i.hechos_peticion(quien, p, bool(cancion))
             cuerpo = dialogo(m, m.i.LA_PETICION.format(quien) if cancion else p["tema_en"], hechos, plan["giro"], azar, libre=not cancion)
     elif molde == "pensamiento":
-        t = linea(m, m.i.pensamiento(plan["temas"][0]),
+        t = linea(m, m.i.pensamiento(plan["temas"][0]) + tono(m, "pedido"),
                   "", "", 125, 45)
         if not t:
             raise ValueError("sin pensamiento")

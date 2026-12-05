@@ -464,10 +464,15 @@ function sigue() {
   let n = -1;
   x?.subtitulos.forEach((l, i) => { if (t - x.inicio >= l[0] && t - x.inicio < l[1]) n = i; });
   let s = n >= 0 ? x.subtitulos[n] : null;
-  // La canción entra por debajo de la voz: lo último que se dice se queda hasta que se acaba de decir, y un momento más.
+  // La canción entra justo al acabar la voz: lo que se está diciendo manda sobre la letra (que en muchas empieza en el
+  // segundo 0), y la última frase se queda un momento más si la canción aún no canta.
   let letra = x;
-  const antes = s ? null : linea[linea.indexOf(x) - 1], fin = antes?.subtitulos.at(-1);
-  if (fin && antes.tipo !== 'cancion' && t < Math.max(antes.inicio + fin[1], x.entra) + 1) { s = fin; letra = antes; }
+  const antes = linea[linea.indexOf(x) - 1], fin = antes?.subtitulos.at(-1);
+  if (fin && antes.tipo !== 'cancion') {
+    const r = t - antes.inicio, dicha = antes.subtitulos.find(l => r >= l[0] && r < l[1]);
+    if (dicha) { s = dicha; letra = antes; }
+    else if (!s && r >= fin[0] && t < Math.max(antes.inicio + fin[1], x.entra) + 1) { s = fin; letra = antes; }
+  }
   if (n >= 0 && lineas[n] && lineas[n] !== marcada) {
     marcada?.classList.remove('ahora'); marcada = lineas[n]; marcada.classList.add('ahora');
     const caja = $('completo');

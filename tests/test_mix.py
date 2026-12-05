@@ -56,6 +56,8 @@ def test_youtube_descarta_versiones(monkeypatch):
         {"id": "c", "titulo": "Breathe In", "canal": "Low Roar - Topic", "duracion": 20},
         {"id": "d", "titulo": "Low Roar - Breathe In (Official Video)", "canal": "LOWROARMUSIC", "duracion": 420}])
     assert reales.encontrar("Low Roar", "Breathe In")["id"] == "d"
+    # Sin pedirla, nada de más de 4 minutos.
+    assert reales.encontrar("Low Roar", "Breathe In", reales.MAX_YT) is None
 
 
 @pytest.fixture
@@ -243,7 +245,7 @@ def test_lo_de_youtube_que_gusta_se_guarda(tmp_path):
 
 def test_cancion_de_youtube_y_peticion_de_youtube(mixp, monkeypatch):
     monkeypatch.setattr(guionista, "sugerencias", lambda m, a, e, ev: [("Beach House", "Space Song")])
-    monkeypatch.setattr(reales, "encontrar", lambda a, t: {"id": "abc", "titulo": t, "canal": a, "duracion": 200})
+    monkeypatch.setattr(reales, "encontrar", lambda a, t, maximo=reales.MAX_S: {"id": "abc", "titulo": t, "canal": a, "duracion": 200})
     monkeypatch.setattr(reales, "letra_lrclib", lambda *a: "")
     ajustes.guardar(mixp.cfg, {**ajustes.leer(mixp.cfg), "pct_youtube": 100})
     x = mixp._cancion_real(None, [])
@@ -300,3 +302,16 @@ def test_peticion_dedicada():
     for idi in (en, es):
         h = idi.hechos_peticion("K", p, True)
         assert h.count("Mario") >= 4 and "modern upbeat rock" in h
+
+
+def test_la_voz_no_pisa_el_primer_verso():
+    import json
+    from types import SimpleNamespace as N
+
+    from radio.emisor import Emisor
+    voz = N(pieza={"tipo": "locucion"}, recorte=0.0)
+    cancion = lambda primero: N(pieza={"tipo": "cancion", "info": json.dumps({"subtitulos": [[primero, primero + 3, "la", ""]] if primero is not None else []})}, recorte=0.0)  # noqa: E731
+    assert Emisor._cruce(voz, cancion(None)) == 0.6  # sin letra: el fundido de siempre
+    assert Emisor._cruce(voz, cancion(20.0)) == 3.0  # introducción larga: la voz la pisa
+    assert Emisor._cruce(voz, cancion(2.0)) == 0.5  # la voz acaba 1,5 s antes de que se cante
+    assert Emisor._cruce(voz, cancion(0.0)) == -1.0  # canta desde el principio: pausa

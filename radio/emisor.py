@@ -340,10 +340,11 @@ class Emisor:
     def _cruce(a: Pista, b: Pista) -> float:
         cruce = CRUCE[familia(a.pieza["tipo"]), familia(b.pieza["tipo"])]
         if familia(a.pieza["tipo"]) == "voz" and b.pieza["tipo"] == "cancion":
-            # La voz acaba sobre la introducción, si hay sitio antes del primer verso.
+            # La voz acaba sobre la introducción (hasta 3 s), pero nunca sobre el primer verso: deja 1,5 s antes de que
+            # se cante y, si la canción canta desde el principio, hace una pausa.
             subs = json.loads(b.pieza.get("info") or "{}").get("subtitulos") or []
             if subs:
-                cruce = max(cruce, min(3.0, subs[0][0] - b.recorte - 2))
+                cruce = max(-1.0, min(3.0, subs[0][0] - b.recorte - 1.5))
         return cruce
 
     def _bucle_emision(self):

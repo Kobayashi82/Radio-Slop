@@ -640,13 +640,13 @@ class Productor:
                     continue
                 buscadas += 1
                 try:
-                    r = reales.encontrar(artista, titulo)
+                    r = reales.encontrar(artista, titulo, reales.MAX_YT)
                 except Exception as e:
                     log.warning("YouTube «%s - %s»: %r", artista, titulo, e)
                     continue
                 if r and f"yt:{r['id']}" not in claves:
                     return self._cancion_youtube(r, artista, titulo)
-                log.info("YouTube: no encuentro «%s - %s»", artista, titulo)
+                log.info("YouTube: no encuentro «%s - %s» (o dura más de %d s)", artista, titulo, reales.MAX_YT)
             log.info("YouTube, tanda %d: %d propuestas, %d ya en las carpetas o recientes, %d buscadas sin suerte",
                      tanda + 1, len(ideas), len(ya), buscadas)
             evitar += ya

@@ -18,6 +18,7 @@ from .config import Config
 log = logging.getLogger("radio.reales")
 EXTENSIONES = {".mp3", ".flac", ".m4a", ".ogg", ".opus", ".wav", ".webm"}
 MIN_S, MAX_S = 90, 480  # duraciones aceptables
+MAX_YT = 240  # las de YouTube que no se han pedido: las largas retrasaban las peticiones
 
 
 # ---------- biblioteca ----------
@@ -132,13 +133,13 @@ RUIDO = re.compile(r"\b(live|en vivo|directo|cover|karaoke|remix|sped up|slowed|
                    r"lyrics?|letra|tutorial|reaction|1 hour|10 hours)\b", re.I)
 
 
-def encontrar(artista: str, titulo: str) -> dict | None:
+def encontrar(artista: str, titulo: str, maximo: int = MAX_S) -> dict | None:
     """El vídeo de YouTube que es esa canción: el título lleva el de la canción, el artista va en el título o el canal,
-    dura lo normal y no es una versión (directo, cover, karaoke...) salvo que se pida."""
+    dura lo normal (hasta «maximo» segundos) y no es una versión (directo, cover, karaoke...) salvo que se pida."""
     pedido_raro = RUIDO.search(titulo)
     for r in buscar_youtube(f"{artista} {titulo}" if artista else titulo):
         t, canal = norm(r["titulo"]), norm(r["canal"])
-        if not (MIN_S <= r["duracion"] <= MAX_S) or norm(titulo) not in t:
+        if not (MIN_S <= r["duracion"] <= maximo) or norm(titulo) not in t:
             continue
         if artista and norm(artista) not in t and norm(artista) not in canal:
             continue

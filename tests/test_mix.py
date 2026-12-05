@@ -345,3 +345,18 @@ def test_plan_hecho_en_otro_idioma_se_pasa_al_de_los_locutores(mixp, monkeypatch
     mixp._plan_al_idioma(None, plan)
     assert plan["asunto"] == "whether a smart fridge is mocking your insomnia"
     assert plan["voces"] == list(mixp.cfg.i.LOCUTORES[:2])
+
+
+def test_charla_que_no_se_puede_rehacer_no_suena_en_el_otro_idioma(mixp, monkeypatch):
+    def falla(*a):
+        raise ValueError("ninguna charla pasa la revisión")
+    monkeypatch.setattr(guionista, "charla", falla)
+    monkeypatch.setattr(guionista, "traducir", lambda m, t: t)
+    quitadas = []
+    monkeypatch.setattr(mixp.alm, "descartar", quitadas.append)
+    b = {"n": 1, "id": "b1", "estado": "musicado", "plan": {"voces": ["aliya", "jon"], "molde": "debate", "asunto": "x", "giro": "", "noticia": None},
+         "guion": {"habla": "es", "rehablar": True, "republicar": True, "material": "", "canciones": [], "turnos": []}}
+    mixp._rehablar(None, b)  # primer fallo: se reintenta, sigue en el idioma de antes
+    assert b["guion"]["habla"] == "es" and b["guion"]["rehablar"] and not quitadas
+    mixp._rehablar(None, b)  # segundo: fuera de la cola
+    assert quitadas == ["b1-charla"] and b["estado"] == "publicado" and b["guion"]["habla"] == "es"

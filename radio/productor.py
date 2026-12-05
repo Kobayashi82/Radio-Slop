@@ -421,7 +421,22 @@ class Productor:
         except InterruptedError:
             raise
         except Exception as e:
-            log.warning("Bloque %s: no se puede rehacer la charla (%r); se queda la de antes", b["id"], e)
+            # La de antes está en el otro idioma: no puede sonar como si fuera de este. Otra vez en el próximo lote y, si
+            # tampoco sale, fuera la charla (las canciones ya publicadas se quedan en la cola).
+            g["fallos"] = g.get("fallos", 0) + 1
+            if g["fallos"] < 2:
+                log.warning("Bloque %s: no se puede rehacer la charla (%r); lo intento en el próximo lote", b["id"], e)
+                self._guarda(b, b["estado"])
+                return
+            if g.pop("republicar", None):
+                log.warning("Bloque %s: no se puede rehacer la charla (%r); se quita de la cola", b["id"], e)
+                self.alm.descartar(f"{b['id']}-charla")
+                g.pop("rehablar", None)
+                self._guarda(b, "publicado")
+            else:
+                self._falla(b, f"no se puede rehacer la charla en «{i.CODIGO}»: {e!r}")
+            return
+        g.pop("fallos", None)
         g["habla"] = i.CODIGO
         g.pop("rehablar", None)
         self._ruta(b, "charla.wav").parent.mkdir(parents=True, exist_ok=True)

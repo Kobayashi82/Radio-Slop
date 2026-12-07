@@ -56,6 +56,23 @@ class Emisora:
         self.peticiones = Peticiones(cfg.datos)
 
 
+
+def llegada(cola: list[dict], tipo: str, queda: float, lista: float) -> float:
+    """Segundos hasta que suene algo que estará listo dentro de «lista»: como almacen.hueco, detrás de la canción que
+    suene entonces si le queda más de 45 s; si no, detrás de la siguiente canción de la cola."""
+    tramos, t = [(tipo, queda)], queda  # (tipo, cuándo acaba)
+    for p in cola:
+        t += p["duracion"]
+        tramos.append((p["tipo"], t))
+    for k, (tp, fin) in enumerate(tramos):
+        if fin <= lista:
+            continue
+        if tp == "cancion" and fin - lista > 45:
+            return fin
+        return next((f for tp2, f in tramos[k + 1:] if tp2 == "cancion"), tramos[-1][1])
+    return lista
+
+
 def crear(cfg: Config) -> FastAPI:
     todas = {x.idioma: Emisora(x) for x in cfg.emisoras()}
 
@@ -284,9 +301,11 @@ def crear(cfg: Config) -> FastAPI:
             raise HTTPException(404)
         ahora = next(iter(list(emisor.linea)[-1:]), None)
         queda = max(0.0, ahora["inicio"] + ahora["duracion"] - emisor.escritas / audio.SR) if ahora else 0.0
-        # Lo que aún no está hecho: lo que suelen tardar las últimas, menos lo que lleva, más las de delante; y entra tras lo que suena.
+        # Lo que aún no está hecho: lo que suelen tardar las últimas, menos lo que lleva, más las de delante. Cuando esté
+        # hecha no suena enseguida: se cuela detrás de una canción, así que se mira la cola tal como irá sonando.
         prod = produccion(de(l))
-        falta = lambda delante: round((max(60.0, prod - (time.time() - e["creada"])) + delante * prod + queda) / 60)  # noqa: E731
+        tipo = ahora["pieza"]["tipo"] if ahora else ""
+        falta = lambda delante: round(llegada(almacen.cola(), tipo, queda, max(60.0, prod - (time.time() - e["creada"])) + delante * prod) / 60)  # noqa: E731
         if e["estado"] in ("pendiente", "aprobada"):
             return {"estado": e["estado"], "delante": e["delante"], "minutos": falta(e["delante"])}
         if e["estado"] != "usada":

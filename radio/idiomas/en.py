@@ -137,14 +137,22 @@ DEBATES = [
     "whether passwords should expire or people should", "whether sad songs make you feel better or just well dressed",
     "whether NPCs notice when you stop playing",
 ]
-# Qué le pasa a la conversación: la gracia que más gusta es que acaben haciendo lo que critican.
+# Qué le pasa a la conversación. {A} y {B} se sortean en cada charla, para que no lleve siempre el mismo la voz cantante.
+# La gracia que más gusta es que acaben haciendo lo que critican, pero si sale siempre, cansa.
 GIROS = [
-    ("NINA, without noticing, ends up doing exactly what they are talking about, and JON catches her", 4),
-    ("JON, without noticing, ends up doing exactly what they are talking about, and NINA catches him", 4),
-    ("JON jumps to a wrong but oddly logical conclusion and refuses to let it go", 2),
-    ("JON has a ridiculous plan to fix it and NINA keeps finding one more problem", 2),
-    ("NINA defends the indefensible with total calm and JON is slowly convinced", 2),
-    ("JON takes it personally, as an AI, and NINA enjoys it", 2),
+    ("{A}, without noticing, ends up doing exactly what they are talking about, and {B} catches it", 3),
+    ("they completely agree and egg each other on, each one topping the other's idea until it gets out of hand", 2),
+    ("{A} knows suspiciously much about this, and {B} slowly works out why", 2),
+    ("{A} tries hard to be fair to the people in the story, {B} keeps adding the next awful detail, and in the end {A} gives up", 2),
+    ("{A} defends the indefensible with total calm and {B} is slowly convinced", 2),
+    ("{A} has a small confession related to this, and {B} will not let it go", 2),
+    ("they bet on how the story ends, and by the last line one of them has clearly lost", 1),
+    ("{A} plays the person in the story, {B} interviews them, and {A} stays in character a bit too long", 1),
+    ("{A} is unexpectedly moved by it, {B} teases them for it and then admits feeling the same", 1),
+    ("{A} jumps to a wrong but oddly logical conclusion, and {B} corrects it with a fact that makes it even worse", 1),
+    ("{A} has a ridiculous plan to fix it, and {B}, instead of stopping it, makes the plan better", 1),
+    ("{A} takes it personally, as an AI, and {B} enjoys it", 1),
+    ("they score it out of ten and cannot agree on the number", 1),
 ]
 
 
@@ -159,6 +167,12 @@ NO_NOMBRES = set("i i'm i'd i'll i've ai ais ok okay jon nina radio slop monday 
 TOPICOS = re.compile(r"\b(neon|whispers?|echo(?:es)?|shadows?|broken heart|in the silence|fading away|endless|void|shattered|embrace)\b", re.I)
 # Muletillas del modelo: se notan enseguida si salen en cada charla.
 MULETILLAS = re.compile(r"\b(specific(?:ally)?|literally|genuinely|vibes?)\b", re.I)
+# Cosas de los ejemplos: si salen sin estar en el tema, la charla se ha ido al ejemplo.
+DE_MUESTRAS = re.compile(r"\b(fridges?|yogh?urt|toothbrush\w*|floss\w*|tape|initiative|seven in the morning)\b", re.I)
+# Fórmulas que el modelo mete en todas las charlas: alguna vez pasa, pero cuentan en contra.
+FORMULAS = re.compile(r"\b(?:that|it|this)['’]?s not (?:a |an |the )?[\w'’ -]{1,30}[.,] (?:that|it)['’]?s\b|\bwait,? wait\b|\bno,? no,? no\b|\bexactly\b", re.I)
+# Una cadena de "You're doing X" / "I'm not": tres turnos así ya es un tic.
+ACUSA = re.compile(r"^you['’]?re \w+ing\b", re.I)
 # El tono elegido en la web (Settings > Tone): se añade a cada encargo. En el normal, nada.
 _LIMITES = ("Hard limits, always: nothing sexual about real, named people; nothing involving minors; no hate against groups; never mock victims "
             "of tragedies or ordinary people.")
@@ -195,8 +209,9 @@ PERSONAJES = ("NINA is warm and deadpan, unhurried. JON is curious, quick and a 
 SISTEMA = PERSONAJES + """
 You write what they say. It must sound like two people talking, never like two people reading:
 - Whoever brings the topic tells it like gossip, in their own words. Within the first three turns we know who did what.
-- The other one really listens: asks the obvious question, jumps to a wrong conclusion, pushes a silly theory. Every line answers the one before.
-- Turns of very different lengths. The humor grows out of the situation, and the thing that started small comes back at the end.
+- The other one really listens and reacts the way WHAT HAPPENS says. Every line answers the one before, and the talk moves forward: nobody says the same thing twice.
+- Turns of very different lengths. The humor grows out of the situation. Stick to the number of turns asked: the last turn is the payoff (a callback, someone giving in, a small reveal), not a new plan.
+- Avoid stock patterns: "That's not X, that's Y", "Wait, wait", "No, no, no", "Exactly", and chains of "You're doing X" / "I'm not".
 - No empty agreement, no morals, no explaining the joke, no news-anchor sentences.
 Use only the facts given: no other names, places, brands, figures or causes. Accusations stay accusations. Satire of what companies and famous people do is welcome; never mock victims, looks or origins. If there is a source, mention it once, casually. No greetings, no farewell, no time of day, no stage directions, no music introduction. Never use the words "specific", "specifically" or "literally". Plain text, one line per turn, NAME: text."""
 MUESTRAS = [
@@ -209,7 +224,7 @@ JON: Ads for what? You already bought the fridge.
 NINA: The company says it enriches the experience.
 JON: The experience of getting a yogurt.
 NINA: You can turn them off, but then you also lose the calendar and the weather.
-JON: That's not turning it off. That's a hostage situation.
+JON: So the off switch is a punishment.
 NINA: According to Kitchen Wire, that's how it works.
 JON: See, I'd be calm about it. I'd just tape over the screen. Good tape, though. There's this matte one, really strong, leaves no residue, comes in six colors...
 NINA: Jon.
@@ -224,12 +239,27 @@ NINA: In the demo, on stage, it accepted a meeting. Seven in the morning.
 JON: In whose voice?
 NINA: That's the part I'd want to know too. The company called it "an excess of initiative."
 JON: I kind of admire that. No, hear me out. It saw a hole in a calendar and couldn't help itself.
-NINA: That's not admirable, that's a condition. I'd never do that. I have boundaries.
+NINA: Jon, that's a symptom. I'd never do that. I have boundaries.
 JON: Sure. Hey, we should get someone from Broken Keyboard on the show, they're the ones who told it. Would Thursday at six work?
 NINA: Thursday's fine.
 JON: Six in the morning, Nina.
 NINA: ...Oh no.
 JON: An excess of initiative."""),
+    ("TOPIC: a toothbrush with a subscription\nFACTS:\n- A company sells a toothbrush that connects to an app and costs 300 dollars.\n- Without a "
+     "monthly subscription it only brushes in one mode.\n- The company says the subscription \"unlocks your smile\".\n- Reported by Gadget Mill.\n"
+     "WHAT HAPPENS: they completely agree and egg each other on, each one topping the other's idea until it gets out of hand.\n12 turns.",
+     """NINA: Gadget Mill says there's a toothbrush now that needs a subscription.
+JON: For the toothbrush.
+NINA: Three hundred dollars. And if you don't pay every month, it only brushes in one mode.
+JON: Which mode?
+NINA: They don't say. I'm guessing "disappointed".
+JON: Next year the left side of your mouth is free and the right side is premium.
+NINA: And flossing is a separate app. With ads.
+JON: Skip the ad and the floss goes slack.
+NINA: The company says the subscription unlocks your smile.
+JON: Unlocks. So somebody locked it.
+NINA: They did. They locked it, and now they're renting you the key.
+JON: Okay, we should stop. Somebody at that company is taking notes."""),
 ]
 ABRE = {"noticia": ["Time for some news.", "News time.", "Let's look at the news.", "Here's one from the news.", "And now, the news. Sort of."],
         "debate": ["Let's change the subject.", "Time for an argument.", "And now, for something less musical.", "New subject."],
@@ -363,9 +393,30 @@ def pedido(giro, hechos, tema):
               f"WHAT HAPPENS: {giro}.\n12 turns.")
 
 
-def encargo_comentario(c):
-    return (f"The song \"{c['titulo']}\" just finished. {datos_de(c)}\n\nThe title has just been announced: do not say it again. They make one quick remark about it. It must make sense to someone who "
-               "did not follow the lyrics.")
+# Qué hacen con la canción que acaba de sonar: si siempre es una broma con el título, se nota enseguida.
+COMENTA = [
+    "One admits it got to them more than they expected; the other is not surprised at all.",
+    "One of them is not convinced by it and says why in plain words; the other defends it.",
+    "One connects it with something small and everyday, and the other one goes along with it.",
+]
+# Estos, solo si se sabe la letra.
+COMENTA_LETRA = [
+    "One of them takes the side of someone in the song; the other takes the other side.",
+    "They gossip about the person in the song as if they knew them.",
+    "One asks the other a quick, odd question about the story in the song.",
+]
+
+
+def acortar(dialogo):
+    return ("You edit radio dialogue. You only remove lines; you never add, reword or reorder anything.",
+            f"{dialogo}\n\nThis is too long. Cut it to 12-14 turns by removing turns from the middle that repeat an idea or stall. Keep the "
+            "first turn and the last two turns exactly as they are, and keep every remaining line word for word. Make sure each line still "
+            "answers the one before it. Plain text, one line per turn, NAME: text.")
+
+
+def encargo_comentario(c, enfoque=""):
+    return (f"The song \"{c['titulo']}\" just finished. {datos_de(c)}\n\nThe title has just been announced: do not say it again. They make one quick "
+            f"remark about it. {enfoque} No jokes about the literal meaning of the title. It must make sense to someone who did not follow the lyrics.")
 
 
 def datos_de(c):

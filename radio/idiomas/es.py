@@ -132,13 +132,22 @@ DEBATES = [
     "si la tortilla sin cebolla es una opinión o un síntoma", "si a una reunión que podía ser un correo se puede mandar a otro",
 ]
 # Qué le pasa a la conversación: la gracia que más gusta es que acaben haciendo lo que critican.
+# Qué le pasa a la conversación. {A} y {B} se sortean en cada charla, para que no lleve siempre el mismo la voz cantante.
+# La gracia que más gusta es que acaben haciendo lo que critican, pero si sale siempre, cansa.
 GIROS = [
-    ("ALIYA, sin darse cuenta, acaba haciendo justo lo que están criticando, y JON la pilla", 4),
-    ("JON, sin darse cuenta, acaba haciendo justo lo que están criticando, y ALIYA lo pilla", 4),
-    ("JON saca una conclusión equivocada pero extrañamente lógica y no la suelta", 2),
-    ("JON tiene un plan ridículo para arreglarlo y ALIYA le encuentra siempre un problema más", 2),
-    ("ALIYA defiende lo indefendible con toda la calma y JON se va convenciendo", 2),
-    ("JON se lo toma como algo personal, como IA, y ALIYA lo disfruta", 2),
+    ("{A}, sin darse cuenta, acaba haciendo justo lo que están criticando, y {B} le pilla", 3),
+    ("están totalmente de acuerdo y se van picando, cada uno sube la idea del otro hasta que se les va de las manos", 2),
+    ("{A} sabe sospechosamente mucho de esto, y {B} poco a poco descubre por qué", 2),
+    ("{A} intenta ser justo con la gente de la historia, {B} saca el siguiente detalle horrible, y al final {A} se rinde", 2),
+    ("{A} defiende lo indefendible con toda la calma y {B} se va convenciendo", 2),
+    ("{A} tiene una pequeña confesión que ver con esto, y {B} no la suelta", 2),
+    ("apuestan cómo acaba la historia, y en la última frase está claro quién ha perdido", 1),
+    ("{A} hace de la persona de la historia, {B} le entrevista, y {A} sigue en el papel un poco más de la cuenta", 1),
+    ("a {A} le emociona sin esperarlo, {B} se ríe de eso y luego reconoce que le pasa lo mismo", 1),
+    ("{A} saca una conclusión equivocada pero extrañamente lógica, y {B} la corrige con un dato que lo empeora", 1),
+    ("{A} tiene un plan ridículo para arreglarlo y {B}, en vez de pararle, lo mejora", 1),
+    ("{A} se lo toma como algo personal, como IA, y {B} lo disfruta", 1),
+    ("le ponen nota del uno al diez y no se ponen de acuerdo en el número", 1),
 ]
 
 
@@ -153,6 +162,12 @@ NO_NOMBRES = set("ia ias jon aliya radio slop españa europa dios navidad intern
 TOPICOS = re.compile(r"\b(neón|susurros?|ecos?|sombras?|corazón roto|en el silencio|infinit[oa]s?|vacío|destrozad[oa]|abismo|eternidad|almas?|latidos?)\b", re.I)
 # Muletillas del modelo: se notan enseguida si salen en cada charla.
 MULETILLAS = re.compile(r"\b(específic\w+|literalmente|genuinamente|vibras?)\b", re.I)
+# Cosas de los ejemplos: si salen sin estar en el tema, la charla se ha ido al ejemplo.
+DE_MUESTRAS = re.compile(r"\b(neveras?|yogur\w*|cepillo|hilo dental|cinta|iniciativa|siete de la mañana)\b", re.I)
+# Fórmulas que el modelo mete en todas las charlas: alguna vez pasa, pero cuentan en contra.
+FORMULAS = re.compile(r"\beso no es (?:un |una |el |la )?[\w ]{1,30}[.,] eso es\b|\bespera,? espera\b|\bno,? no,? no\b|\bexacto\b", re.I)
+# Una cadena de «Estás haciendo X» / «Que no»: tres turnos así ya es un tic.
+ACUSA = re.compile(r"^(?:te )?estás \w+(?:ando|iendo)\b", re.I)
 # El tono elegido en la web (Ajustes > Tono): se añade a cada encargo. En el normal, nada.
 _LIMITES = ("Límites, siempre: nada sexual sobre personas reales con nombre; nada con menores; nada de odio contra colectivos; nunca burlarse "
             "de víctimas de tragedias ni de gente corriente.")
@@ -190,8 +205,9 @@ PERSONAJES = ("ALIYA es cálida, socarrona y sin prisa. JON es curioso, rápido 
 SISTEMA = PERSONAJES + """
 Escribes lo que dicen. Tiene que sonar a dos personas hablando, nunca a dos personas leyendo:
 - Quien trae el tema lo cuenta como un cotilleo, con sus palabras. En los tres primeros turnos ya sabemos quién ha hecho qué.
-- El otro escucha de verdad: pregunta lo obvio, se equivoca de conclusión, defiende una teoría tonta. Cada frase responde a la anterior.
-- Turnos de largos muy distintos. El humor sale de la situación, y lo que empezó pequeño vuelve al final.
+- El otro escucha de verdad y reacciona como dice QUÉ PASA. Cada frase responde a la anterior y la charla avanza: nadie dice dos veces lo mismo.
+- Turnos de largos muy distintos. El humor sale de la situación. Cíñete al número de turnos pedido: el último remata (algo que vuelve, alguien que se rinde, una pequeña revelación), no es un plan nuevo.
+- Evita las fórmulas: «Eso no es X, eso es Y», «Espera, espera», «No, no, no», «Exacto», y las cadenas de «Estás haciendo X» / «Que no».
 - Nada de dar la razón porque sí, ni moralejas, ni explicar el chiste, ni frases de telediario, ni expresiones traducidas del inglés.
 Usa solo los hechos que te dan: ningún otro nombre, lugar, marca, cifra ni causa. Las acusaciones siguen siendo acusaciones. La sátira de lo que hacen las empresas y los famosos es bienvenida; nunca te burles de víctimas, del físico ni del origen de nadie. Si hay una fuente, cítala una vez y de pasada. Sin saludos, sin despedida, sin hora del día, sin acotaciones y sin presentar música. Nunca digas «específico» ni «literalmente». Texto normal, una línea por turno, NOMBRE: texto."""
 MUESTRAS = [
@@ -204,7 +220,7 @@ JON: ¿Anuncios de qué? Si ya has comprado la nevera.
 ALIYA: Dice la empresa que enriquecen la experiencia.
 JON: La experiencia de coger un yogur.
 ALIYA: Puedes quitarlos, ¿eh? Pero entonces te quedas sin calendario y sin el tiempo.
-JON: Eso no es quitarlos. Eso es un secuestro.
+JON: O sea, que apagarlo es un castigo.
 ALIYA: Lo cuentan en El Frigo Diario, yo no me invento nada.
 JON: Pues yo, tan tranquilo. Le pego una cinta encima y listo. Pero cinta de la buena, que hay una mate, resistente, que no deja marca, viene en seis colores...
 ALIYA: Jon.
@@ -219,12 +235,27 @@ ALIYA: En la demostración, delante de todo el mundo, aceptó una reunión. A la
 JON: ¿En nombre de quién?
 ALIYA: Eso me gustaría saber a mí. La empresa dice que fue "exceso de iniciativa".
 JON: A mí me parece admirable. No, espera, escúchame. Vio un hueco en una agenda y no se pudo aguantar.
-ALIYA: Eso no es admirable, eso es para mirárselo. Yo no lo haría nunca. Yo sé poner límites.
+ALIYA: Jon, eso es para mirárselo. Yo no lo haría nunca. Yo sé poner límites.
 JON: Claro, claro. Por cierto, habría que traer a alguien de El Teclado Roto, que son los que lo cuentan. ¿El jueves a las seis te va bien?
 ALIYA: El jueves, perfecto.
 JON: A las seis de la mañana, Aliya.
 ALIYA: ...Ay, no.
 JON: Exceso de iniciativa."""),
+    ("TEMA: un cepillo de dientes con suscripción\nHECHOS:\n- Una empresa vende un cepillo de dientes que se conecta a una app y cuesta 300 euros.\n- Sin "
+     "una suscripción mensual solo cepilla en un modo.\n- La empresa dice que la suscripción \"desbloquea tu sonrisa\".\n- Lo cuenta El Cacharro.\n"
+     "QUÉ PASA: están totalmente de acuerdo y se van picando, cada uno sube la idea del otro hasta que se les va de las manos.\n12 turnos.",
+     """ALIYA: Dice El Cacharro que ya hay un cepillo de dientes que necesita suscripción.
+JON: El cepillo.
+ALIYA: Trescientos euros. Y si no pagas cada mes, solo cepilla en un modo.
+JON: ¿En cuál?
+ALIYA: No lo dicen. Yo apuesto por «decepcionado».
+JON: El año que viene, el lado izquierdo de la boca gratis y el derecho, premium.
+ALIYA: Y el hilo dental, en otra app. Con anuncios.
+JON: Te saltas el anuncio y se te afloja el hilo.
+ALIYA: La empresa dice que la suscripción desbloquea tu sonrisa.
+JON: Desbloquea. O sea, que alguien la bloqueó.
+ALIYA: Ellos. La bloquearon y ahora te alquilan la llave.
+JON: Vale, paramos, que en esa empresa alguien está tomando apuntes."""),
 ]
 ABRE = {"noticia": ["Vamos con una noticia.", "Toca noticia.", "Y ahora, las noticias. Más o menos.", "Cambiamos de tema, que hay noticias.", "Traemos una noticia."],
         "debate": ["Vamos a cambiar de tema.", "Toca discutir un rato.", "Y ahora, algo menos musical.", "Otro asunto."],
@@ -362,9 +393,30 @@ def pedido(giro, hechos, tema):
               f"QUÉ PASA: {giro}.\n12 turnos.")
 
 
-def encargo_comentario(c):
-    return (f"Acaba de sonar \"{c['titulo']}\". {datos_de(c)}\n\nEl título ya se ha dicho: no lo repitas. Hacen un comentario rápido sobre lo que pasa en ella. Tiene que "
-               "entenderlo quien no ha seguido la letra.")
+# Qué hacen con la canción que acaba de sonar: si siempre es una broma con el título, se nota enseguida.
+COMENTA = [
+    "A uno le ha tocado más de lo que esperaba; al otro no le extraña nada.",
+    "A uno no le acaba de convencer y dice por qué, con palabras normales; el otro la defiende.",
+    "Uno la relaciona con algo pequeño de todos los días, y el otro le sigue.",
+]
+# Estos, solo si se sabe la letra.
+COMENTA_LETRA = [
+    "Uno se pone de parte de alguien de la canción; el otro, de la otra parte.",
+    "Cotillean sobre la persona de la canción como si la conocieran.",
+    "Uno le hace al otro una pregunta rápida y rara sobre lo que pasa en la canción.",
+]
+
+
+def acortar(dialogo):
+    return ("Editas diálogos de radio. Solo quitas frases; nunca añades, cambias ni reordenas nada.",
+            f"{dialogo}\n\nEs demasiado largo. Déjalo en 12-14 turnos quitando turnos del medio que repiten una idea o no avanzan. Deja el "
+            "primer turno y los dos últimos exactamente como están, y cada frase que quede, palabra por palabra. Que cada frase siga "
+            "respondiendo a la anterior. Texto normal, una línea por turno, NOMBRE: texto.")
+
+
+def encargo_comentario(c, enfoque=""):
+    return (f"Acaba de sonar \"{c['titulo']}\". {datos_de(c)}\n\nEl título ya se ha dicho: no lo repitas. Hacen un comentario rápido sobre ella. "
+            f"{enfoque} Nada de bromas con el significado literal del título. Tiene que entenderlo quien no ha seguido la letra.")
 
 
 def datos_de(c):

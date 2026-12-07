@@ -5,6 +5,12 @@ import re
 from .idiomas import en
 
 
+def giro(idi, azar: random.Random) -> str:
+    """Qué pasa en la charla, con los papeles repartidos al azar entre los dos locutores."""
+    a, b = azar.sample([x.upper() for x in idi.LOCUTORES[:2]], 2)
+    return azar.choices([x for x, _ in idi.GIROS], [w for _, w in idi.GIROS])[0].format(A=a, B=b)
+
+
 def _g(nombre, estilo, peso=2, instrumental=False, activo=True):
     return {"activo": activo, "nombre": nombre, "estilo": estilo, "peso": peso, "instrumental": instrumental}
 
@@ -160,7 +166,7 @@ def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, for
     temas = [t for p in pasado for t in p["temas"]]
     plan = {"molde": molde, "noticia": None, "asunto": "", "generos": [], "temas": [], "duraciones": [], "peticion": peticion,
             "voces": list(idi.LOCUTORES[:1] if molde in ("pensamiento", "enlace") else idi.LOCUTORES),
-            "giro": azar.choices([g for g, _ in idi.GIROS], [w for _, w in idi.GIROS])[0]}
+            "giro": giro(idi, azar)}
     if molde == "noticia":
         plan["noticia"] = azar.choice(candidatas[:4])
     elif molde == "debate":

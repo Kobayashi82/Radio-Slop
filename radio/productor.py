@@ -379,7 +379,7 @@ class Productor:
         rehace el resumen al escribir)."""
         i = self.cfg.i
         plan["voces"] = list(i.LOCUTORES[:len(plan["voces"])])
-        plan["giro"] = self.azar.choices([x for x, _ in i.GIROS], [w for _, w in i.GIROS])[0]
+        plan["giro"] = programador.giro(i, self.azar)
         if sin_asunto:
             return
         if plan["molde"] == "especial":

@@ -1,0 +1,33 @@
+"""Lo que hace repetitivas las charlas cuenta en contra; los papeles se reparten al azar."""
+import random
+
+from radio import guionista, programador
+from radio.idiomas import en, es
+
+
+def _t(*textos):
+    return [{"voz": ("nina", "jon")[i % 2], "texto": x} for i, x in enumerate(textos)]
+
+
+def test_formulas_y_cadenas_cuentan_en_contra():
+    d = guionista.defectos(_t("That's not a band, that's a life support system.", "You're humming it right now.", "You're tapping your foot.",
+                              "You're doing the dance again."), "", en)
+    motivos = " ".join(m for _, m in d)
+    assert "expresiones vetadas" in motivos and "estás haciendo" in motivos
+
+
+def test_un_turno_repetido_pesa():
+    d = guionista.defectos(_t("If you marry a woman, you're straight.", "No.", "If you marry a woman, you're straight."), "", en)
+    assert any(m == "turno repetido" and p >= 6 for p, m in d)
+
+
+def test_los_papeles_se_sortean():
+    azar = random.Random(1)
+    giros = {programador.giro(en, azar) for _ in range(200)}
+    assert not any("{" in g for g in giros)
+    assert any(g.startswith("NINA") for g in giros) and any(g.startswith("JON") for g in giros)
+    assert all("{" not in programador.giro(es, azar) for _ in range(50))
+
+
+def test_ejemplos_que_se_cuelan():
+    assert en.DE_MUESTRAS.search("Check the fridge for me") and not en.DE_MUESTRAS.search("Check the mice for me")

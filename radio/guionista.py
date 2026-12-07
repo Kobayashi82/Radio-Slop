@@ -93,7 +93,7 @@ def defectos(turnos: list[dict], material: str, idi=en) -> list[tuple[int, str]]
         d.append((3 * len(x), f"palabras raras: {', '.join(x)}"))
     if x := propios([t["texto"] for t in turnos], material, idi):
         d.append((4 * len(x), f"nombres sin origen: {', '.join(x)}"))
-    for patron, peso in ((idi.VETADAS, 3), (idi.HORAS, 4), (idi.MULETILLAS, 5)):
+    for patron, peso in ((idi.VETADAS, 3), (idi.HORAS, 4), (idi.MULETILLAS, 5), (idi.FORMULAS, 2)):
         if x := patron.findall(todo):
             d.append((peso * len(x), f"expresiones vetadas: {', '.join(x)}"))
     if re.search(r"[*#\[\]{}]|\(.*?\)|[^\x00-ɏ‐-…]", todo):
@@ -105,6 +105,11 @@ def defectos(turnos: list[dict], material: str, idi=en) -> list[tuple[int, str]]
         d.append((4, "un turno demasiado largo"))
     if x := sum(bool(idi.RELLENO.match(t["texto"])) for t in turnos):
         d.append((x, "relleno"))
+    if sum(bool(idi.ACUSA.match(t["texto"])) for t in turnos) >= 3:
+        d.append((4, "cadena de «estás haciendo»"))
+    textos = [t["texto"].lower().strip(" .!?") for t in turnos if len(t["texto"].split()) > 3]
+    if rep := len(textos) - len(set(textos)):
+        d.append((6 * rep, "turno repetido"))
     inicios = [" ".join(t["texto"].lower().split()[:3]) for t in turnos if len(t["texto"].split()) > 3]
     if rep := len(inicios) - len(set(inicios)):
         d.append((2 * rep, "turnos que empiezan igual"))
@@ -295,7 +300,8 @@ def nota(m: Modelo, dialogo: str) -> int:
 def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, versiones: int = VERSIONES, libre: bool = False) -> list[dict]:
     """El mejor de varios: [{voz, texto}]."""
     material = f"{tema} {hechos}"
-    muestras = [x for par in azar.sample(m.i.MUESTRAS, len(m.i.MUESTRAS)) for x in par]
+    # Dos de los ejemplos, que cambian: con los mismos siempre, todas las charlas salían con su misma forma.
+    muestras = [x for par in azar.sample(m.i.MUESTRAS, min(2, len(m.i.MUESTRAS))) for x in par]
     copias = {t.split(": ", 1)[1].lower() for _, d in m.i.MUESTRAS for t in d.splitlines() if len(t.split()) > 4}
     # El tono, también en el encargo: solo en las instrucciones generales pesaban más las muestras, que son limpias.
     pedido = m.i.pedido(giro, hechos, tema) + tono(m, "pedido")
@@ -308,17 +314,23 @@ def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, v
         except ValueError as e:
             motivos.append(str(e))
             continue
-        # Si se enrolla, se corta en una réplica que no quede colgando.
+        # Si se enrolla (suele escribir de 13 a 23 turnos), se acorta por el medio, que el remate está al final. Si no
+        # sale, se corta en una réplica que no quede colgando; pero así pierde el remate: cuenta en contra.
         if len(turnos) > 16:
+            turnos = acortar(m, turnos)
+        cortada = len(turnos) > 16
+        if cortada:
             fin = next((k for k in range(15, 9, -1) if not turnos[k]["texto"].endswith(("?", "...", ","))), 15)
             turnos = turnos[:fin + 1]
-        d = defectos(turnos, material, m.i)
+        d = defectos(turnos, material, m.i) + ([(5, "cortada: sin su final")] if cortada else [])
         if libre:  # sin fuente: puede nombrar lo que todo el mundo conoce
             d = [x for x in d if not x[1].startswith(("nombres", "palabras raras"))]
         if not 8 <= len(turnos) <= 16 or len({t["voz"] for t in turnos}) < 2:
             d.append((10, f"{len(turnos)} turnos"))
         if copias & {t["texto"].lower() for t in turnos}:
             d.append((10, "copia el ejemplo"))
+        if x := {w.lower() for w in m.i.DE_MUESTRAS.findall(pintar(turnos))} - {w.lower() for w in m.i.DE_MUESTRAS.findall(material)}:
+            d.append((10, f"se va al ejemplo: {', '.join(sorted(x))}"))
         total = sum(x for x, _ in d)
         motivos.append("; ".join(x for _, x in d))
         if any(x >= 10 for x, _ in d) or total > 11:
@@ -333,6 +345,20 @@ def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, v
         raise ValueError(f"ninguna charla pasa la revisión: {motivos[-3:]}")
     mejor = max(buenos, key=lambda x: x[0])[1]
     return [{**t, "texto": x} for t, x in zip(mejor, corregir(m, [t["texto"] for t in mejor]))]
+
+
+def acortar(m: Modelo, turnos: list[dict]) -> list[dict]:
+    """La misma charla en 14 turnos como mucho, quitando del medio lo que se repite o no avanza; el final, intacto."""
+    for _ in range(2):
+        try:
+            x = leer(m.texto(*m.i.acortar(pintar(turnos)), maximo=700, temperatura=0.3), m.i)
+        except ValueError:
+            continue
+        mismo_final = [(t["voz"], t["texto"]) for t in x[-2:]] == [(t["voz"], t["texto"]) for t in turnos[-2:]]
+        if 8 <= len(x) <= 16 and mismo_final and x[0]["texto"] == turnos[0]["texto"]:
+            log.info("charla acortada: %d -> %d turnos", len(turnos), len(x))
+            return x
+    return turnos
 
 
 def linea(m: Modelo, encargo: str, conocido: str, obligado: str = "", maximo: int = 34, minimo: int = 5) -> str | None:
@@ -369,7 +395,9 @@ def cruce(m: Modelo, encargo: str, conocido: str, obligado: str, turnos: str, mi
 
 def comentario(m: Modelo, c: dict, azar: random.Random) -> list[dict]:
     """Sobre la canción que acaba de sonar: va en turnos aparte, por si hay que quitarlos."""
-    encargo = m.i.encargo_comentario(c)
+    # Cada vez, una manera distinta de comentarla; las que hablan de la historia, solo si se sabe la letra.
+    enfoques = m.i.COMENTA + (m.i.COMENTA_LETRA if c.get("letra") and "[Instrumental]" not in c["letra"] else [])
+    encargo = m.i.encargo_comentario(c, azar.choice(enfoques))
     primero, otro = azar.sample(m.i.LOCUTORES, 2)
     titulo = azar.choice(m.i.ACABA).format(m.i.dicha(c))
     x = cruce(m, encargo, "", "", m.i.DOS_TURNOS.format(primero.upper()), 2, 2, 16)

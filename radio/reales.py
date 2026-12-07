@@ -102,6 +102,11 @@ def norm(s: str) -> str:
     return re.sub(r"\W+", "", s)
 
 
+def misma(artista: str, titulo: str) -> str:
+    """La misma canción aunque sea otro archivo: sin "(Radio Edit)", "[Remastered]" ni " - Live"."""
+    return norm(artista) + "|" + norm(re.sub(r"\s*[(\[].*?[)\]]|\s+-\s+.*$", "", titulo) or titulo)
+
+
 def elegir_de_biblioteca(canciones: list[dict], recientes: set[str], azar: random.Random,
                          artistas_recientes: list[str] = (), gustan: set[str] = frozenset(), no: set[str] = frozenset()) -> dict | None:
     """Una que no haya sonado hace poco, mejor de un artista que no acabe de sonar. Las que gustan salen el triple; las

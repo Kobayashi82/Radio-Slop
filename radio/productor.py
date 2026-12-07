@@ -474,6 +474,9 @@ class Productor:
         gustan, no = self.alm.votadas()
         claves |= {c["clave"] for c in ya if c.get("clave")} | self.alm.claves_recientes() | no
         lib = reales.Biblioteca(self.cfg).actualizar(a["carpetas"]) if a["carpetas"] else []
+        # Otro archivo de una canción ya elegida, o que acaba de sonar (otra versión, un single y el disco), tampoco.
+        vistas = {reales.misma(c["artista"], c["titulo"]) for c in ya if c.get("artista")}
+        lib = [c for c in lib if reales.misma(c["artist"], c["title"]) not in vistas and reales.norm(c["artist"] + c["title"]) not in nombres]
         if artista:  # especial: solo de ese artista, de las carpetas
             suyas = [c for c in lib if reales.norm(c["artist"]) == reales.norm(artista)]
             if c := reales.elegir_de_biblioteca(suyas, claves, self.azar, [], set(gustan)):
@@ -502,7 +505,7 @@ class Productor:
             if n and n not in evitar and not reales.VARIOS.fullmatch(c["artist"].strip()) and c["sha"] not in recientes \
                     and reales.MIN_S * 1000 <= c["duration_ms"] <= reales.MAX_S * 1000:
                 por.setdefault(n, []).append(c)
-        aptos = [v for v in por.values() if len(v) >= 3]
+        aptos = [v for v in por.values() if len({reales.misma(c["artist"], c["title"]) for c in v}) >= 3]
         if not aptos:
             return None
         favoritos = {reales.norm(x) for x in gustan.values()}

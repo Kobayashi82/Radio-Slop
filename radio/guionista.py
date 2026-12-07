@@ -517,9 +517,17 @@ def dirigir(turnos: list[dict], direccion: list[dict], azar: random.Random, suav
     return [x for t in salida for x in trocear(t, azar, suave)]
 
 
+ABREVIATURA = re.compile(r"(?:^|\s)(?:mr|mrs|ms|dr|st|sr|sra|srta|jr|vs|prof|mt|ft|no|nº|[A-Z])\.$", re.I)
+
+
 def trocear(t: dict, azar: random.Random, suave: bool = False) -> list[dict]:
     """Un turno largo cambia de ánimo cada dos frases: dicho entero del mismo modo suena leído."""
-    frases = [f for f in re.split(r"(?<=[.!?…])\s+(?=[A-ZÁÉÍÓÚÑ¿¡«\"'])", t["texto"]) if f]
+    frases: list[str] = []
+    for f in re.split(r"(?<=[.!?…])\s+(?=[A-ZÁÉÍÓÚÑ¿¡«\"'])", t["texto"]):
+        if frases and ABREVIATURA.search(frases[-1]):  # "Ms. Dynamite", "J. K. Rowling": no es el final de una frase
+            frases[-1] += " " + f
+        elif f:
+            frases.append(f)
     grupos = [" ".join(frases[i:i + 2]) for i in range(0, len(frases), 2)]
     if len(grupos) > 1 and len(grupos[-1].split()) < 4:
         grupos[-2:] = [" ".join(grupos[-2:])]

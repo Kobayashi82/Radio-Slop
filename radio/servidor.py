@@ -60,7 +60,7 @@ def crear(cfg: Config) -> FastAPI:
     todas = {x.idioma: Emisora(x) for x in cfg.emisoras()}
 
     def de(l: str) -> Emisora:
-        return todas.get(l) or todas["en"]
+        return todas.get(l) or todas.get("mix") or todas["en"]  # sin elegir, Mix
 
     @asynccontextmanager
     async def vida(_app):
@@ -75,12 +75,12 @@ def crear(cfg: Config) -> FastAPI:
     app = FastAPI(title="Radio Slop", lifespan=vida, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.emisoras = todas
 
-    def emitir(c: str, formato: str, l: str):
+    def emitir(c: str, formato: str, l: str, desde: float | None = None, absoluto: bool = False):
         c, emisor = c[:40], de(l).emisor
 
         async def flujo():
             # Se entra al empezar a enviar: si el cliente se va antes, no queda un oyente fantasma.
-            cola = emisor.entrar(c, formato)
+            cola = emisor.entrar(c, formato, desde)
             if cola is None:
                 return
             base, numero = None, 0
@@ -95,9 +95,9 @@ def crear(cfg: Config) -> FastAPI:
                             for numero, cab in enumerate(emisor.canales["opus"].cabeceras):
                                 yield ogg.rehacer(cab, numero, 0)
                     if formato == "opus":
-                        # Para cada oyente, su emisión empieza en el segundo cero.
+                        # Para cada oyente, su emisión empieza en el segundo cero; la app pide el instante real, para empalmar.
                         numero += 1
-                        datos = ogg.rehacer(datos, numero, round((fin - base) * audio.SR))
+                        datos = ogg.rehacer(datos, numero, round((fin if absoluto else fin - base) * audio.SR))
                     yield datos
             finally:
                 emisor.salir(cola)
@@ -112,8 +112,8 @@ def crear(cfg: Config) -> FastAPI:
         return emitir(c, "mp3", l)
 
     @app.get("/stream.opus")
-    async def stream_opus(c: str = "", l: str = ""):
-        return emitir(c, "opus", l)
+    async def stream_opus(c: str = "", l: str = "", desde: float | None = None, abs: int = 0):
+        return emitir(c, "opus", l, desde, bool(abs))
 
     @app.get("/api/estado")
     def estado(c: str = "", l: str = ""):

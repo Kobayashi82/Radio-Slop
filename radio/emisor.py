@@ -58,7 +58,8 @@ class Canal:
 
     def __init__(self, formato: str, bitrate: int):
         self.formato, self.bitrate = formato, bitrate
-        self.reciente: collections.deque[tuple[float, float, bytes]] = collections.deque(maxlen=24)
+        # Un minuto y pico: quien vuelve tras un corte de red sigue donde lo dejó.
+        self.reciente: collections.deque[tuple[float, float, bytes]] = collections.deque(maxlen=300)
         self.cabeceras: list[bytes] = []
         self.cod, self.base = None, 0.0  # base: instante de la emisión en que arrancó este codificador
 
@@ -92,6 +93,8 @@ class Canal:
                 antes = fin
 
 
+COLCHON = 15  # segundos que recibe de golpe quien entra
+
 RUIDO = np.random.default_rng()
 
 class Emisor:
@@ -120,13 +123,20 @@ class Emisor:
     def oyentes(self) -> int:
         return len(self._oyentes)
 
-    def entrar(self, cliente: str = "", formato: str = "mp3") -> asyncio.Queue | None:
-        cola: asyncio.Queue = asyncio.Queue(maxsize=400)
+    def entrar(self, cliente: str = "", formato: str = "mp3", desde: float | None = None) -> asyncio.Queue | None:
+        """Quien entra recibe de golpe los últimos segundos, para tener colchón; quien vuelve (desde), lo que se perdió."""
+        cola: asyncio.Queue = asyncio.Queue(maxsize=800)
         with self._lock:
             if len(self._oyentes) >= self.cfg.max_oyentes:
                 return None
-            for t in self.canales[formato].reciente:
-                cola.put_nowait(t)
+            reciente = self.canales[formato].reciente
+            ultimo = reciente[-1][1] if reciente else 0.0
+            # Si no cuadra (el servidor se ha reiniciado), se entra como nuevo.
+            if desde is None or not reciente or desde > ultimo + 2:
+                desde = ultimo - COLCHON
+            for t in reciente:
+                if t[1] > desde:
+                    cola.put_nowait(t)
             cola.cliente, cola.formato = cliente, formato
             self._oyentes.add(cola)
             self._hay_oyentes.set()

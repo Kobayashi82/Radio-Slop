@@ -85,7 +85,7 @@ def test_web_publica(tmp_path, monkeypatch):
         assert c.post("/api/ajustes", json={"temas": ["space"], "sin_medios": [], "estilos": ["swing"], "propios": []}, headers={"x-forwarded-for": "8.8.8.8"}).status_code == 403
         casa = {"x-forwarded-for": "192.168.1.9"}
         assert c.post("/api/ajustes", json={"temas": [], "sin_medios": [], "estilos": ["swing"], "propios": []}, headers=casa).status_code == 400
-        r = c.post("/api/ajustes", json={"temas": ["space"], "sin_medios": ["PC Gamer"], "estilos": ["swing"], "propios": ["celtic folk, fiddle <b>", "x"],
+        r = c.post("/api/ajustes", params={"l": "en"}, json={"temas": ["space"], "sin_medios": ["PC Gamer"], "estilos": ["swing"], "propios": ["celtic folk, fiddle <b>", "x"],
                                          "mis_temas": ["Formula 1"], "mis_medios": ["https://a.com/rss", "javascript:alert(1)"]}, headers=casa).json()
         assert [x["id"] for x in r["temas"] if x["activo"]] == ["space"]
         assert [g["nombre"] for g in servidor.ajustes.estilos(Config(datos=tmp_path / "d"))] == ["swing", "celtic folk"]

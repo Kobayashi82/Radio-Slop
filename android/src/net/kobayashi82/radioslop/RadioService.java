@@ -31,6 +31,7 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.util.Locale;
 import java.util.UUID;
 
 /** Suena en segundo plano: notificación, pantalla de bloqueo, auriculares, llamadas y cambios de red. */
@@ -42,12 +43,11 @@ public class RadioService extends Service {
     static volatile String estado = "parada";
     static volatile String base = "";
     private static volatile Reproductor actual;
-    private static volatile double inicio = -1;
     private static volatile String idioma;
 
     /** Qué emisora se oye: la que se eligió en la web. */
     static String idioma(Context c) {
-        if (idioma == null) idioma = c.getSharedPreferences("emisora", MODE_PRIVATE).getString("idioma", "en");
+        if (idioma == null) idioma = c.getSharedPreferences("emisora", MODE_PRIVATE).getString("idioma", "mix");
         return idioma;
     }
 
@@ -55,7 +55,6 @@ public class RadioService extends Service {
         if (l == null || !l.matches("[a-z]{2,3}") || l.equals(idioma(c))) return;
         idioma = l;
         c.getSharedPreferences("emisora", MODE_PRIVATE).edit().putString("idioma", l).apply();
-        inicio = -1;
         Reproductor r = actual;
         if (quiero && r != null) r.para(); // el bucle vuelve a conectar, ya con la otra
     }
@@ -72,11 +71,12 @@ public class RadioService extends Service {
     private boolean porLlamada;
     private volatile Thread bucle;
     private volatile String titulo = "Radio Slop";
+    private volatile boolean eligeOtra = true; // casa o pública: se vuelve a mirar al cambiar de red o si falla
 
     /** Instante de la emisión que se oye, o -1. */
     static double instante() {
         Reproductor r = actual;
-        return r == null || inicio < 0 ? -1 : inicio + r.sonado();
+        return r == null ? -1 : r.instante();
     }
 
     static boolean quiere() {
@@ -120,6 +120,7 @@ public class RadioService extends Service {
             @Override public void onAvailable(Network n) {
                 // Ha cambiado de red: si se podía ir por otro camino, se va.
                 if (ultima != null && !n.equals(ultima)) hilo.postDelayed(RadioService.this::otroCamino, 1500);
+                else { Reproductor r = actual; if (r != null) r.despierta(); } // vuelve la red: a reintentar ya
                 ultima = n;
             }
         };
@@ -146,8 +147,9 @@ public class RadioService extends Service {
     }
 
     private void otroCamino() {
+        eligeOtra = true;
         Reproductor r = actual;
-        if (quiero && r != null) r.para(); // el bucle vuelve a elegir
+        if (quiero && r != null) r.reconecta(); // sigue por la red nueva donde lo dejó
     }
 
     private synchronized void empezar() {
@@ -215,19 +217,18 @@ public class RadioService extends Service {
         while (quiero && bucle == yo) {
             try {
                 pinta(fallos == 0 ? "conectando" : "cortada");
-                String b = red.elegir();
-                base = b;
-                String cliente = "app" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
                 final String l = idioma(this);
-                HttpURLConnection c = red.abre(b, "/stream.opus?c=" + cliente + "&l=" + l, 12000);
-                Reproductor r = new Reproductor(c);
-                inicio = -1;
+                eligeOtra = true;
+                Reproductor r = new Reproductor(desde -> conecta(l, desde));
                 actual = r;
                 if (!quiero || bucle != yo) { r.para(); break; }
-                final String bb = b, cc = cliente;
-                r.suena(() -> {
-                    pinta("sonando");
-                    new Thread(() -> reloj(r, bb, cc, l)).start();
+                r.suena(new Reproductor.Aviso() {
+                    @Override public void empieza() {
+                        pinta("sonando");
+                        new Thread(() -> reloj(r, l)).start();
+                    }
+                    @Override public void corte() { pinta("cortada"); }
+                    @Override public void vuelve() { pinta("sonando"); }
                 });
                 fallos = 0;
             } catch (Red.HayQueEntrar e) {
@@ -246,16 +247,36 @@ public class RadioService extends Service {
                 break;
             }
         }
-        if (bucle == yo || bucle == null) { actual = null; inicio = -1; }
+        if (bucle == yo || bucle == null) actual = null;
     }
 
-    /** En qué instante de la emisión empezó esta conexión. */
-    private void reloj(Reproductor r, String b, String cliente, String l) {
+    /** Abre el directo; tras un corte, pide seguir desde el instante en que se quedó. */
+    private HttpURLConnection conecta(String l, double desde) throws IOException {
+        String b = base;
+        if (eligeOtra || b.isEmpty()) {
+            b = red.elegir();
+            base = b;
+            eligeOtra = false;
+        }
+        String cliente = "app" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        String ruta = "/stream.opus?c=" + cliente + "&l=" + l + "&abs=1" + (desde > 0 ? String.format(Locale.ROOT, "&desde=%.3f", desde) : "");
+        try {
+            // El directo trae algo cada 200 ms: 6 s callado es que la conexión ha muerto.
+            return red.abre(b, ruta, 6000);
+        } catch (Red.HayQueEntrar e) {
+            throw e;
+        } catch (IOException e) {
+            eligeOtra = true;
+            throw e;
+        }
+    }
+
+    /** El título de lo que suena, en cuanto empieza. */
+    private void reloj(Reproductor r, String l) {
         for (int i = 0; i < 6 && actual == r; i++) {
             try {
-                JSONObject e = new JSONObject(red.pide(b, "/api/estado?c=" + cliente + "&l=" + l));
-                if (!e.isNull("base")) { if (actual == r) inicio = e.getDouble("base"); titula(e); return; }
-                Thread.sleep(700);
+                titula(new JSONObject(red.pide(base, "/api/estado?l=" + l)));
+                return;
             } catch (Exception x) {
                 try { Thread.sleep(1000); } catch (InterruptedException y) { return; }
             }

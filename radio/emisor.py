@@ -16,6 +16,9 @@ from .config import Config
 
 log = logging.getLogger("radio.emisor")
 BLOQUE = audio.SR // 10
+# Mientras la voz habla sobre el principio de una canción, la música va baja; sube cuando la voz ha terminado.
+BAJO = 0.2  # unos -14 dB
+SUBIDA = int(audio.SR * 0.8)
 ADELANTO = 2.0  # segundos que la emisión va por delante, para que el navegador no vaya justo
 NUEVA, REPETIDA = -1, -2  # pistas cargadas que aún no han empezado a sonar
 # Segundos que se pisan el final de una pieza y el principio de la siguiente (negativo: pausa).
@@ -33,7 +36,7 @@ class Pista:
         self.pieza, self.datos, self.emision, self.pos = pieza, datos, emision, desde
         self.recorte = recorte  # segundos de silencio quitados por delante
         self.fundido = 0  # muestras de la cola que se desvanecen
-        self.entrada = 0  # muestras del principio que suben de volumen, por debajo de una voz
+        self.entrada = 0  # muestras del principio que van bajas, por debajo de una voz; luego suben en SUBIDA
 
     @property
     def quedan(self) -> int:
@@ -44,9 +47,9 @@ class Pista:
         if self.fundido and len(trozo):
             resto = len(self.datos) - np.arange(self.pos, self.pos + len(trozo))
             trozo *= np.clip(resto / self.fundido, 0, 1).astype(np.float32)[:, None]
-        if self.pos < self.entrada and len(trozo):
-            x = np.arange(self.pos, self.pos + len(trozo)) / self.entrada
-            trozo *= np.clip(0.25 + 0.75 * x, 0, 1).astype(np.float32)[:, None]
+        if self.entrada and self.pos < self.entrada + SUBIDA and len(trozo):
+            x = (np.arange(self.pos, self.pos + len(trozo)) - self.entrada) / SUBIDA
+            trozo *= np.clip(BAJO + (1 - BAJO) * x, BAJO, 1).astype(np.float32)[:, None]
         self.pos += len(trozo)
         if len(trozo) < n:
             trozo = np.concatenate([trozo, np.zeros((n - len(trozo), 2), np.float32)])

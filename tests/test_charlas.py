@@ -40,3 +40,13 @@ def test_preguntas_cortas_repetidas_y_ecos():
     assert any(m == "repite al otro" for _, m in d)
     d = guionista.defectos(_t("Yeah.", "Yeah.", "The cat owns the house?", "The cat has always owned the house."), "", en)
     assert not any(m in ("turno repetido", "repite al otro") for _, m in d)
+
+
+def test_ping_pong_de_frases_sueltas():
+    d = guionista.defectos(_t("It blinks.", "That's an indicator light.", "And if you don't?", "Then it beeps louder.",
+                              "It's trying to talk to you.", "It's a safety feature.", "I'm going to turn it off.", "It's going to hate you."), "", en)
+    motivos = " ".join(m for _, m in d)
+    assert "ping-pong" in motivos and "solo corrigen" in motivos
+    for _, muestra in en.MUESTRAS:
+        t = [{"voz": x.split(": ")[0].lower(), "texto": x.split(": ", 1)[1]} for x in muestra.splitlines()]
+        assert not any(m.startswith(("ping-pong", "réplicas", "cadena")) for _, m in guionista.defectos(t, "", en))

@@ -167,6 +167,8 @@ DE_MUESTRAS = re.compile(r"\b(neveras?|yogur\w*|cepillo|hilo dental|cinta|inicia
 # Fórmulas que el modelo mete en todas las charlas: alguna vez pasa, pero cuentan en contra.
 FORMULAS = re.compile(r"\beso no es (?:un |una |el |la )?[\w ]{1,30}[.,] eso es\b|\bespera,? espera\b|\bno,? no,? no\b|\bexacto\b", re.I)
 # Una cadena de «Estás haciendo X» / «Que no»: tres turnos así ya es un tic.
+LARGOS = 0  # en español aún no se pide la charla con turnos largos
+RECOLOCA = re.compile(r"^(?:no[,.]? )?(?:eso|esto) (?:es|no es) ", re.I)
 ACUSA = re.compile(r"^(?:te )?estás \w+(?:ando|iendo)\b", re.I)
 # El tono elegido en la web (Ajustes > Tono): se añade a cada encargo. En el normal, nada.
 _LIMITES = ("Límites, siempre: nada sexual sobre personas reales con nombre; nada con menores; nada de odio contra colectivos; nunca burlarse "

@@ -107,6 +107,11 @@ def defectos(turnos: list[dict], material: str, idi=en) -> list[tuple[int, str]]
         d.append((x, "relleno"))
     if sum(bool(idi.ACUSA.match(t["texto"])) for t in turnos) >= 3:
         d.append((4, "cadena de «estás haciendo»"))
+    # Un ping-pong de frases sueltas, cada una contestando a la anterior, cansa aunque cada réplica tenga gracia.
+    if len(turnos) >= 6 and sum(n >= 25 for n in largos) < getattr(idi, "LARGOS", 0):
+        d.append((4, "ping-pong: casi ningún turno largo"))
+    if (x := sum(bool(idi.RECOLOCA.match(t["texto"])) and len(t["texto"].split()) < 9 for t in turnos)) >= 2:
+        d.append((2 * (x - 1), "réplicas que solo corrigen"))
     textos = [t["texto"].lower().strip(" .!?") for t in turnos if len(t["texto"].split()) >= 3]
     if rep := len(textos) - len(set(textos)):
         d.append((6 * rep, "turno repetido"))
@@ -301,6 +306,9 @@ def nota(m: Modelo, dialogo: str) -> int:
     return sum(min(10, max(0, v)) for v in r.values())
 
 
+LARGA = 14  # turnos; más, y se acorta
+
+
 def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, versiones: int = VERSIONES, libre: bool = False) -> list[dict]:
     """El mejor de varios: [{voz, texto}]."""
     material = f"{tema} {hechos}"
@@ -320,16 +328,16 @@ def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, v
             continue
         # Si se enrolla (suele escribir de 13 a 23 turnos), se acorta por el medio, que el remate está al final. Si no
         # sale, se corta en una réplica que no quede colgando; pero así pierde el remate: cuenta en contra.
-        if len(turnos) > 16:
+        if len(turnos) > LARGA:
             turnos = acortar(m, turnos)
-        cortada = len(turnos) > 16
+        cortada = len(turnos) > LARGA
         if cortada:
-            fin = next((k for k in range(15, 9, -1) if not turnos[k]["texto"].endswith(("?", "...", ","))), 15)
+            fin = next((k for k in range(LARGA - 1, 7, -1) if not turnos[k]["texto"].endswith(("?", "...", ","))), LARGA - 1)
             turnos = turnos[:fin + 1]
         d = defectos(turnos, material, m.i) + ([(5, "cortada: sin su final")] if cortada else [])
         if libre:  # sin fuente: puede nombrar lo que todo el mundo conoce
             d = [x for x in d if not x[1].startswith(("nombres", "palabras raras"))]
-        if not 8 <= len(turnos) <= 16 or len({t["voz"] for t in turnos}) < 2:
+        if not 7 <= len(turnos) <= LARGA or len({t["voz"] for t in turnos}) < 2:
             d.append((10, f"{len(turnos)} turnos"))
         if copias & {t["texto"].lower() for t in turnos}:
             d.append((10, "copia el ejemplo"))
@@ -352,14 +360,14 @@ def dialogo(m: Modelo, tema: str, hechos: str, giro: str, azar: random.Random, v
 
 
 def acortar(m: Modelo, turnos: list[dict]) -> list[dict]:
-    """La misma charla en 14 turnos como mucho, quitando del medio lo que se repite o no avanza; el final, intacto."""
+    """La misma charla en 12 turnos como mucho, quitando del medio lo que se repite o no avanza; el final, intacto."""
     for _ in range(2):
         try:
             x = leer(m.texto(*m.i.acortar(pintar(turnos)), maximo=700, temperatura=0.3), m.i)
         except ValueError:
             continue
         mismo_final = [(t["voz"], t["texto"]) for t in x[-2:]] == [(t["voz"], t["texto"]) for t in turnos[-2:]]
-        if 8 <= len(x) <= 16 and mismo_final and x[0]["texto"] == turnos[0]["texto"]:
+        if 7 <= len(x) <= LARGA and mismo_final and x[0]["texto"] == turnos[0]["texto"]:
             log.info("charla acortada: %d -> %d turnos", len(turnos), len(x))
             return x
     return turnos

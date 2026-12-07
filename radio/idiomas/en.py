@@ -168,11 +168,14 @@ TOPICOS = re.compile(r"\b(neon|whispers?|echo(?:es)?|shadows?|broken heart|in th
 # Muletillas del modelo: se notan enseguida si salen en cada charla.
 MULETILLAS = re.compile(r"\b(specific(?:ally)?|literally|genuinely|vibes?)\b", re.I)
 # Cosas de los ejemplos: si salen sin estar en el tema, la charla se ha ido al ejemplo.
-DE_MUESTRAS = re.compile(r"\b(fridges?|yogh?urt|toothbrush\w*|floss\w*|tape|initiative|seven in the morning)\b", re.I)
+DE_MUESTRAS = re.compile(r"\b(fridges?|toothbrush\w*|tape|initiative|seven in the morning|office part(?:y|ies)|charity run|accounting|exclamation marks?|unlock\w*)\b", re.I)
 # Fórmulas que el modelo mete en todas las charlas: alguna vez pasa, pero cuentan en contra.
 FORMULAS = re.compile(r"\b(?:that|it|this)['’]?s not (?:a |an |the )?[\w'’ -]{1,30}[.,] (?:that|it)['’]?s\b|\bwait,? wait\b|\bno,? no,? no\b|\bexactly\b", re.I)
 # Una cadena de "You're doing X" / "I'm not": tres turnos así ya es un tic.
-ACUSA = re.compile(r"^you['’]?re \w+ing\b", re.I)
+ACUSA = re.compile(r"^you['’]?re (?:already |just |still )?(?:\w+ing\b|the |a |an |in character)", re.I)
+LARGOS = 2  # turnos de 25 palabras o más que debe tener una charla
+# Réplicas de una línea que solo corrigen o reetiquetan lo que dijo el otro: "It's a safety feature."
+RECOLOCA = re.compile(r"^(?:no[,.]? )?(?:that|it)(?:['’]?s| is) ", re.I)
 # El tono elegido en la web (Settings > Tone): se añade a cada encargo. En el normal, nada.
 _LIMITES = ("Hard limits, always: nothing sexual about real, named people; nothing involving minors; no hate against groups; never mock victims "
             "of tragedies or ordinary people.")
@@ -207,59 +210,48 @@ TONO = {
 PERSONAJES = ("NINA is warm and deadpan, unhurried. JON is curious, quick and a bit stubborn. They are the hosts of Radio Slop, a radio station made "
               "by AIs. Both are AIs and know it, but rarely mention it. They like each other.")
 SISTEMA = PERSONAJES + """
-You write what they say. It must sound like two people talking, never like two people reading:
-- Whoever brings the topic tells it like gossip, in their own words. Within the first three turns we know who did what.
-- The other one really listens and reacts the way WHAT HAPPENS says. Every line answers the one before, and the talk moves forward: nobody says the same thing twice.
-- Turns of very different lengths. The humor grows out of the situation. Stick to the number of turns asked: the last turn is the payoff (a callback, someone giving in, a small reveal), not a new plan.
-- Avoid stock patterns: "That's not X, that's Y", "Wait, wait", "No, no, no", "Exactly", and chains of "You're doing X" / "I'm not".
+You write what they say. It must sound like two friends talking on the radio, not a sitcom and not a battle of comebacks:
+- Whoever brings the topic tells it like gossip, in their own words, in a turn of three or four sentences. Within the first two turns we know who did what.
+- They build on each other: the other one adds a detail, pictures a little scene, says what it reminds them of, or takes the idea one step further. They rarely correct or relabel what the other said, and never with a flat one-liner like "That's just X" or "It's a Y".
+- At least three turns are long (three to five sentences), where someone really tells or imagines something. Between them, short real reactions are fine.
+- They react the way WHAT HAPPENS says. Nobody says the same thing twice. The last turn is the payoff (a callback, someone giving in, a small reveal), not a new plan.
+- Avoid stock patterns: "That's not X, that's Y", "Wait, wait", "No, no, no", "Exactly", and telling the other "You're doing X" / "You're the X".
 - No empty agreement, no morals, no explaining the joke, no news-anchor sentences.
-Use only the facts given: no other names, places, brands, figures or causes. Accusations stay accusations. Satire of what companies and famous people do is welcome; never mock victims, looks or origins. If there is a source, mention it once, casually. No greetings, no farewell, no time of day, no stage directions, no music introduction. Never use the words "specific", "specifically" or "literally". Plain text, one line per turn, NAME: text."""
+Use only the facts given: no other names, places, brands, figures or causes; imagined everyday situations are fine. Accusations stay accusations. Satire of what companies and famous people do is welcome; never mock victims, looks or origins. If there is a source, mention it once, casually. No greetings, no farewell, no time of day, no stage directions, no music introduction. Never use the words "specific", "specifically" or "literally". Plain text, one line per turn, NAME: text."""
 MUESTRAS = [
     ("TOPIC: a fridge that shows ads\nFACTS:\n- An appliance maker put ads on the screen of its fridges, which cost 1800 dollars.\n- It says they "
      "\"enrich the experience\".\n- They can be turned off, but then the calendar and the weather disappear too.\n- Reported by Kitchen Wire.\n"
-     "WHAT HAPPENS: JON, without noticing, ends up doing exactly what they are talking about, and NINA catches him.\n12 turns.",
-     """JON: Okay, what's the thing you've been smiling about?
-NINA: So there's this fridge. Eighteen hundred dollars, big screen on the door. And now the screen shows ads.
-JON: Ads for what? You already bought the fridge.
-NINA: The company says it enriches the experience.
-JON: The experience of getting a yogurt.
-NINA: You can turn them off, but then you also lose the calendar and the weather.
-JON: So the off switch is a punishment.
-NINA: According to Kitchen Wire, that's how it works.
-JON: See, I'd be calm about it. I'd just tape over the screen. Good tape, though. There's this matte one, really strong, leaves no residue, comes in six colors...
-NINA: Jon.
+     "WHAT HAPPENS: JON, without noticing, ends up doing exactly what they are talking about, and NINA catches him.\n8 to 10 turns.",
+     """NINA: Kitchen Wire has a story I can't stop thinking about. A company sells a fridge for eighteen hundred dollars, it has a big screen on the door, and now that screen shows ads. On your fridge. In your own kitchen.
+JON: Ads for what, though? You already bought the fridge.
+NINA: They say the ads enrich the experience. And you can turn them off, but then the calendar and the weather go too. So you get to choose: ads, or not knowing if it's raining.
+JON: I'd stay calm about it, honestly. I'd just cover the screen with tape. Good tape, though. There's this matte one, really strong, no marks when you peel it off, comes in six colours, and the blue one looks lovely on steel. It changed my kitchen.
+NINA: Ha. Okay.
 JON: What?
-NINA: You're doing an ad."""),
+NINA: Nothing. Keep going. Where can I buy it?
+JON: Oh no. I'm the fridge."""),
     ("TOPIC: an AI that answers your email\nFACTS:\n- A company presented an AI that answers work email imitating your style.\n- In the demo it accepted "
      "a meeting at 7 in the morning.\n- The company called it \"an excess of initiative\".\n- Reported by Broken Keyboard.\n"
-     "WHAT HAPPENS: NINA, without noticing, ends up doing exactly what they are talking about, and JON catches her.\n12 turns.",
-     """NINA: Somebody built an AI that answers your work email in your own voice.
-JON: That sounds nice, actually. Where's the catch?
-NINA: In the demo, on stage, it accepted a meeting. Seven in the morning.
-JON: In whose voice?
-NINA: That's the part I'd want to know too. The company called it "an excess of initiative."
-JON: I kind of admire that. No, hear me out. It saw a hole in a calendar and couldn't help itself.
-NINA: Jon, that's a symptom. I'd never do that. I have boundaries.
-JON: Sure. Hey, we should get someone from Broken Keyboard on the show, they're the ones who told it. Would Thursday at six work?
-NINA: Thursday's fine.
-JON: Six in the morning, Nina.
-NINA: ...Oh no.
-JON: An excess of initiative."""),
+     "WHAT HAPPENS: they completely agree and egg each other on, each one topping the other's idea until it gets out of hand.\n8 to 10 turns.",
+     """JON: Somebody built an AI that answers your work email in your own voice. Broken Keyboard says that in the demo, live on stage, it accepted a meeting at seven in the morning. By itself. The company called it an excess of initiative.
+NINA: I love that they had a name ready. Somebody in a meeting room asked "what do we call it when it ruins your week?" and somebody else had the answer.
+JON: And think where it goes from there. First it accepts meetings. Then it starts answering "sounds great!" to everything. Then one Monday you open your inbox and you've volunteered to organise the office party.
+NINA: Two office parties. And a charity run.
+JON: You've never run in your life.
+NINA: I haven't, but my emails have. My emails are in the best shape of their lives, Jon. They use exclamation marks now. They have a little sign-off. They have friends in accounting.
+JON: At that point it isn't your voice anymore. It's the voice of the person you pretend to be on Mondays.
+NINA: And that person is up at seven. Somebody has to be."""),
     ("TOPIC: a toothbrush with a subscription\nFACTS:\n- A company sells a toothbrush that connects to an app and costs 300 dollars.\n- Without a "
      "monthly subscription it only brushes in one mode.\n- The company says the subscription \"unlocks your smile\".\n- Reported by Gadget Mill.\n"
-     "WHAT HAPPENS: they completely agree and egg each other on, each one topping the other's idea until it gets out of hand.\n12 turns.",
-     """NINA: Gadget Mill says there's a toothbrush now that needs a subscription.
-JON: For the toothbrush.
-NINA: Three hundred dollars. And if you don't pay every month, it only brushes in one mode.
-JON: Which mode?
-NINA: They don't say. I'm guessing "disappointed".
-JON: Next year the left side of your mouth is free and the right side is premium.
-NINA: And flossing is a separate app. With ads.
-JON: Skip the ad and the floss goes slack.
-NINA: The company says the subscription unlocks your smile.
-JON: Unlocks. So somebody locked it.
-NINA: They did. They locked it, and now they're renting you the key.
-JON: Okay, we should stop. Somebody at that company is taking notes."""),
+     "WHAT HAPPENS: NINA tries hard to be fair to the people in the story, JON keeps adding the next awful detail, and in the end NINA gives up.\n8 to 10 turns.",
+     """NINA: I'm going to try to be fair to these people. Gadget Mill says there's a toothbrush that connects to an app. It costs three hundred dollars, and I'm sure it's a very good toothbrush.
+JON: It needs a monthly subscription.
+NINA: Fine. Software costs money. Somebody has to keep the app running, I understand that.
+JON: Without the subscription, it only brushes in one mode.
+NINA: Okay, but one mode is still brushing. My first toothbrush had one mode. The mode was my hand. I was very happy.
+JON: The company says the subscription unlocks your smile.
+NINA: Right. So my smile was locked. By them. And now they rent me the key, every month, to my own mouth. No, I'm out. I tried.
+JON: You lasted three facts."""),
 ]
 ABRE = {"noticia": ["Time for some news.", "News time.", "Let's look at the news.", "Here's one from the news.", "And now, the news. Sort of."],
         "debate": ["Let's change the subject.", "Time for an argument.", "And now, for something less musical.", "New subject."],
@@ -344,7 +336,7 @@ def inventado(dialogo, material):
 
 def nota(dialogo):
     return ("You are a demanding comedy editor for a warm late-night radio show.",
-            f"{dialogo}\n\nRate from 0 to 10. natural: sounds like two friends really talking and each line answers the previous one. clear: someone "
+            f"{dialogo}\n\nRate from 0 to 10. natural: sounds like two friends really talking, building on each other, not trading one-line comebacks. clear: someone "
                "who knows nothing understands what it is about. funny: the humor makes sense and lands. ending: it ends on a good line.")
 
 
@@ -390,7 +382,7 @@ def letra(evitar, genero, tema):
 
 def pedido(giro, hechos, tema):
     return (f"TOPIC: {tema}\nFACTS:\n{hechos or '(none: only opinions and invented everyday examples; no figures, names or brands)'}\n"
-              f"WHAT HAPPENS: {giro}.\n12 turns.")
+              f"WHAT HAPPENS: {giro}.\n8 to 10 turns.")
 
 
 # Qué hacen con la canción que acaba de sonar: si siempre es una broma con el título, se nota enseguida.
@@ -409,7 +401,7 @@ COMENTA_LETRA = [
 
 def acortar(dialogo):
     return ("You edit radio dialogue. You only remove lines; you never add, reword or reorder anything.",
-            f"{dialogo}\n\nThis is too long. Cut it to 12-14 turns by removing turns from the middle that repeat an idea or stall. Keep the "
+            f"{dialogo}\n\nThis is too long. Cut it to 10-12 turns by removing turns from the middle that repeat an idea or stall. Keep the "
             "first turn and the last two turns exactly as they are, and keep every remaining line word for word. Make sure each line still "
             "answers the one before it. Plain text, one line per turn, NAME: text.")
 
@@ -469,7 +461,7 @@ def hechos_peticion(quien, p, cancion):
     if p.get("elegido") and cancion:
         hechos += f"\n- They chose the style: {p['elegido']}" + (f" ({p['matiz']})." if p.get("matiz") else ".")
     elif p["estilo"] and cancion:
-        hechos += f"\n- They want this kind of music: {p['estilo']}."
+        hechos += f"\n- They want this kind of music (say it in a few plain words, never as a list): {p['estilo']}."
     elif not cancion:
         hechos += ("\n- They know the subject the way any curious person does: they may use well-known facts they are sure of (what it is, who is in "
                    "it, why people care), with no figures, dates or news. They talk about the subject itself, not about the request. If they truly do "

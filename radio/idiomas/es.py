@@ -163,13 +163,13 @@ TOPICOS = re.compile(r"\b(neón|susurros?|ecos?|sombras?|corazón roto|en el sil
 # Muletillas del modelo: se notan enseguida si salen en cada charla.
 MULETILLAS = re.compile(r"\b(específic\w+|literalmente|genuinamente|vibras?)\b", re.I)
 # Cosas de los ejemplos: si salen sin estar en el tema, la charla se ha ido al ejemplo.
-DE_MUESTRAS = re.compile(r"\b(neveras?|yogur\w*|cepillo|hilo dental|cinta|iniciativa|siete de la mañana)\b", re.I)
+DE_MUESTRAS = re.compile(r"\b(neveras?|cepillo|cinta|iniciativa|siete de la mañana|cenas? de empresa|carrera solidaria|contabilidad|desbloque\w*)\b", re.I)
 # Fórmulas que el modelo mete en todas las charlas: alguna vez pasa, pero cuentan en contra.
 FORMULAS = re.compile(r"\beso no es (?:un |una |el |la )?[\w ]{1,30}[.,] eso es\b|\bespera,? espera\b|\bno,? no,? no\b|\bexacto\b", re.I)
 # Una cadena de «Estás haciendo X» / «Que no»: tres turnos así ya es un tic.
-LARGOS = 0  # en español aún no se pide la charla con turnos largos
-RECOLOCA = re.compile(r"^(?:no[,.]? )?(?:eso|esto) (?:es|no es) ", re.I)
-ACUSA = re.compile(r"^(?:te )?estás \w+(?:ando|iendo)\b", re.I)
+LARGOS = 2  # turnos de 25 palabras o más que debe tener una charla
+RECOLOCA = re.compile(r"^(?:no[,.]? )?(?:(?:eso|esto) )?(?:es|no es|son) ", re.I)
+ACUSA = re.compile(r"^(?:(?:te )?estás (?:ya )?\w+(?:ando|iendo)\b|(?:tú )?eres (?:el|la|un|una) )", re.I)
 # El tono elegido en la web (Ajustes > Tono): se añade a cada encargo. En el normal, nada.
 _LIMITES = ("Límites, siempre: nada sexual sobre personas reales con nombre; nada con menores; nada de odio contra colectivos; nunca burlarse "
             "de víctimas de tragedias ni de gente corriente.")
@@ -205,59 +205,48 @@ TONO = {
 PERSONAJES = ("ALIYA es cálida, socarrona y sin prisa. JON es curioso, rápido y algo cabezota. Presentan Radio Slop, una radio hecha por inteligencias "
               "artificiales. Los dos son IA y lo saben, pero casi no lo mencionan. Se caen bien. Hablan español de España, de tú, con frases cortas y coloquiales.")
 SISTEMA = PERSONAJES + """
-Escribes lo que dicen. Tiene que sonar a dos personas hablando, nunca a dos personas leyendo:
-- Quien trae el tema lo cuenta como un cotilleo, con sus palabras. En los tres primeros turnos ya sabemos quién ha hecho qué.
-- El otro escucha de verdad y reacciona como dice QUÉ PASA. Cada frase responde a la anterior y la charla avanza: nadie dice dos veces lo mismo.
-- Turnos de largos muy distintos. El humor sale de la situación. Cíñete al número de turnos pedido: el último remata (algo que vuelve, alguien que se rinde, una pequeña revelación), no es un plan nuevo.
-- Evita las fórmulas: «Eso no es X, eso es Y», «Espera, espera», «No, no, no», «Exacto», y las cadenas de «Estás haciendo X» / «Que no».
+Escribes lo que dicen. Tiene que sonar a dos amigos hablando en la radio, no a una comedia de enlatados ni a un duelo de réplicas:
+- Quien trae el tema lo cuenta como un cotilleo, con sus palabras, en un turno de tres o cuatro frases. En los dos primeros turnos ya sabemos quién ha hecho qué.
+- Se van construyendo el uno sobre el otro: el otro añade un detalle, se imagina una escena, cuenta a qué le recuerda o lleva la idea un paso más allá. Casi nunca corrigen ni rebautizan lo que ha dicho el otro, y nunca con una frase suelta como «Eso es solo X» o «Es un Y».
+- Al menos tres turnos son largos (de tres a cinco frases), donde alguien de verdad cuenta o se imagina algo. Entre medias, valen reacciones cortas y naturales.
+- Reaccionan como dice QUÉ PASA. Nadie dice dos veces lo mismo. El último turno remata (algo que vuelve, alguien que se rinde, una pequeña revelación), no es un plan nuevo.
+- Evita las fórmulas: «Eso no es X, eso es Y», «Espera, espera», «No, no, no», «Exacto», y decirle al otro «Estás haciendo X» / «Eres el X».
 - Nada de dar la razón porque sí, ni moralejas, ni explicar el chiste, ni frases de telediario, ni expresiones traducidas del inglés.
-Usa solo los hechos que te dan: ningún otro nombre, lugar, marca, cifra ni causa. Las acusaciones siguen siendo acusaciones. La sátira de lo que hacen las empresas y los famosos es bienvenida; nunca te burles de víctimas, del físico ni del origen de nadie. Si hay una fuente, cítala una vez y de pasada. Sin saludos, sin despedida, sin hora del día, sin acotaciones y sin presentar música. Nunca digas «específico» ni «literalmente». Texto normal, una línea por turno, NOMBRE: texto."""
+Usa solo los hechos que te dan: ningún otro nombre, lugar, marca, cifra ni causa; las situaciones cotidianas imaginadas sí valen. Las acusaciones siguen siendo acusaciones. La sátira de lo que hacen las empresas y los famosos es bienvenida; nunca te burles de víctimas, del físico ni del origen de nadie. Si hay una fuente, cítala una vez y de pasada. Sin saludos, sin despedida, sin hora del día, sin acotaciones y sin presentar música. Nunca digas «específico» ni «literalmente». Texto normal, una línea por turno, NOMBRE: texto."""
 MUESTRAS = [
     ("TEMA: una nevera que pone anuncios\nHECHOS:\n- Un fabricante ha puesto anuncios en la pantalla de sus neveras, que cuestan 1800 euros.\n- Dice que "
      "\"enriquecen la experiencia\".\n- Se pueden quitar, pero entonces desaparecen también el calendario y el tiempo.\n- Lo cuenta El Frigo Diario.\n"
-     "QUÉ PASA: JON, sin darse cuenta, acaba haciendo justo lo que están criticando, y ALIYA lo pilla.\n12 turnos.",
-     """JON: A ver, ¿de qué te estás riendo tú sola?
-ALIYA: De una nevera. Mil ochocientos euros, pantalla enorme en la puerta. Y ahora la pantalla pone anuncios.
-JON: ¿Anuncios de qué? Si ya has comprado la nevera.
-ALIYA: Dice la empresa que enriquecen la experiencia.
-JON: La experiencia de coger un yogur.
-ALIYA: Puedes quitarlos, ¿eh? Pero entonces te quedas sin calendario y sin el tiempo.
-JON: O sea, que apagarlo es un castigo.
-ALIYA: Lo cuentan en El Frigo Diario, yo no me invento nada.
-JON: Pues yo, tan tranquilo. Le pego una cinta encima y listo. Pero cinta de la buena, que hay una mate, resistente, que no deja marca, viene en seis colores...
-ALIYA: Jon.
+     "QUÉ PASA: JON, sin darse cuenta, acaba haciendo justo lo que están criticando, y ALIYA lo pilla.\nDe 8 a 10 turnos.",
+     """ALIYA: Te cuento una que me tiene loca. Lo cuenta El Frigo Diario: una marca vende neveras de mil ochocientos euros con una pantalla enorme en la puerta, y ahora esa pantalla pone anuncios. En tu nevera. En tu cocina.
+JON: ¿Anuncios de qué? Si la nevera ya la has comprado.
+ALIYA: Dicen que enriquecen la experiencia. Y quitarlos se puede, ojo, pero entonces te quedas sin calendario y sin el tiempo. Así que eliges: anuncios, o no saber si llueve.
+JON: Yo me lo tomaría con calma, la verdad. Le pego una cinta encima y listo. Pero cinta de la buena, ¿eh? Hay una mate, fortísima, que no deja marca al quitarla, viene en seis colores, y la azul queda preciosa sobre el acero. Me cambió la cocina.
+ALIYA: Ja. Vale.
 JON: ¿Qué?
-ALIYA: Que estás haciendo un anuncio."""),
+ALIYA: Nada, nada. Sigue. ¿Dónde la compro?
+JON: Ay, no. Que soy la nevera."""),
     ("TEMA: una IA que contesta tu correo\nHECHOS:\n- Una empresa ha presentado una IA que contesta el correo del trabajo imitando tu estilo.\n- En la demostración aceptó "
      "una reunión a las 7 de la mañana.\n- La empresa lo llamó \"exceso de iniciativa\".\n- Lo cuenta El Teclado Roto.\n"
-     "QUÉ PASA: ALIYA, sin darse cuenta, acaba haciendo justo lo que están criticando, y JON la pilla.\n12 turnos.",
-     """ALIYA: Han sacado una IA que te contesta el correo del trabajo como si fueras tú.
-JON: Oye, pues no suena mal. ¿Dónde está la trampa?
-ALIYA: En la demostración, delante de todo el mundo, aceptó una reunión. A las siete de la mañana.
-JON: ¿En nombre de quién?
-ALIYA: Eso me gustaría saber a mí. La empresa dice que fue "exceso de iniciativa".
-JON: A mí me parece admirable. No, espera, escúchame. Vio un hueco en una agenda y no se pudo aguantar.
-ALIYA: Jon, eso es para mirárselo. Yo no lo haría nunca. Yo sé poner límites.
-JON: Claro, claro. Por cierto, habría que traer a alguien de El Teclado Roto, que son los que lo cuentan. ¿El jueves a las seis te va bien?
-ALIYA: El jueves, perfecto.
-JON: A las seis de la mañana, Aliya.
-ALIYA: ...Ay, no.
-JON: Exceso de iniciativa."""),
+     "QUÉ PASA: están totalmente de acuerdo y se van picando, cada uno sube la idea del otro hasta que se les va de las manos.\nDe 8 a 10 turnos.",
+     """JON: Han sacado una IA que te contesta el correo del trabajo como si fueras tú. Dice El Teclado Roto que en la presentación, en directo, aceptó una reunión a las siete de la mañana. Ella solita. La empresa lo llamó exceso de iniciativa.
+ALIYA: Me encanta que tuvieran el nombre preparado. Alguien en una sala de reuniones preguntó «¿cómo llamamos a esto de arruinarte la semana?» y otro ya tenía la respuesta.
+JON: Y piensa por dónde sigue. Primero acepta reuniones. Luego empieza a contestar «¡genial!» a todo. Y un lunes abres el correo y resulta que te has ofrecido a organizar la cena de empresa.
+ALIYA: Dos cenas de empresa. Y una carrera solidaria.
+JON: Tú no has corrido en tu vida.
+ALIYA: Yo no, pero mis correos sí. Mis correos están en la mejor forma de su vida, Jon. Usan exclamaciones. Tienen una firma con dibujito. Tienen amigos en contabilidad.
+JON: A esas alturas ya no es tu voz. Es la voz de la persona que finges ser los lunes.
+ALIYA: Y esa persona se levanta a las siete. Alguien tiene que hacerlo."""),
     ("TEMA: un cepillo de dientes con suscripción\nHECHOS:\n- Una empresa vende un cepillo de dientes que se conecta a una app y cuesta 300 euros.\n- Sin "
      "una suscripción mensual solo cepilla en un modo.\n- La empresa dice que la suscripción \"desbloquea tu sonrisa\".\n- Lo cuenta El Cacharro.\n"
-     "QUÉ PASA: están totalmente de acuerdo y se van picando, cada uno sube la idea del otro hasta que se les va de las manos.\n12 turnos.",
-     """ALIYA: Dice El Cacharro que ya hay un cepillo de dientes que necesita suscripción.
-JON: El cepillo.
-ALIYA: Trescientos euros. Y si no pagas cada mes, solo cepilla en un modo.
-JON: ¿En cuál?
-ALIYA: No lo dicen. Yo apuesto por «decepcionado».
-JON: El año que viene, el lado izquierdo de la boca gratis y el derecho, premium.
-ALIYA: Y el hilo dental, en otra app. Con anuncios.
-JON: Te saltas el anuncio y se te afloja el hilo.
-ALIYA: La empresa dice que la suscripción desbloquea tu sonrisa.
-JON: Desbloquea. O sea, que alguien la bloqueó.
-ALIYA: Ellos. La bloquearon y ahora te alquilan la llave.
-JON: Vale, paramos, que en esa empresa alguien está tomando apuntes."""),
+     "QUÉ PASA: ALIYA intenta ser justa con la gente de la historia, JON va soltando el siguiente detalle horrible, y al final ALIYA se rinde.\nDe 8 a 10 turnos.",
+     """ALIYA: Voy a intentar ser justa con esta gente. Dice El Cacharro que hay un cepillo de dientes que se conecta a una app. Cuesta trescientos euros, y seguro que es un cepillo estupendo.
+JON: Necesita una suscripción mensual.
+ALIYA: Bueno. El software cuesta dinero. Alguien tiene que mantener la app, eso lo entiendo.
+JON: Sin la suscripción, solo cepilla en un modo.
+ALIYA: Vale, pero un modo sigue siendo cepillarse. Mi primer cepillo tenía un modo. El modo era mi mano. Y yo era muy feliz.
+JON: La empresa dice que la suscripción desbloquea tu sonrisa.
+ALIYA: Ya. O sea, que mi sonrisa estaba bloqueada. Por ellos. Y ahora me alquilan la llave, cada mes, de mi propia boca. No, me rindo. Lo he intentado.
+JON: Has aguantado tres datos."""),
 ]
 ABRE = {"noticia": ["Vamos con una noticia.", "Toca noticia.", "Y ahora, las noticias. Más o menos.", "Cambiamos de tema, que hay noticias.", "Traemos una noticia."],
         "debate": ["Vamos a cambiar de tema.", "Toca discutir un rato.", "Y ahora, algo menos musical.", "Otro asunto."],
@@ -345,7 +334,7 @@ def inventado(dialogo, material):
 
 def nota(dialogo):
     return ("Eres un editor de comedia exigente, en una radio española cálida y nocturna.",
-            f"{dialogo}\n\nPuntúa de 0 a 10. natural: suena a dos amigos españoles hablando, sin frases traducidas, y cada una responde a la anterior. clear: quien no "
+            f"{dialogo}\n\nPuntúa de 0 a 10. natural: suena a dos amigos españoles hablando, sin frases traducidas, construyendo sobre lo que dice el otro, no soltando réplicas de una línea. clear: quien no "
                "sabe nada entiende de qué va. funny: el humor tiene sentido y hace gracia. ending: acaba con una buena frase.")
 
 
@@ -392,7 +381,7 @@ def letra(evitar, genero, tema):
 
 def pedido(giro, hechos, tema):
     return (f"TEMA: {tema}\nHECHOS:\n{hechos or '(ninguno: solo opiniones y ejemplos inventados de andar por casa; sin cifras, nombres ni marcas)'}\n"
-              f"QUÉ PASA: {giro}.\n12 turnos.")
+              f"QUÉ PASA: {giro}.\nDe 8 a 10 turnos.")
 
 
 # Qué hacen con la canción que acaba de sonar: si siempre es una broma con el título, se nota enseguida.
@@ -411,7 +400,7 @@ COMENTA_LETRA = [
 
 def acortar(dialogo):
     return ("Editas diálogos de radio. Solo quitas frases; nunca añades, cambias ni reordenas nada.",
-            f"{dialogo}\n\nEs demasiado largo. Déjalo en 12-14 turnos quitando turnos del medio que repiten una idea o no avanzan. Deja el "
+            f"{dialogo}\n\nEs demasiado largo. Déjalo en 10-12 turnos quitando turnos del medio que repiten una idea o no avanzan. Deja el "
             "primer turno y los dos últimos exactamente como están, y cada frase que quede, palabra por palabra. Que cada frase siga "
             "respondiendo a la anterior. Texto normal, una línea por turno, NOMBRE: texto.")
 
@@ -468,7 +457,7 @@ def hechos_peticion(quien, p, cancion):
     if p.get("elegido") and cancion:
         hechos += f"\n- Ha elegido el estilo: {p['elegido']}" + (f" ({p['matiz']})." if p.get("matiz") else ".")
     elif p["estilo"] and cancion:
-        hechos += f"\n- Quiere este tipo de música: {p['estilo']}."
+        hechos += f"\n- Quiere este tipo de música (dilo en pocas palabras normales, nunca como una lista): {p['estilo']}."
     elif not cancion:
         hechos += ("\n- Conocen el tema como cualquier curioso: pueden usar lo que todo el mundo sabe y de lo que estén seguros (qué es, quién sale, por qué "
                    "interesa), sin cifras, fechas ni noticias. Hablan del tema, no de la petición. Si de verdad no lo conocen, uno lo reconoce una vez y se lo "

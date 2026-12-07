@@ -109,7 +109,7 @@ def defectos(turnos: list[dict], material: str, idi=en) -> list[tuple[int, str]]
         d.append((4, "cadena de «estás haciendo»"))
     # Un ping-pong de frases sueltas, cada una contestando a la anterior, cansa aunque cada réplica tenga gracia.
     if len(turnos) >= 6 and sum(n >= 25 for n in largos) < getattr(idi, "LARGOS", 0):
-        d.append((4, "ping-pong: casi ningún turno largo"))
+        d.append((6, "ping-pong: casi ningún turno largo"))
     if (x := sum(bool(idi.RECOLOCA.match(t["texto"])) and len(t["texto"].split()) < 9 for t in turnos)) >= 2:
         d.append((2 * (x - 1), "réplicas que solo corrigen"))
     textos = [t["texto"].lower().strip(" .!?") for t in turnos if len(t["texto"].split()) >= 3]

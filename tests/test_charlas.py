@@ -50,3 +50,13 @@ def test_ping_pong_de_frases_sueltas():
     for _, muestra in en.MUESTRAS:
         t = [{"voz": x.split(": ")[0].lower(), "texto": x.split(": ", 1)[1]} for x in muestra.splitlines()]
         assert not any(m.startswith(("ping-pong", "réplicas", "cadena")) for _, m in guionista.defectos(t, "", en))
+
+
+def test_en_espanol_tambien():
+    d = guionista.defectos(_t("Parpadea.", "Es un piloto.", "¿Y si no lo abres?", "Pues pita más fuerte.", "Te está hablando.",
+                              "Eso es una medida de seguridad.", "Lo voy a apagar.", "Eres la niña."), "", es)
+    motivos = " ".join(m for _, m in d)
+    assert "ping-pong" in motivos and "solo corrigen" in motivos
+    for _, muestra in es.MUESTRAS:
+        t = [{"voz": x.split(": ")[0].lower(), "texto": x.split(": ", 1)[1]} for x in muestra.splitlines()]
+        assert not any(m.startswith(("ping-pong", "réplicas", "cadena")) for _, m in guionista.defectos(t, "", es))

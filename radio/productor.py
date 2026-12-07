@@ -829,7 +829,8 @@ class Productor:
             g, nota = b["guion"], b["plan"]["noticia"]
             subs = lambda f: json.loads(f.read_text(encoding="utf-8")).get("subtitulos", [])  # noqa: E731
             fuentes = [{"medio": nota["medio"], "titulo": nota["titulo"], "url": nota["url"]}] if nota else []
-            caduca = nota["fecha"] + 60 * 3600 if nota and not b["plan"].get("peticion") else None
+            # Las charlas no dicen "hoy" ni "ayer": una noticia de dos o tres días sigue valiendo.
+            caduca = nota["fecha"] + 4 * 24 * 3600 if nota and not b["plan"].get("peticion") else None
             dur, gan = g["charla_medida"]
             voces = list(dict.fromkeys(t["voz"] for t in g["turnos"]))
             nombres = [v.title() for v in voces]

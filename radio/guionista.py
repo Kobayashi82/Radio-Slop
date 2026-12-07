@@ -107,7 +107,7 @@ def defectos(turnos: list[dict], material: str, idi=en) -> list[tuple[int, str]]
         d.append((x, "relleno"))
     if sum(bool(idi.ACUSA.match(t["texto"])) for t in turnos) >= 3:
         d.append((4, "cadena de «estás haciendo»"))
-    textos = [t["texto"].lower().strip(" .!?") for t in turnos if len(t["texto"].split()) > 3]
+    textos = [t["texto"].lower().strip(" .!?") for t in turnos if len(t["texto"].split()) >= 3]
     if rep := len(textos) - len(set(textos)):
         d.append((6 * rep, "turno repetido"))
     inicios = [" ".join(t["texto"].lower().split()[:3]) for t in turnos if len(t["texto"].split()) > 3]
@@ -116,6 +116,10 @@ def defectos(turnos: list[dict], material: str, idi=en) -> list[tuple[int, str]]
     cuartos = [x for t in turnos for x in set(zip(*(re.findall(r"\w+", t["texto"].lower())[i:] for i in range(4))))]
     if rep := len(cuartos) - len(set(cuartos)):
         d.append((min(rep // 2, 4), "frases repetidas"))
+    palabras = [re.findall(r"\w+", t["texto"].lower()) for t in turnos]
+    cincos = [set(zip(*(p[i:] for i in range(5)))) for p in palabras]
+    if eco := sum(bool(cincos[k] & cincos[k - 1]) for k in range(1, len(cincos))):
+        d.append((3 * eco, "repite al otro"))
     return d
 
 

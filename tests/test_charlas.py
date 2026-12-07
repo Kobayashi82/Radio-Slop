@@ -31,3 +31,12 @@ def test_los_papeles_se_sortean():
 
 def test_ejemplos_que_se_cuelan():
     assert en.DE_MUESTRAS.search("Check the fridge for me") and not en.DE_MUESTRAS.search("Check the mice for me")
+
+
+def test_preguntas_cortas_repetidas_y_ecos():
+    d = guionista.defectos(_t("I read it while scrolling.", "You were scrolling?", "Yeah.", "You were scrolling?"), "", en)
+    assert any(m == "turno repetido" for _, m in d)
+    d = guionista.defectos(_t("So you found out about the merger termination.", "I'm saying I found out about the merger termination."), "", en)
+    assert any(m == "repite al otro" for _, m in d)
+    d = guionista.defectos(_t("Yeah.", "Yeah.", "The cat owns the house?", "The cat has always owned the house."), "", en)
+    assert not any(m in ("turno repetido", "repite al otro") for _, m in d)

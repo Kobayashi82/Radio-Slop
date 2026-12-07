@@ -137,7 +137,7 @@ DEBATES = [
 GIROS = [
     ("{A}, sin darse cuenta, acaba haciendo justo lo que están criticando, y {B} le pilla", 3),
     ("están totalmente de acuerdo y se van picando, cada uno sube la idea del otro hasta que se les va de las manos", 2),
-    ("{A} sabe sospechosamente mucho de esto, y {B} poco a poco descubre por qué", 2),
+    ("{A} ve cómo esto acabará llegando a la vida diaria, paso a paso, y {B} añade el paso que lo vuelve absurdo", 2),
     ("{A} intenta ser justo con la gente de la historia, {B} saca el siguiente detalle horrible, y al final {A} se rinde", 2),
     ("{A} defiende lo indefendible con toda la calma y {B} se va convenciendo", 2),
     ("{A} tiene una pequeña confesión que ver con esto, y {B} no la suelta", 2),

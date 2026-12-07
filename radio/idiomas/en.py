@@ -142,7 +142,7 @@ DEBATES = [
 GIROS = [
     ("{A}, without noticing, ends up doing exactly what they are talking about, and {B} catches it", 3),
     ("they completely agree and egg each other on, each one topping the other's idea until it gets out of hand", 2),
-    ("{A} knows suspiciously much about this, and {B} slowly works out why", 2),
+    ("{A} sees how this will spread to everyday life, step by step, and {B} adds the step that makes it absurd", 2),
     ("{A} tries hard to be fair to the people in the story, {B} keeps adding the next awful detail, and in the end {A} gives up", 2),
     ("{A} defends the indefensible with total calm and {B} is slowly convinced", 2),
     ("{A} has a small confession related to this, and {B} will not let it go", 2),

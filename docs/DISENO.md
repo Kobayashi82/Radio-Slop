@@ -29,9 +29,18 @@ con el selector del título, y `/en`, `/es` y `/mix` llevan a cada una.
 
 Los modelos no caben juntos en una GPU de 12 GB, así que se trabaja por lotes cuando quedan menos de 15 minutos en cola:
 
-1. Bonsai escribe letras, charlas y la dirección de cada voz, y se cierra.
+1. Bonsai escribe letras, charlas y la dirección de cada voz.
 2. ACE-Step genera las canciones y se cierra.
 3. Libra genera las voces y se cierra.
+
+**La GPU se comparte con Echo y Anyone por GPU Swap** (`E:\ProjectAI\GPU Swap`, puerto 8095; `radio/gpu.py`). Cada fase
+pide un turno de fondo: escribir (`bonsai`), letras de Mix (`letras`), música (`acestep`) y voz (`libra`). Bonsai es la
+entrada compartida de Llama-Swap (`llama-bonsai2.5-27b-ptq1-shared:nothink`, un slot por programa), y Radio Slop manda
+`presence_penalty` 0 en cada petición, como su servidor propio. Si llega algo más urgente (Echo, Anyone en una
+conversación, un juego, la pausa), GPU Swap corta el turno: el trabajo en marcha se mata al momento y la fase se repite
+cuando vuelve a haber turno; lo ya hecho se salta. Sin Llama-Swap, Radio Slop arranca su llama-server propio (puerto
+8190); sin GPU Swap, todo va como antes. `radio/gpuswap_cliente.py` es una copia de `src/gpuswap/cliente.py` de GPU
+Swap: si cambia, se copia.
 
 Un lote de cuatro bloques tarda entre 6 y 9 minutos. Si a una emisora le falta cola y a la otra también, el lote es para las dos: cada modelo se carga una vez.
 Las peticiones de cualquiera van por delante, por orden de llegada. Cada bloque avanza por estados (`planeado`, `escrito`, `musicado`,

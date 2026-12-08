@@ -13,9 +13,12 @@ import sqlite3
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
-from . import ajustes, audio, coletillas, enciclopedia, guionista, noticias, programador, reales
+import httpx
+
+from . import ajustes, audio, coletillas, enciclopedia, gpu, guionista, noticias, programador, reales
 from .almacen import Almacen
 from .config import Config
 from .peticiones import Peticiones
@@ -909,11 +912,14 @@ class Director:
         self.cortada = False  # la fase se ha dejado a medias porque ha llegado una petición
         self.con_molde = False
         self.restan: dict[Productor, int] = {}
+        self.gpu = gpu.Turnos(self.cfg.gpuswap, self.parar)
         for p in productores:
             p.hay_prisa = self.hay_prisa
 
     def hay_prisa(self) -> bool:
-        """Ha llegado una petición mientras se hacía otra cosa."""
+        """Ha llegado una petición mientras se hacía otra cosa, o GPU Swap necesita la GPU para algo más urgente."""
+        if self.gpu.cortada():
+            return True
         return not self.urgente and not self.con_molde and any(p.peticiones.siguiente() for p in self.productores)
 
     def _por_turno(self) -> list[Productor]:
@@ -927,36 +933,63 @@ class Director:
         alto.unlink(missing_ok=True)
         f.write_text(json.dumps(trabajos, ensure_ascii=False), encoding="utf-8")
 
+        cortada_gpu = False
+
         def vigilar():
+            if self.gpu.cortada():
+                raise gpu.GpuCortada  # la GPU hace falta ya: se mata el trabajo (lo hecho se queda)
             if not alto.exists() and self.hay_prisa():
                 alto.touch()
         try:
             ejecutar(*args, vigilar=vigilar)
         except TimeoutError as e:
             log.warning("%s", e)
+        except gpu.GpuCortada:
+            cortada_gpu = True
         finally:
-            self.cortada = alto.exists()
+            self.cortada = alto.exists() or cortada_gpu
             alto.unlink(missing_ok=True)
+
+    @contextmanager
+    def _llm(self):
+        """Bonsai: el compartido de Llama-Swap; si Llama-Swap no está en marcha, un llama-server propio."""
+        c = self.cfg
+        try:
+            r = httpx.get(f"{c.llama_swap}/v1/models", timeout=3)
+            hay = c.modelo_llm in {m["id"] for m in r.json()["data"]}
+        except (httpx.HTTPError, ValueError, KeyError):
+            hay = False
+        if hay:
+            yield c.llama_swap, c.modelo_llm
+            return
+        log.info("Llama-Swap no está en marcha (o no tiene %s): uso un llama-server propio", c.modelo_llm)
+        cmd = [c.bonsai / "bin/cuda/llama-server.exe", "-m", c.bonsai / c.bonsai_modelo, "--spec-type", "draft-mtp",
+               "--spec-draft-n-min", "0", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0", "--jinja", "-fa", "on",
+               "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--parallel", "1", "-ngl", "99", "-c", "16384",
+               "--host", "127.0.0.1", "--port", c.puerto_llm]
+        with servidor(cmd, c.bonsai, c.datos / "logs/bonsai.log", f"http://127.0.0.1:{c.puerto_llm}/health", self.parar):
+            yield c.puerto_llm, None
 
     # -- Fases
     def escribir(self, cuantos: dict[Productor, int], molde: str | None = None):
         ps = [p for p in self._por_turno() if p.hay_que_escribir(cuantos.get(p, 0))]
         if not ps:
             return
-        c = self.cfg
-        cmd = [c.bonsai / "bin/cuda/llama-server.exe", "-m", c.bonsai / c.bonsai_modelo, "--spec-type", "draft-mtp",
-               "--spec-draft-n-min", "0", "--spec-draft-n-max", "3", "--spec-draft-p-min", "0", "--jinja", "-fa", "on",
-               "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--parallel", "1", "-ngl", "99", "-c", "16384",
-               "--host", "127.0.0.1", "--port", c.puerto_llm]
         frescas = {p: p.frescas(cuantos.get(p, 0)) for p in ps}
         self.restan = {}
-        with servidor(cmd, c.bonsai, c.datos / "logs/bonsai.log", f"http://127.0.0.1:{c.puerto_llm}/health", self.parar):
+        with self.gpu.turno(["bonsai"], 120 * len(ps), "escribir"), self._llm() as (base, modelo):
             for p in ps:
                 n = cuantos.get(p, 0)
                 if self.hay_prisa():
                     self.restan[p] = n
-                elif r := p.escribir(guionista.Modelo(c.puerto_llm, self.parar, p.cfg.i, ajustes.leer(p.cfg)["tono"]), n, molde, frescas[p]):
-                    self.restan[p] = r
+                    self.cortada = True
+                    continue
+                m = guionista.Modelo(base, self.parar, p.cfg.i, ajustes.leer(p.cfg)["tono"], modelo, self.gpu.cortada)
+                try:
+                    if r := p.escribir(m, n, molde, frescas[p]):
+                        self.restan[p] = r
+                except gpu.GpuCortada:  # a mitad de un bloque: se queda «planeado» y se sigue luego
+                    self.restan[p] = n
                 self.cortada = self.cortada or self.hay_prisa()
 
     def musicar(self):
@@ -969,8 +1002,9 @@ class Director:
         if trabajos := [x for p in ps for x in p.trabajos_letras()]:
             f = self.taller / "letras.json"
             t = time.perf_counter()
-            self._trabajar(trabajos, f, [c.letras / ".venv/Scripts/python.exe", c.letras / "trabajo.py", f], c.letras,
-                           c.datos / "logs/letras.log", 120 + 120 * len(trabajos), self.parar)
+            with self.gpu.turno(["letras"], 60 * len(trabajos), "letras"):
+                self._trabajar(trabajos, f, [c.letras / ".venv/Scripts/python.exe", c.letras / "trabajo.py", f],
+                               c.letras, c.datos / "logs/letras.log", 120 + 120 * len(trabajos), self.parar)
             log.info("Letras: %d canciones reales en %.0f s", len(trabajos), time.perf_counter() - t)
             if self.cortada:
                 return
@@ -982,8 +1016,9 @@ class Director:
                 break
             f = self.taller / "ace.json"
             t = time.perf_counter()
-            self._trabajar(trabajos, f, [c.ace / ".venv/Scripts/python.exe", c.trabajos / "ace.py", f], c.ace,
-                           c.datos / "logs/ace.log", 150 + 90 * len(trabajos), self.parar)
+            with self.gpu.turno(["acestep"], 45 + 15 * len(trabajos), "música"):
+                self._trabajar(trabajos, f, [c.ace / ".venv/Scripts/python.exe", c.trabajos / "ace.py", f], c.ace,
+                               c.datos / "logs/ace.log", 150 + 90 * len(trabajos), self.parar)
             log.info("Música: %d piezas en %.0f s", len(trabajos), time.perf_counter() - t)
             if self.cortada:
                 return
@@ -998,8 +1033,9 @@ class Director:
         if trabajos := [x for p in ps for x in p.trabajos_voz()]:
             f = self.taller / "libra.json"
             t = time.perf_counter()
-            self._trabajar(trabajos, f, [c.libra_python, c.trabajos / "libra.py", c.libra_modelo, f], c.datos,
-                           c.datos / "logs/libra.log", 90 + 90 * len(trabajos), self.parar, {"HF_HUB_OFFLINE": "1"})
+            with self.gpu.turno(["libra"], 35 * len(trabajos), "voz"):
+                self._trabajar(trabajos, f, [c.libra_python, c.trabajos / "libra.py", c.libra_modelo, f], c.datos,
+                               c.datos / "logs/libra.log", 90 + 90 * len(trabajos), self.parar, {"HF_HUB_OFFLINE": "1"})
             if self.cortada:
                 return
             log.info("Voz: %d piezas en %.0f s", len(trabajos), time.perf_counter() - t)
@@ -1109,6 +1145,9 @@ class Director:
                     log.info("Lote listo en %.1f minutos; en cola: %s", (time.perf_counter() - t) / 60,
                              ", ".join(f"{p.cfg.idioma} {p.minutos():.0f} min" for p in self.productores))
                 espera = 15
+            except gpu.GpuCortada:
+                log.info("GPU: cortado por algo más urgente; sigo cuando vuelva a haber turno")
+                espera = 5
             except InterruptedError:
                 break
             except Exception:

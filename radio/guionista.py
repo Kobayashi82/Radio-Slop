@@ -12,6 +12,7 @@ import httpx
 from wordfreq import zipf_frequency
 
 from . import idiomas
+from .gpu import GpuCortada
 from .idiomas import en
 from .programador import movido
 
@@ -23,19 +24,26 @@ VERSIONES = 6
 
 
 class Modelo:
-    """Cliente del servidor llama.cpp."""
+    """Cliente del servidor llama.cpp: el de Llama-Swap (base = URL y modelo) o uno propio (base = puerto)."""
 
-    def __init__(self, puerto: int, parar, idioma=en, tono: str = "normal"):
+    def __init__(self, base, parar, idioma=en, tono: str = "normal", modelo: str | None = None,
+                 cortada=lambda: False):
         self.i, self.tono = idioma, tono
-        self.url, self.parar = f"http://127.0.0.1:{puerto}/v1/chat/completions", parar
+        base = base if isinstance(base, str) else f"http://127.0.0.1:{base}"
+        self.url, self.parar, self.modelo, self.cortada = f"{base}/v1/chat/completions", parar, modelo, cortada
 
     def _pide(self, mensajes, maximo, temperatura, **mas):
         if self.parar.is_set():
             raise InterruptedError
+        if self.cortada():
+            raise GpuCortada
         t = time.perf_counter()
+        # presence_penalty 0: el servidor compartido trae 1.5 (el de Echo); Radio Slop escribe sin ella
         r = httpx.post(self.url, timeout=240, json={
+            **({"model": self.modelo} if self.modelo else {}),
             "messages": mensajes, "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": maximo,
-            "temperature": temperatura, "top_p": 0.95, "top_k": 30, "min_p": 0.05, "seed": random.randrange(2**31), **mas})
+            "temperature": temperatura, "top_p": 0.95, "top_k": 30, "min_p": 0.05, "presence_penalty": 0,
+            "seed": random.randrange(2**31), **mas})
         r.raise_for_status()
         c = r.json()["choices"][0]
         log.debug("%.1f s, %s", time.perf_counter() - t, c["finish_reason"])

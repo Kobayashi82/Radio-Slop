@@ -40,7 +40,11 @@ class Config:
     bloques_por_lote: int = 4
     bonsai: Path = Path(r"E:\ProjectAI\LLM\Llama-CPP (Bonsai)")
     bonsai_modelo: str = "models/Bonsai 2.5 27B/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf"
-    puerto_llm: int = 8190
+    puerto_llm: int = 8190  # el llama-server propio, solo si Llama-Swap no está en marcha
+    # Bonsai compartido con Echo y Anyone por Llama-Swap (un slot cada uno); GPU Swap reparte la GPU.
+    llama_swap: str = "http://127.0.0.1:8082"
+    modelo_llm: str = "llama-bonsai2.5-27b-ptq1-shared:nothink"
+    gpuswap: str = "http://127.0.0.1:8095"
     ace: Path = Path(r"E:\ProjectAI\ACE Step\ACE Step")
     libra_python: Path = RAIZ / "data/tts/env-libra/Scripts/python.exe"
     libra_modelo: Path = RAIZ / "data/tts/models/libra"

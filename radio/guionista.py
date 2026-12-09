@@ -57,11 +57,16 @@ class Modelo:
 
     def json(self, sistema: str, usuario: str, esquema: dict, maximo: int = 2500, temperatura: float = 0.75) -> dict:
         ultimo = None
+        # Strata (Qwen4) no tiene gramática: valida el esquema al final y rechaza entera una respuesta con un texto un
+        # poco largo. Los topes de longitud y de elementos no se mandan y se aplican aquí, como cortaba la gramática.
+        strata = "qwen4" in (self.modelo or "").lower()
+        mandado = sin_topes(esquema) if strata else esquema
         for _ in range(2):
             c = self._pide([{"role": "system", "content": sistema}, {"role": "user", "content": usuario}], maximo, temperatura,
-                           response_format={"type": "json_schema", "json_schema": {"name": "r", "schema": esquema}})
+                           response_format={"type": "json_schema", "json_schema": {"name": "r", "schema": mandado}})
             try:
-                return json.loads(c["message"]["content"])
+                r = json.loads(c["message"]["content"])
+                return ajustar(r, esquema) if strata else r
             except ValueError as e:  # cortado por longitud
                 ultimo = e
         raise ValueError(f"El modelo no ha devuelto JSON: {ultimo}")
@@ -73,6 +78,48 @@ class Modelo:
         c = self._pide(m, maximo, temperatura)
         t = (c["message"]["content"] or "").strip()
         return t.rpartition("\n")[0].strip() if c["finish_reason"] == "length" and "\n" in t else t
+
+
+TOPES = ("maxLength", "maxItems")
+
+
+def sin_topes(esquema):
+    """El esquema sin maxLength ni maxItems (los aplica `ajustar` después)."""
+    if isinstance(esquema, dict):
+        return {k: sin_topes(v) for k, v in esquema.items() if not (k in TOPES and isinstance(v, int))}
+    if isinstance(esquema, list):
+        return [sin_topes(x) for x in esquema]
+    return esquema
+
+
+def recortar(texto: str, maximo: int) -> str:
+    """Corta en el último final de frase que quepa (al menos a media longitud); si no, en el último espacio."""
+    if len(texto) <= maximo:
+        return texto
+    trozo = texto[:maximo]
+    fin = max(trozo.rfind(s) for s in (". ", "! ", "? "))
+    if trozo.endswith((".", "!", "?")):
+        fin = max(fin, len(trozo) - 1)
+    if fin >= maximo // 2:
+        return trozo[:fin + 1].rstrip()
+    espacio = trozo.rfind(" ")
+    return (trozo[:espacio] if espacio >= maximo // 2 else trozo).rstrip(" ,;:")
+
+
+def ajustar(datos, esquema):
+    """Aplica a la respuesta los maxLength y maxItems del esquema."""
+    if not isinstance(esquema, dict):
+        return datos
+    if isinstance(datos, str) and isinstance(esquema.get("maxLength"), int):
+        return recortar(datos, esquema["maxLength"])
+    if isinstance(datos, list):
+        if isinstance(esquema.get("maxItems"), int):
+            datos = datos[:esquema["maxItems"]]
+        return [ajustar(x, esquema.get("items", {})) for x in datos]
+    if isinstance(datos, dict):
+        props = esquema.get("properties", {})
+        return {k: ajustar(v, props.get(k, {})) for k, v in datos.items()}
+    return datos
 
 
 def objeto(props: dict) -> dict:

@@ -40,3 +40,18 @@ def test_un_400_no_se_repite(monkeypatch):
     except httpx.HTTPStatusError:
         pass
     assert len(llamadas) == 1
+
+
+def test_con_strata_los_topes_se_aplican_en_el_codigo(monkeypatch):
+    mandados = []
+
+    def post(*a, **k):
+        mandados.append(k["json"]["response_format"]["json_schema"]["schema"])
+        return Resp(200, '{"facts": ["Una frase corta. Y otra que ya no cabe en el tope.", "b", "c"]}')
+
+    monkeypatch.setattr(guionista.httpx, "post", post)
+    m = guionista.Modelo("http://127.0.0.1:1", threading.Event(), en, "normal", "strata-qwen4-35b-a3b-shared:nothink")
+    esq = guionista.objeto({"facts": {"type": "array", "maxItems": 2, "items": {"type": "string", "maxLength": 20}}})
+    r = m.json("s", "u", esq)
+    assert "maxItems" not in str(mandados[0]) and "maxLength" not in str(mandados[0])
+    assert r == {"facts": ["Una frase corta.", "b"]}

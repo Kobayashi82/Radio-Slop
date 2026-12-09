@@ -42,7 +42,9 @@ frase, y la revisión penaliza los turnos de más de 45 palabras. Qwen4 obedecí
 de tres a cinco frases» y sonaba a pódcast. Si llega algo más urgente (Echo, Anyone en una
 conversación, un juego, la pausa), GPU Swap corta el turno: el trabajo en marcha se mata al momento y la fase se repite
 cuando vuelve a haber turno; lo ya hecho se salta. Sin Llama-Swap, Radio Slop arranca su llama-server propio con Bonsai
-(puerto 8190; turno `bonsai`); sin GPU Swap, todo va como antes. `radio/gpuswap_cliente.py` es una copia de `src/gpuswap/cliente.py` de GPU
+(puerto 8190; turno `bonsai`); sin GPU Swap, todo va como antes. Al acabar cada lote, la cola tiene para rato y Radio
+Slop avisa a GPU Swap (`/suelto`): descarga lo que siga cargado (Qwen4, si tras escribir no hubo letras ni música que lo
+echaran) si nadie más lo ha usado en los últimos 10 min. `radio/gpuswap_cliente.py` es una copia de `src/gpuswap/cliente.py` de GPU
 Swap: si cambia, se copia.
 
 Un lote de cuatro bloques tarda entre 6 y 9 minutos. Si a una emisora le falta cola y a la otra también, el lote es para las dos: cada modelo se carga una vez.

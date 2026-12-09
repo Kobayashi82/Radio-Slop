@@ -1100,6 +1100,7 @@ class Director:
         self._fase(self.musicar, self.musicar)
         self._fase(self.locutar, self.locutar)
         self.publicar()
+        self.gpu.suelto()
 
     def _fase(self, hacer, seguir):
         """Una fase del lote; las peticiones que lleguen se hacen enteras antes de seguir con ella."""

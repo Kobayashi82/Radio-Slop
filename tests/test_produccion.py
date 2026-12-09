@@ -211,7 +211,7 @@ def test_las_peticiones_suenan_por_orden_de_llegada(pro, tmp_path):
 
 
 @pytest.mark.parametrize("fase", ["musica", "voz"])
-def test_una_peticion_corta_el_lote_y_se_publica_antes(pro, monkeypatch, fase):
+def test_una_peticion_corta_el_lote_y_se_publica_antes(pro, monkeypatch, fase, sueltos):
     import json
     from pathlib import Path
     monkeypatch.setattr(pro, "recoger", lambda: None)
@@ -248,6 +248,7 @@ def test_una_peticion_corta_el_lote_y_se_publica_antes(pro, monkeypatch, fase):
     bloque(pro, "Una", "Dos")
     d.lote({})
     assert publicados == ["b-Pedida", "b-Una", "b-Dos"]
+    assert sueltos == ["radio-slop"]  # lote acabado: la GPU se suelta
     assert not pro.a_medias() and len(pro.alm.cola()) == 6
 
 

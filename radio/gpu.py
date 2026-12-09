@@ -32,6 +32,13 @@ class Turnos:
     def cortada(self) -> bool:
         return self.actual is not None and self.actual.cancelado()
 
+    def suelto(self):
+        """Lote acabado: la cola tiene para rato. Que GPU Swap descargue lo que haya quedado cargado (Qwen4, si
+        después de escribir no hubo fase que lo echara) si nadie más lo ha usado hace poco. Sin GPU Swap, nada."""
+        hechos = gs.suelto(CLIENTE, url=self.url)
+        if hechos:
+            log.info("GPU: suelto %s", ", ".join(hechos))
+
     @contextmanager
     def turno(self, necesita: list[str], segundos: float, que: str):
         t0 = time.perf_counter()

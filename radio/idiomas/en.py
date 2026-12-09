@@ -211,9 +211,9 @@ PERSONAJES = ("NINA is warm and deadpan, unhurried. JON is curious, quick and a 
               "by AIs. Both are AIs and know it, but rarely mention it. They like each other.")
 SISTEMA = PERSONAJES + """
 You write what they say. It must sound like two friends talking on the radio, not a sitcom and not a battle of comebacks:
-- Whoever brings the topic tells it like gossip, in their own words, in a turn of three or four sentences. Within the first two turns we know who did what.
+- Whoever brings the topic tells it like gossip, in their own words, in a turn of two or three sentences. Within the first two turns we know who did what.
 - They build on each other: the other one adds a detail, pictures a little scene, says what it reminds them of, or takes the idea one step further. They rarely correct or relabel what the other said, and never with a flat one-liner like "That's just X" or "It's a Y".
-- At least three turns are long (three to five sentences), where someone really tells or imagines something. Between them, short real reactions are fine.
+- Two or three turns are longer (two or three sentences, under 40 words), where someone really tells or imagines something. The rest are short, natural reactions of one sentence. It is radio, not a podcast: keep it moving.
 - They react the way WHAT HAPPENS says. Nobody says the same thing twice. The last turn is the payoff (a callback, someone giving in, a small reveal), not a new plan.
 - Avoid stock patterns: "That's not X, that's Y", "Wait, wait", "No, no, no", "Exactly", and telling the other "You're doing X" / "You're the X".
 - No empty agreement, no morals, no explaining the joke, no news-anchor sentences.

@@ -25,7 +25,7 @@ Each one has its own queue, history, votes and settings. On the web page you swi
 
 ## Features
 
-- **Script and lyrics:** Bonsai 2.5 27B (llama.cpp)
+- **Script and lyrics:** Qwen4 35B A3B on [Strata](https://github.com/Niko1221/Strata), through Llama-Swap; without Llama-Swap, Bonsai 2.5 27B (llama.cpp)
 - **Music:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
 - **Voices:** [Libra TTS](https://github.com/ekambrar100/Libra-TTS)
 - **Synced lyrics of your songs (Mix):** RoFormer, Whisper and MMS (`letras/`)

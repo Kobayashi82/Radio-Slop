@@ -39,11 +39,17 @@ class Modelo:
             raise GpuCortada
         t = time.perf_counter()
         # presence_penalty 0: el servidor compartido trae 1.5 (el de Echo); Radio Slop escribe sin ella
-        r = httpx.post(self.url, timeout=240, json={
-            **({"model": self.modelo} if self.modelo else {}),
-            "messages": mensajes, "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": maximo,
-            "temperature": temperatura, "top_p": 0.95, "top_k": 30, "min_p": 0.05, "presence_penalty": 0,
-            "seed": random.randrange(2**31), **mas})
+        cuerpo = {**({"model": self.modelo} if self.modelo else {}),
+                  "messages": mensajes, "chat_template_kwargs": {"enable_thinking": False}, "max_tokens": maximo,
+                  "temperature": temperatura, "top_p": 0.95, "top_k": 30, "min_p": 0.05, "presence_penalty": 0,
+                  "seed": random.randrange(2**31), **mas}
+        for intento in range(3):
+            r = httpx.post(self.url, timeout=240, json=cuerpo)
+            # Un 5xx suelto (Strata recién cargado dio un 502 una vez, 2026-12-09): se repite antes de perder el bloque
+            if r.status_code < 500 or intento == 2 or self.parar.is_set() or self.cortada():
+                break
+            log.warning("el servidor del modelo respondió %s: lo intento otra vez", r.status_code)
+            time.sleep(3)
         r.raise_for_status()
         c = r.json()["choices"][0]
         log.debug("%.1f s, %s", time.perf_counter() - t, c["finish_reason"])
@@ -111,6 +117,9 @@ def defectos(turnos: list[dict], material: str, idi=en) -> list[tuple[int, str]]
         return d + [(10, "vacío")]
     if max(largos) > 70:
         d.append((4, "un turno demasiado largo"))
+    # Qwen4 cumple al pie de la letra lo de los turnos largos: sin tope, suena a pódcast en vez de a radio.
+    if x := sum(n > 45 for n in largos):
+        d.append((2 * x, "turnos de pódcast (más de 45 palabras)"))
     if x := sum(bool(idi.RELLENO.match(t["texto"])) for t in turnos):
         d.append((x, "relleno"))
     if sum(bool(idi.ACUSA.match(t["texto"])) for t in turnos) >= 3:

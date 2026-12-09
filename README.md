@@ -25,7 +25,7 @@ Cada una tiene su cola, su historial, sus votos y sus ajustes. En la web se camb
 
 ## Qué hace
 
-- **Guion y letras:** Bonsai 2.5 27B (llama.cpp)
+- **Guion y letras:** Qwen4 35B A3B en [Strata](https://github.com/Niko1221/Strata), a través de Llama-Swap; si no hay Llama-Swap, Bonsai 2.5 27B (llama.cpp)
 - **Música:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
 - **Voces:** [Libra TTS](https://github.com/ekambrar100/Libra-TTS)
 - **Letra sincronizada de tus canciones (Mix):** RoFormer, Whisper y MMS (`letras/`)

@@ -950,15 +950,22 @@ class Director:
             self.cortada = alto.exists() or cortada_gpu
             alto.unlink(missing_ok=True)
 
-    @contextmanager
-    def _llm(self):
-        """Bonsai: el compartido de Llama-Swap; si Llama-Swap no está en marcha, un llama-server propio."""
+    def _en_llama_swap(self) -> bool:
         c = self.cfg
         try:
             r = httpx.get(f"{c.llama_swap}/v1/models", timeout=3)
-            hay = c.modelo_llm in {m["id"] for m in r.json()["data"]}
+            return c.modelo_llm in {m["id"] for m in r.json()["data"]}
         except (httpx.HTTPError, ValueError, KeyError):
-            hay = False
+            return False
+
+    def _recurso_llm(self, hay: bool) -> str:
+        """Cómo llama GPU Swap al modelo que va a escribir: «qwen4» (Strata) o «bonsai» (el resto, y el propio)."""
+        return "qwen4" if hay and "qwen4" in self.cfg.modelo_llm.lower() else "bonsai"
+
+    @contextmanager
+    def _llm(self, hay: bool):
+        """El modelo compartido de Llama-Swap (Qwen4 en Strata); si Llama-Swap no está en marcha, un Bonsai propio."""
+        c = self.cfg
         if hay:
             yield c.llama_swap, c.modelo_llm
             return
@@ -977,7 +984,8 @@ class Director:
             return
         frescas = {p: p.frescas(cuantos.get(p, 0)) for p in ps}
         self.restan = {}
-        with self.gpu.turno(["bonsai"], 120 * len(ps), "escribir"), self._llm() as (base, modelo):
+        hay = self._en_llama_swap()
+        with self.gpu.turno([self._recurso_llm(hay)], 120 * len(ps), "escribir"), self._llm(hay) as (base, modelo):
             for p in ps:
                 n = cuantos.get(p, 0)
                 if self.hay_prisa():

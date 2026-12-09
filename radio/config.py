@@ -41,9 +41,10 @@ class Config:
     bonsai: Path = Path(r"E:\ProjectAI\LLM\Llama-CPP (Bonsai)")
     bonsai_modelo: str = "models/Bonsai 2.5 27B/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf"
     puerto_llm: int = 8190  # el llama-server propio, solo si Llama-Swap no está en marcha
-    # Bonsai compartido con Echo y Anyone por Llama-Swap (un slot cada uno); GPU Swap reparte la GPU.
+    # Desde el 9-dic, Qwen4 35B A3B en Strata, compartido con Echo y Anyone por Llama-Swap (atiende una petición cada
+    # vez); GPU Swap reparte la GPU. Si Llama-Swap no está en marcha, el llama-server propio de arriba (Bonsai).
     llama_swap: str = "http://127.0.0.1:8082"
-    modelo_llm: str = "llama-bonsai2.5-27b-ptq1-shared:nothink"
+    modelo_llm: str = "strata-qwen4-35b-a3b-shared:nothink"
     gpuswap: str = "http://127.0.0.1:8095"
     ace: Path = Path(r"E:\ProjectAI\ACE Step\ACE Step")
     libra_python: Path = RAIZ / "data/tts/env-libra/Scripts/python.exe"

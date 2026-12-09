@@ -206,9 +206,9 @@ PERSONAJES = ("ALIYA es cálida, socarrona y sin prisa. JON es curioso, rápido 
               "artificiales. Los dos son IA y lo saben, pero casi no lo mencionan. Se caen bien. Hablan español de España, de tú, con frases cortas y coloquiales.")
 SISTEMA = PERSONAJES + """
 Escribes lo que dicen. Tiene que sonar a dos amigos hablando en la radio, no a una comedia de enlatados ni a un duelo de réplicas:
-- Quien trae el tema lo cuenta como un cotilleo, con sus palabras, en un turno de tres o cuatro frases. En los dos primeros turnos ya sabemos quién ha hecho qué.
+- Quien trae el tema lo cuenta como un cotilleo, con sus palabras, en un turno de dos o tres frases. En los dos primeros turnos ya sabemos quién ha hecho qué.
 - Se van construyendo el uno sobre el otro: el otro añade un detalle, se imagina una escena, cuenta a qué le recuerda o lleva la idea un paso más allá. Casi nunca corrigen ni rebautizan lo que ha dicho el otro, y nunca con una frase suelta como «Eso es solo X» o «Es un Y».
-- Al menos tres turnos son largos (de tres a cinco frases), donde alguien de verdad cuenta o se imagina algo. Entre medias, valen reacciones cortas y naturales.
+- Dos o tres turnos son algo más largos (dos o tres frases, menos de 40 palabras), donde alguien de verdad cuenta o se imagina algo. El resto son reacciones cortas y naturales de una frase. Es radio, no un pódcast: que no se estanque.
 - Reaccionan como dice QUÉ PASA. Nadie dice dos veces lo mismo. El último turno remata (algo que vuelve, alguien que se rinde, una pequeña revelación), no es un plan nuevo.
 - Evita las fórmulas: «Eso no es X, eso es Y», «Espera, espera», «No, no, no», «Exacto», y decirle al otro «Estás haciendo X» / «Eres el X».
 - Nada de dar la razón porque sí, ni moralejas, ni explicar el chiste, ni frases de telediario, ni expresiones traducidas del inglés.

@@ -1,4 +1,4 @@
-"""La emisora Mix: canciones reales (carpetas del usuario y YouTube) entre las de ACE."""
+"""Canciones reales (carpetas del usuario y YouTube) entre las de ACE."""
 import json
 import random
 import subprocess
@@ -7,16 +7,16 @@ import pytest
 
 from radio import ajustes, guionista, idiomas, programador, reales
 from radio.config import Config
-from radio.idiomas import en, mix
+from radio.idiomas import en, es
 from radio.productor import Productor
 
 
-def test_mix_habla_ingles_y_es_otra_emisora(tmp_path):
-    c = Config(datos=tmp_path).emisora("mix")
-    assert idiomas.cargar("mix") is mix and c.i.CODIGO == "en" and c.datos == tmp_path / "mix"
-    assert mix.MUSICA_REAL and not getattr(en, "MUSICA_REAL", False)
-    assert mix.dicha({"titulo": "Breathe In", "artista": "Low Roar"}) == "\"Breathe In\" by Low Roar"
-    assert "real song by Low Roar" in mix.datos_de({"titulo": "x", "letra": "", "artista": "Low Roar"})
+def test_los_dos_idiomas_saben_de_musica_real(tmp_path):
+    c = Config(datos=tmp_path)
+    assert c.i is en and idiomas.cargar("es") is es and set(idiomas.TODOS) == {"en", "es"}
+    assert en.pide_real is es.pide_real and en.CANCIONES == es.CANCIONES == "en" and es.PROPIAS < en.PROPIAS == 1.0
+    assert en.dicha({"titulo": "Breathe In", "artista": "Low Roar"}) == "\"Breathe In\" by Low Roar"
+    assert "real song by Low Roar" in en.datos_de({"titulo": "x", "letra": "", "artista": "Low Roar"})
 
 
 def test_plan_con_canciones_reales():
@@ -30,19 +30,20 @@ def test_plan_con_canciones_reales():
     assert programador.REAL not in pet["generos"]
 
 
-def test_ajustes_de_mix(tmp_path):
-    c = Config(datos=tmp_path).emisora("mix")
+def test_ajustes_de_musica_real(tmp_path):
+    c = Config(datos=tmp_path)
     web = ajustes.para_web(c)
-    assert web["real"] and web["pct_ia"] == 15 and web["carpetas"] == []
+    assert web["pct_ia"] == 15 and web["carpetas"] == [] and web["voces"] == "en"
     a = ajustes.leer(c)
     nuevo = ajustes.guardar(c, {**a, "carpetas": [str(tmp_path), str(tmp_path / "no-existe")], "pct_ia": 140, "pct_youtube": -3})
     assert nuevo["carpetas"] == [str(tmp_path)] and nuevo["pct_ia"] == 100 and nuevo["pct_youtube"] == 0
-    assert not ajustes.para_web(Config(datos=tmp_path))["real"]
+    assert ajustes.guardar(c, {**nuevo, "voces": "es"})["voces"] == "es" and c.i is es
+    assert ajustes.guardar(c, {**nuevo, "voces": "mix"})["voces"] == "en" and c.i is en
 
 
 def test_sugerencias_se_leen():
     class M:
-        i = mix
+        i = en
 
         def texto(self, *a, **k):
             return "1. Beach House - Space Song\n- \"Mazzy Star\" - Fade Into You\nHere you go:\nnada"
@@ -62,7 +63,7 @@ def test_youtube_descarta_versiones(monkeypatch):
 
 @pytest.fixture
 def mixp(tmp_path):
-    p = Productor(Config(datos=tmp_path / "d", letras_datos=tmp_path / "letras").emisora("mix"))
+    p = Productor(Config(datos=tmp_path / "d", letras_datos=tmp_path / "letras"))
     yield p
     p.alm.cerrar()
     p.db.close()
@@ -124,7 +125,7 @@ def test_cola_vacia_de_mix_tira_de_la_biblioteca(tmp_path):
     musica.mkdir()
     for n, hz in (("a", 440), ("b", 550)):
         _tono(musica / f"{n}.mp3", 95, hz)
-    c = Config(datos=tmp_path / "d", letras_datos=tmp_path / "letras").emisora("mix")
+    c = Config(datos=tmp_path / "d", letras_datos=tmp_path / "letras")
     ajustes.guardar(c, {**ajustes.leer(c), "carpetas": [str(musica)]})
     alm = Almacen(c.datos)
     e = Emisor(alm, c)
@@ -150,7 +151,7 @@ def test_peticion_de_un_artista_que_esta_en_la_biblioteca(mixp, tmp_path, monkey
     monkeypatch.setattr(reales, "letra_lrclib", lambda *a: "")
     x = mixp._peticion_real(None, "algo de Low Roar")
     assert x["artista"] == "Low Roar" and x["titulo"] == "Breathe In" and x["fuente"]["tipo"] == "biblioteca"
-    assert mix.hechos_peticion("Kobayashi", {"real": mix.dicha(x), "tema": "algo de Low Roar"}, True).startswith(
+    assert en.hechos_peticion("Kobayashi", {"real": en.dicha(x), "tema": "algo de Low Roar"}, True).startswith(
         "- Kobayashi asked to hear \"Breathe In\" by Low Roar.")
     monkeypatch.setattr(guionista, "cancion_pedida", lambda m, t: ("", "", ""))
     assert mixp._peticion_real(None, "una canción sobre mi gato") is None
@@ -228,7 +229,7 @@ def test_resumen_semanal(mixp, tmp_path, monkeypatch):
     mixp.alm.empezar(primera, True)  # la más oída
     r = mixp._resumen(en)
     assert r["molde"] == "resumen" and len(r["gustadas"]) == 3 and r["favorita"]["clave"] == "sha1" and r["generos"] == [programador.REAL]
-    m = mixp._material_resumen(r, [{"titulo": "Breathe In", "artista": "Low Roar"}])
+    m = mixp._material_resumen(en, r, [{"titulo": "Breathe In", "artista": "Low Roar"}])
     assert "\"Breathe In\" by Low Roar" in m and "one of the station's own songs" in m and "favourite plays again" in m
     mixp.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES ('r','publicado','{\"molde\":\"resumen\"}',?)", (t.time(),))
     assert mixp._resumen(en) is None  # una por semana
@@ -339,24 +340,11 @@ def test_peticion_por_verso_comprueba_la_letra(mixp, monkeypatch):
     assert mixp._peticion_real(None, "...") is None
 
 
-def test_plan_hecho_en_otro_idioma_se_pasa_al_de_los_locutores(mixp, monkeypatch):
-    monkeypatch.setattr(guionista, "traducir", lambda m, t: "whether a smart fridge is mocking your insomnia")
-    plan = {"voces": ["aliya", "jon"], "molde": "debate", "asunto": "si una nevera inteligente se burla de tu insomnio", "giro": "x"}
-    mixp._plan_al_idioma(None, plan)
-    assert plan["asunto"] == "whether a smart fridge is mocking your insomnia"
-    assert plan["voces"] == list(mixp.cfg.i.LOCUTORES[:2])
-
-
-def test_charla_que_no_se_puede_rehacer_no_suena_en_el_otro_idioma(mixp, monkeypatch):
-    def falla(*a):
-        raise ValueError("ninguna charla pasa la revisión")
-    monkeypatch.setattr(guionista, "charla", falla)
-    monkeypatch.setattr(guionista, "traducir", lambda m, t: t)
-    quitadas = []
-    monkeypatch.setattr(mixp.alm, "descartar", quitadas.append)
-    b = {"n": 1, "id": "b1", "estado": "musicado", "plan": {"voces": ["aliya", "jon"], "molde": "debate", "asunto": "x", "giro": "", "noticia": None},
-         "guion": {"habla": "es", "rehablar": True, "republicar": True, "material": "", "canciones": [], "turnos": []}}
-    mixp._rehablar(None, b)  # primer fallo: se reintenta, sigue en el idioma de antes
-    assert b["guion"]["habla"] == "es" and b["guion"]["rehablar"] and not quitadas
-    mixp._rehablar(None, b)  # segundo: fuera de la cola
-    assert quitadas == ["b1-charla"] and b["estado"] == "publicado" and b["guion"]["habla"] == "es"
+def test_cada_bloque_sigue_en_el_idioma_en_que_se_planeo(mixp):
+    """Cambiar el idioma en la web se nota a partir del siguiente bloque: lo planeado o escrito antes sigue como estaba."""
+    m = guionista.Modelo(1, None, en)
+    b = {"plan": {"habla": "es"}, "guion": {}}
+    assert Productor._en_su_idioma(m, b).i is es and m.i is en
+    assert Productor._en_su_idioma(m, {"plan": {"habla": "en"}, "guion": {}}) is m
+    assert mixp._idioma(b) is es and mixp._idioma({"plan": {"habla": "es"}, "guion": {"habla": "en"}}) is en
+    assert mixp._idioma({"plan": {}, "guion": {}}) is mixp.cfg.i  # bloques de antes, sin idioma apuntado

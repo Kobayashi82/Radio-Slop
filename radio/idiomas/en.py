@@ -1,4 +1,4 @@
-"""Todo lo propio de la emisora en inglés: locutores, temas, medios, filtros y lo que se le pide al modelo."""
+"""Todo lo propio de los locutores en inglés: locutores, temas, medios, filtros y lo que se le pide al modelo."""
 import re
 
 CODIGO, OTRO, WIKI = "en", "es", "en.wikipedia.org"
@@ -504,3 +504,7 @@ def nota_coletillas(grupo):
 COLETILLA_MALA = re.compile(r"radio|slop|listeners|[.]com", re.I)
 COLETILLA_NOTA = 4
 
+CANCIONES = "en"  # el idioma de las canciones de IA
+PROPIAS = 1.0  # de ellas, las que salen en el idioma de los locutores
+
+from .musica import canciones_de, pide_real, por_letra, sugerir  # noqa: E402,F401  (encargos internos, en inglés)

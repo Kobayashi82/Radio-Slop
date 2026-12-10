@@ -148,7 +148,7 @@ def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, for
             peticion: dict | None = None, temas_libres: list[str] | None = None, vivos_libres: list[str] | None = None,
             debates: list[str] | None = None, estilos: list[dict] | None = None, idi=en, reales: float = 0.0) -> dict:
     """pasado: planes anteriores, del más nuevo al más viejo. candidatas: noticias aptas y sin usar.
-    reales: probabilidad de que cada canción sea una real (emisora Mix): va como género REAL, sin tema."""
+    reales: probabilidad de que cada canción sea una real: va como género REAL, sin tema."""
     pesos = dict(MOLDES)
     if not candidatas:
         pesos["noticia"] = 0

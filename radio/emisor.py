@@ -236,8 +236,8 @@ class Emisor:
             if p := self._cuna():
                 return p
             sig = self.almacen.siguiente(self.cfg.sin_repetir)
-            # Mix sin cola: antes que repetir, una de las carpetas del oyente.
-            if (not sig or sig[1]) and getattr(self.cfg.i, "MUSICA_REAL", False) and self._relleno():
+            # Sin cola: antes que repetir, una de las carpetas del oyente.
+            if (not sig or sig[1]) and self._relleno():
                 continue
             if not sig:
                 return None
@@ -273,7 +273,7 @@ class Emisor:
             self.almacen.anadir(ruta, "cancion", c["title"], dur, gan, {
                 "subtitulos": reales.subtitulos(hecha), "letra": "" if letra == "[Instrumental]" else letra, "estilo": c["genre"],
                 "genero": "@real", "artista": c["artist"], "fuente": "biblioteca", "clave": c["sha"], "relleno": True})
-            log.info("Cola vacía (%s): de relleno, %s - %s", self.cfg.idioma, c["artist"], c["title"])
+            log.info("Cola vacía: de relleno, %s - %s", c["artist"], c["title"])
             return True
         except Exception:
             log.exception("No se puede poner una canción de relleno")
@@ -300,7 +300,7 @@ class Emisor:
         self.actual = p
         self.linea.append({"pieza": p.pieza, "emision": p.emision, "recorte": p.recorte, "entra": self.escritas / audio.SR,
                            "inicio": (self.escritas - p.pos) / audio.SR, "duracion": len(p.datos) / audio.SR})
-        log.info("Suena (%s): [%s] %s (desde %.0f s)", self.cfg.idioma, p.pieza["tipo"], p.pieza["titulo"], p.pos / audio.SR)
+        log.info("Suena: [%s] %s (desde %.0f s)", p.pieza["tipo"], p.pieza["titulo"], p.pos / audio.SR)
 
     def _retomar(self) -> Pista | None:
         pend = self.almacen.pendiente()

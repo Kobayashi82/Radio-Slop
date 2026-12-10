@@ -3,8 +3,12 @@
 Cada bloque avanza por estados (planeado → escrito → musicado → locutado → publicado) y cada paso queda en disco: si se
 para, al volver sigue por donde iba.
 
-Productor lleva los bloques de una emisora; Director reparte la GPU entre todas: nunca hay dos modelos a la vez.
+Productor lleva los bloques; Director los hace pasar por la GPU, un modelo cada vez (y con turno de GPU Swap).
+
+Cada bloque habla en el idioma que tenían los locutores al planearlo: si se cambia en la web, se nota a partir del
+siguiente; lo ya escrito sale como está.
 """
+import copy
 import json
 import logging
 import random
@@ -18,14 +22,14 @@ from pathlib import Path
 
 import httpx
 
-from . import ajustes, audio, coletillas, enciclopedia, gpu, guionista, noticias, programador, reales
+from . import ajustes, audio, coletillas, enciclopedia, gpu, guionista, idiomas, noticias, programador, reales
 from .almacen import Almacen
 from .config import Config
 from .peticiones import Peticiones
 from .procesos import ejecutar, servidor
 
 log = logging.getLogger("radio.productor")
-ESPECIAL = 0.12  # Mix: de los bloques, los que son un especial de un artista (si no ha habido uno en los últimos 10)
+ESPECIAL = 0.12  # de los bloques, los que son un especial de un artista (si no ha habido uno en los últimos 10)
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS bloques (
   n INTEGER PRIMARY KEY, id TEXT NOT NULL, estado TEXT NOT NULL, plan TEXT NOT NULL, guion TEXT NOT NULL DEFAULT '{}',
@@ -36,7 +40,7 @@ CREATE TABLE IF NOT EXISTS noticias (
 
 
 class Productor:
-    """Los bloques de una emisora."""
+    """Los bloques de la emisora."""
 
     def __init__(self, cfg: Config, parar: threading.Event | None = None):
         self.cfg, self.parar = cfg, parar or threading.Event()
@@ -51,8 +55,7 @@ class Productor:
         self.debates: list[str] = []
         self.taller = cfg.datos / "taller"
         self.urgente = False  # haciendo solo peticiones; lo demás espera
-        self.hay_prisa = lambda: False  # ha llegado una petición a alguna emisora; lo pone el director
-        self.real = getattr(cfg.i, "MUSICA_REAL", False)  # Mix: canciones de verdad además de las de ACE
+        self.hay_prisa = lambda: False  # ha llegado una petición; lo pone el director
 
     # -- Bloques en la base de datos
     def _bloques(self, sql: str, *args) -> list[dict]:
@@ -77,7 +80,7 @@ class Productor:
         if pet := b["plan"].get("peticion"):
             self.peticiones.fallida(pet["id"])
 
-    def _planear(self, candidatas, molde=None, idi=None) -> dict:
+    def _planear(self, candidatas, i, molde=None) -> dict:
         pasado = [b["plan"] for b in self._bloques("WHERE estado<>'fallido' ORDER BY n DESC LIMIT 30")]
         pet = self.peticiones.siguiente() if self.urgente else None
         if pet:
@@ -87,38 +90,34 @@ class Productor:
         estilos = [{**g, "gusto": gusto.get(g["nombre"], 1)} for g in ajustes.estilos(self.cfg)]
         usados = [t for p in pasado for t in p["temas"]] + [p["asunto"] for p in pasado]
         libres = [[x for x in l if x not in usados] for l in (self.temas, self.vivos, self.debates)]
-        reales_ = 1 - ajustes.leer(self.cfg)["pct_ia"] / 100 if self.real else 0.0
-        if self.real and self._mucha_ia(pasado, 100 * (1 - reales_)):
+        reales_ = 1 - ajustes.leer(self.cfg)["pct_ia"] / 100
+        if self._mucha_ia(pasado, 100 * (1 - reales_)):
             reales_ = 1.0
-        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, idi or self.cfg.i, reales_)
-        if self.real and not pet and not molde and (esp := self._especial(pasado, idi or self.cfg.i)):
+        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, i, reales_)
+        if not pet and not molde and (esp := self._especial(pasado, i)):
             plan |= esp
-        elif not pet and not molde and (res := self._resumen(idi or self.cfg.i)):
+        elif not pet and not molde and (res := self._resumen(i)):
             plan |= res
-        plan["habla"] = (idi or self.cfg.i).CODIGO  # Mix: si cambian los locutores antes de escribirlo, se pasa al nuevo
+        plan["habla"] = i.CODIGO  # el bloque se escribe y se locuta en este idioma, aunque luego cambie en la web
         bid = uuid.uuid4().hex[:8]
         n = self.db.execute("INSERT INTO bloques(id,estado,plan,creado) VALUES (?,'planeado',?,?)",
                             (bid, json.dumps(plan, ensure_ascii=False), time.time())).lastrowid
         if plan["noticia"]:
             self.db.execute("INSERT OR REPLACE INTO noticias VALUES (?,?,?)",
                             (plan["noticia"]["url"], plan["noticia"]["titulo"], time.time()))
-        log.info("Bloque %s (%s): %s, %s%s", bid, self.cfg.idioma, plan["molde"], ", ".join(plan["generos"]) if not pet or pet["genero"] else f"«{pet['tema'][:70]}» (el estilo, según lo que pida)",
+        log.info("Bloque %s (%s): %s, %s%s", bid, plan["habla"], plan["molde"], ", ".join(plan["generos"]) if not pet or pet["genero"] else f"«{pet['tema'][:70]}» (el estilo, según lo que pida)",
                  f", «{plan['noticia']['titulo'][:70]}»" if plan["noticia"] else "")
         return self._bloques("WHERE n=?", n)[0]
 
     # -- Fases
     def hay_que_escribir(self, cuantos: int) -> bool:
-        return bool(cuantos > 0 or self._turno("planeado") or self._por_rehablar())
+        return bool(cuantos > 0 or self._turno("planeado"))
 
     def frescas(self, cuantos: int) -> list[dict]:
         return noticias.descargar(ajustes.medios(self.cfg)) if cuantos and not self.urgente else []
 
     def escribir(self, m: guionista.Modelo, cuantos: int, molde: str | None = None, frescas: list[dict] = ()) -> int:
         """Devuelve cuántos bloques nuevos han quedado sin hacer porque ha llegado una petición."""
-        for b in self._por_rehablar():
-            if self.hay_prisa():
-                return cuantos
-            self._rehablar(m, b)
         pendientes = self._turno("planeado")
         viejas = [(f["url"], f["titulo"]) for f in self.db.execute("SELECT * FROM noticias ORDER BY usada DESC LIMIT 300")]
         urls = {u for u, _ in viejas}
@@ -127,7 +126,7 @@ class Productor:
             return [x for x in lista if x["url"] not in urls
                     and not any(noticias.parecidas(x["titulo"], t) for _, t in viejas[:80])]
 
-        i, candidatas, asuntos = self.cfg.i, [], ajustes.asuntos(self.cfg)
+        i, candidatas, asuntos = m.i, [], ajustes.asuntos(self.cfg)
         if cuantos and not self.urgente:
             try:
                 # Una muestra de todos los medios: si no, los que más publican ocuparían la lista.
@@ -142,7 +141,7 @@ class Productor:
                 raise
             except Exception as e:
                 log.warning("No se pueden clasificar las noticias: %r", e)
-            log.info("%d noticias aptas (%s)", len(candidatas), self.cfg.idioma)
+            log.info("%d noticias aptas", len(candidatas))
         hechos = nuevos = 0
         for intento in range(cuantos * 2 + len(pendientes)):
             if self.hay_prisa():
@@ -150,14 +149,14 @@ class Productor:
             if pendientes:
                 b, nuevo = pendientes.pop(0), False
             elif hechos < cuantos and (not self.urgente or self.peticiones.siguiente()):
-                b, nuevo = self._planear(candidatas, molde, m.i), True
+                b, nuevo = self._planear(candidatas, m.i, molde), True
                 u = b["plan"]["noticia"] and b["plan"]["noticia"]["url"]
                 candidatas = [x for x in candidatas if x["url"] != u]
             else:
                 break
             try:
                 t = time.perf_counter()
-                self._escribir_bloque(m, b)
+                self._escribir_bloque(self._en_su_idioma(m, b), b)
                 self._guarda(b, "escrito")
                 hechos += 1
                 nuevos += nuevo
@@ -229,47 +228,54 @@ class Productor:
         return p and {"titulo": p["titulo"], "letra": info.get("letra", ""), "estilo": info.get("estilo", ""),
                       **({"artista": info["artista"]} if info.get("artista") else {})}
 
+    @staticmethod
+    def _en_su_idioma(m: guionista.Modelo, b: dict) -> guionista.Modelo:
+        """El modelo, con el idioma en que se planeó el bloque (si se cambió en la web después, se queda el de antes)."""
+        i = idiomas.TODOS.get(b["plan"].get("habla"), m.i)
+        if i is m.i:
+            return m
+        x = copy.copy(m)
+        x.i = i
+        return x
+
     def _escribir_bloque(self, m: guionista.Modelo, b: dict):
-        plan = b["plan"]
-        if plan.get("habla", m.i.CODIGO) != m.i.CODIGO:  # planeado antes de que los locutores cambiaran de idioma
-            self._plan_al_idioma(m, plan)
-            log.info("Bloque %s: planeado en «%s», se escribe en «%s»", b["id"], plan["habla"], m.i.CODIGO)
-            plan["habla"] = m.i.CODIGO
+        """Todo en el idioma del bloque (m.i), no en el de self.cfg.i, que puede cambiar mientras."""
+        plan, i = b["plan"], m.i
         nota = plan["noticia"]
         material = ""
         if nota:
             nota["titulo"], material = guionista.resumen(m, nota)
         pedida = None
         if pet := plan.get("peticion"):
-            # Mix: si piden que suene algo que existe (carpetas, YouTube), se pone esa. No pasa por el filtro de temas: ese
+            # Si piden que suene algo que existe (carpetas, YouTube), se pone esa. No pasa por el filtro de temas: ese
             # es para lo que escribe el modelo, y nombres como «Cigarettes After Sex» lo hacían saltar.
-            if self.real and pet["genero"] in ("", None) and (pedida := self._peticion_real(m, pet["tema"])):
-                x = {"tema": pet["tema"], "idioma": self.cfg.i.CODIGO, "charla": False, "estilo": ""}
+            if pet["genero"] in ("", None) and (pedida := self._peticion_real(m, pet["tema"])):
+                x = {"tema": pet["tema"], "idioma": i.CODIGO, "charla": False, "estilo": ""}
             else:
                 x = guionista.peticion(m, pet)
             if not x:
                 self.peticiones.poner(pet["id"], "rechazada")
                 raise ValueError("la petición no es apta")
             # Si eligió estilo en la web, manda ese: el que el modelo saca del texto suele ser inventado.
-            elegido = ajustes.nombre(self.cfg, pet["genero"]) if pet["genero"] and pet["genero"] != "@charla" else ""
-            pet |= {"tema_en": x["tema"] or self.azar.choice(self.cfg.i.TEMAS), "idioma": x["idioma"],
+            elegido = i.NOMBRES.get(pet["genero"], pet["genero"]) if pet["genero"] and pet["genero"] != "@charla" else ""
+            pet |= {"tema_en": x["tema"] or self.azar.choice(i.TEMAS), "idioma": x["idioma"],
                     "estilo": "" if pet["genero"] else x["estilo"], "elegido": elegido,
                     # Con estilo elegido en la web, lo que diga el texto («moderna y animada») matiza ese estilo.
                     "matiz": x["estilo"] if elegido else "", "dedicatoria": x.get("dedicatoria", "")}
             if x["charla"] and not pet["genero"]:
                 pet["genero"] = "@charla"
             if pedida:
-                pet["real"] = self.cfg.i.dicha(pedida)
+                pet["real"] = i.dicha(pedida)
             if pet["genero"] == "@charla":
                 plan["generos"], plan["temas"], plan["duraciones"] = [], [], []
                 if x["tema"]:
                     # Lo pedido puede tener unos días y estar en cualquier medio.
                     todas = noticias.descargar(
-                        {**{m: u for m, (u, _) in self.cfg.i.FUENTES.items()}, **ajustes.medios(self.cfg), **self.cfg.i.MAS_FUENTES},
+                        {**{m: u for m, (u, _) in i.FUENTES.items()}, **ajustes.medios(self.cfg), **i.MAS_FUENTES},
                         horas=24 * 14, por_medio=200)
                     nota = guionista.escoger(m, f"{x['tema']} ({pet['tema']})", noticias.buscar(x["tema"], todas))
                     quien = self.cfg.contacto_wikipedia
-                    if not nota and (x := guionista.escoger(m, f"{x['tema']} ({pet['tema']})", enciclopedia.buscar(x["tema"], quien, self.cfg.i.WIKI), False)):
+                    if not nota and (x := guionista.escoger(m, f"{x['tema']} ({pet['tema']})", enciclopedia.buscar(x["tema"], quien, i.WIKI), False)):
                         nota = enciclopedia.leer(x, quien)
                     if nota:
                         log.info("petición: encaja «%s»", nota["titulo"])
@@ -295,11 +301,10 @@ class Productor:
                     continue
                 # Sin ninguna a mano (ni carpetas ni YouTube): una de ACE.
                 nombre = self.azar.choice([g["nombre"] for g in ajustes.estilos(self.cfg)])
-                tema, dur = self.azar.choice(self.cfg.i.TEMAS), self.azar.randint(115, 150)
+                tema, dur = self.azar.choice(i.TEMAS), self.azar.randint(115, 150)
             propio = tema == "del bloque"
             if propio:
-                idi = self.cfg.i
-                tema = pet["tema_en"] if pet else (idi.INSPIRADA.format(idi.VIVA if programador.movido(generos[nombre]) else idi.TIERNA)
+                tema = pet["tema_en"] if pet else (i.INSPIRADA.format(i.VIVA if programador.movido(generos[nombre]) else i.TIERNA)
                                                    + (plan["asunto"] or nota["titulo"]))
             genero = generos[nombre]
             if genero.get("propio"):
@@ -308,144 +313,32 @@ class Productor:
                 genero = {**genero, "nombre": "on request", "estilo": pet["estilo"], "instrumental": False}
             elif pet and propio and pet.get("matiz"):
                 genero = {**genero, "estilo": f"{genero['estilo']}, {pet['matiz']}"}
-            x = guionista.cancion(m, genero, tema, titulos, pet["idioma"] if pet and propio else self._lengua())
+            x = guionista.cancion(m, genero, tema, titulos, pet["idioma"] if pet and propio else self._lengua(i))
             titulos.insert(0, x["titulo"])
             canciones.append({**x, "duracion": dur, "actual": propio and bool(nota)})
-        if self.real:
-            self._fichas(m, canciones)
-            if plan["molde"] == "especial":
-                material = self._material_especial(plan, canciones)
+        self._fichas(m, canciones)
+        if plan["molde"] == "especial":
+            material = self._material_especial(i, plan, canciones)
         if plan["molde"] == "resumen":
-            material = self._material_resumen(plan, canciones)
+            material = self._material_resumen(i, plan, canciones)
         # Las peticiones se cuelan en la cola: no se sabe detrás de qué.
         ant = None if pet else self._cancion_anterior(b)
         turnos = guionista.charla(m, plan, material, ant, canciones, self.azar)
         b["guion"] = {"canciones": canciones, "turnos": turnos, "material": material, "anterior": ant and ant["titulo"],
-                      "habla": m.i.CODIGO}  # el de lo escrito: puede haber cambiado mientras
+                      "habla": i.CODIGO}
 
     def _ruta(self, b: dict, nombre: str):
         return self.taller / b["id"] / nombre
 
-    def _lengua(self) -> str:
-        """En qué idioma va una canción de IA: el de los locutores o, en Mix con locutores españoles, casi siempre en inglés."""
-        i = self.cfg.i
-        return i.CODIGO if self.azar.random() < getattr(i, "PROPIAS", 1.0) else i.CANCIONES
+    def _lengua(self, i) -> str:
+        """En qué idioma va una canción de IA: el de los locutores o, con locutores españoles, casi siempre en inglés."""
+        return i.CODIGO if self.azar.random() < i.PROPIAS else i.CANCIONES
 
-    # -- Mix: los locutores cambian de idioma
-    def al_dia(self):
-        """Si en la web se ha cambiado el idioma de los locutores, lo que aún no ha sonado se vuelve a escribir y a locutar
-        en el nuevo; las canciones se quedan donde están. Las coletillas en el idioma viejo se tiran."""
-        habla, antes = self.cfg.i.CODIGO, self.cfg.web.CODIGO  # lo de antes de este cambio, en inglés
-        if habla == antes and not hasattr(self.cfg.web, "VOCES"):
-            return
-        n = 0
-        for b in self._en("escrito", "musicado", "locutado"):
-            if self._ya_sono(b):
-                continue
-            if b["guion"].get("habla", antes) != habla and not b["guion"].get("rehablar"):
-                b["guion"]["rehablar"] = True
-                for f in ("charla.wav", "charla.json"):
-                    self._ruta(b, f).unlink(missing_ok=True)
-                self._guarda(b, "escrito" if b["estado"] == "escrito" else "musicado")
-                n += 1
-        # Lo ya publicado: solo si su charla sigue esperando en la cola.
-        cola = {p["id"] for p in self.alm.cola()}
-        for b in self._bloques("WHERE estado='publicado' ORDER BY n DESC LIMIT 60"):
-            if f"{b['id']}-charla" in cola and b["guion"].get("habla", antes) != habla:
-                b["guion"] |= {"rehablar": True, "republicar": True}
-                self._guarda(b, "musicado")
-                n += 1
-        for p in self.alm.en_reserva():
-            if json.loads(p["info"]).get("idioma", antes) != habla:
-                self.alm.descartar(p["id"])
-        for d in self._coletillas():
-            if json.loads((d / "plan.json").read_text(encoding="utf-8")).get("idioma") != habla:
-                shutil.rmtree(d, ignore_errors=True)
-        if n:
-            log.info("Los locutores de %s ahora hablan «%s»: %d bloques vuelven a escribirse", self.cfg.idioma, habla, n)
+    def _idioma(self, b: dict):
+        """El paquete del idioma en que se escribió el bloque."""
+        return idiomas.TODOS.get(b["guion"].get("habla") or b["plan"].get("habla"), self.cfg.i)
 
-    def _por_rehablar(self) -> list[dict]:
-        return [b for b in self._turno("escrito") + self._turno("musicado") if b["guion"].get("rehablar") and not self._ya_sono(b)]
-
-    def _ya_sono(self, b: dict) -> bool:
-        """Lo que se rehacía para cambiarlo en la cola pero ya ha empezado a sonar (con la voz de antes): no se sigue."""
-        if not b["guion"].get("republicar") or self.alm.en_cola(f"{b['id']}-charla"):
-            return False
-        for k in ("republicar", "rehablar"):
-            b["guion"].pop(k, None)
-        self._guarda(b, "publicado")
-        log.info("Bloque %s: su charla ya ha sonado; no se rehace", b["id"])
-        return True
-
-    def _plan_al_idioma(self, m: guionista.Modelo, plan: dict, sin_asunto: bool = False):
-        """Voces, enfoque y asunto del plan, en el idioma en que hablan ahora los locutores (el titular de la noticia lo
-        rehace el resumen al escribir)."""
-        i = self.cfg.i
-        plan["voces"] = list(i.LOCUTORES[:len(plan["voces"])])
-        plan["giro"] = programador.giro(i, self.azar)
-        if sin_asunto:
-            return
-        if plan["molde"] == "especial":
-            plan |= {"asunto": i.ESPECIAL.format(plan["artista"]), "giro": i.GIRO_ESPECIAL}
-        elif plan["molde"] == "resumen":
-            plan |= {"asunto": i.RESUMEN, "giro": i.GIRO_RESUMEN}
-        elif plan.get("asunto"):
-            plan["asunto"] = guionista.traducir(m, plan["asunto"])
-
-    def _rehablar(self, m: guionista.Modelo, b: dict):
-        """La charla de un bloque, otra vez y con los otros locutores, para las mismas canciones."""
-        i, plan, g = self.cfg.i, b["plan"], b["guion"]
-        try:
-            self._plan_al_idioma(m, plan, sin_asunto=True)
-            if pet := plan.get("peticion"):
-                if pet.get("real") and (c := next((c for c in g["canciones"] if c.get("artista")), None)):
-                    pet["real"] = i.dicha(c)
-                if pet.get("elegido"):
-                    pet["elegido"] = ajustes.nombre(self.cfg, pet["genero"])
-            # El titular y los datos (o el asunto), también en el idioma nuevo: salen en la web y en lo que dicen.
-            if nota := plan.get("noticia"):
-                antes = nota["titulo"]
-                nota["titulo"], g["material"] = guionista.resumen(m, nota)
-                if nota["titulo"] == antes:  # el modelo a veces deja el titular como estaba
-                    nota["titulo"] = guionista.traducir(m, antes)
-            elif plan["molde"] == "especial":
-                plan |= {"asunto": i.ESPECIAL.format(plan["artista"]), "giro": i.GIRO_ESPECIAL}
-                g["material"] = self._material_especial(plan, g["canciones"])
-            elif plan["molde"] == "resumen":
-                plan |= {"asunto": i.RESUMEN, "giro": i.GIRO_RESUMEN}
-                g["material"] = self._material_resumen(plan, g["canciones"])
-            elif plan.get("asunto"):
-                plan["asunto"] = guionista.traducir(m, plan["asunto"])
-            plan["habla"] = i.CODIGO
-            # Sin comentar la canción anterior: en medio de la cola ya no se sabe cuál será.
-            g["turnos"] = guionista.charla(m, plan, g["material"], None, g["canciones"], self.azar)
-            g["anterior"] = None
-            log.info("Bloque %s: charla otra vez, en «%s»", b["id"], i.CODIGO)
-        except InterruptedError:
-            raise
-        except Exception as e:
-            # La de antes está en el otro idioma: no puede sonar como si fuera de este. Otra vez en el próximo lote y, si
-            # tampoco sale, fuera la charla (las canciones ya publicadas se quedan en la cola).
-            g["fallos"] = g.get("fallos", 0) + 1
-            if g["fallos"] < 2:
-                log.warning("Bloque %s: no se puede rehacer la charla (%r); lo intento en el próximo lote", b["id"], e)
-                self._guarda(b, b["estado"])
-                return
-            if g.pop("republicar", None):
-                log.warning("Bloque %s: no se puede rehacer la charla (%r); se quita de la cola", b["id"], e)
-                self.alm.descartar(f"{b['id']}-charla")
-                g.pop("rehablar", None)
-                self._guarda(b, "publicado")
-            else:
-                self._falla(b, f"no se puede rehacer la charla en «{i.CODIGO}»: {e!r}")
-            return
-        g.pop("fallos", None)
-        g["habla"] = i.CODIGO
-        g.pop("rehablar", None)
-        self._ruta(b, "charla.wav").parent.mkdir(parents=True, exist_ok=True)
-        self._guarda(b, b["estado"])
-
-    # -- Canciones reales (Mix)
+    # -- Canciones reales
     def _reales_recientes(self) -> tuple[set[str], set[str], list[str]]:
         """Claves (sha o yt:id), nombres normalizados y artistas de las reales de los últimos bloques."""
         claves, nombres, artistas = set(), set(), []
@@ -491,7 +384,7 @@ class Productor:
             x = self._de_biblioteca(c)
         return self._completar(x) if x else None
 
-    # -- Mix: especiales, datos de Wikipedia y votos
+    # -- Especiales, datos de Wikipedia y votos
     def _especial(self, pasado: list[dict], i) -> dict | None:
         """De vez en cuando, varias seguidas de un artista de las carpetas (mejor uno que guste) que no haya sonado hace poco."""
         if any(p["molde"] == "especial" for p in pasado[:10]) or self.azar.random() > ESPECIAL:
@@ -519,7 +412,7 @@ class Productor:
                 "voces": list(i.LOCUTORES), "giro": i.GIRO_ESPECIAL}
 
     def _resumen(self, i) -> dict | None:
-        """Una vez por semana, si hay de qué: lo que más ha gustado estos días. En Mix vuelve a sonar la favorita, si está a mano."""
+        """Una vez por semana, si hay de qué: lo que más ha gustado estos días. Vuelve a sonar la favorita, si está a mano."""
         hace = time.time() - 7 * 86400
         if self.db.execute("SELECT 1 FROM bloques WHERE json_extract(plan,'$.molde')='resumen' AND creado>?", (hace,)).fetchone():
             return None
@@ -531,7 +424,7 @@ class Productor:
             return None
         plan = {"molde": "resumen", "asunto": i.RESUMEN, "noticia": None, "voces": list(i.LOCUTORES), "giro": i.GIRO_RESUMEN,
                 "gustadas": gustadas}
-        if self.real and (fav := next((g for g in gustadas if g.get("clave")), None)):
+        if fav := next((g for g in gustadas if g.get("clave")), None):
             plan |= {"favorita": fav, "generos": [programador.REAL], "temas": [""], "duraciones": [0]}
         return plan
 
@@ -543,15 +436,14 @@ class Productor:
         c = next((c for c in lib if c["sha"] == fav["clave"]), None) or next((c for c in lib if reales.norm(c["artist"] + c["title"]) == n), None)
         return self._completar(self._de_biblioteca(c)) if c else None
 
-    def _material_resumen(self, plan: dict, canciones: list[dict]) -> str:
-        i = self.cfg.i
+    def _material_resumen(self, i, plan: dict, canciones: list[dict]) -> str:
         lineas = [f"- {i.dicha(g) if g.get('artista') else i.NUESTRA.format(g['titulo'])}" for g in plan["gustadas"]]
         sigue = canciones[0] if canciones else None
         return (i.RESUMEN_HECHOS + "\n" + "\n".join(lineas)
                 + ("\n" + i.RESUMEN_SUENA.format(i.dicha(sigue)) if sigue and plan.get("favorita") and sigue.get("artista") else ""))
 
-    def _material_especial(self, plan: dict, canciones: list[dict]) -> str:
-        i, suyas = self.cfg.i, [c for c in canciones if c.get("artista")]
+    def _material_especial(self, i, plan: dict, canciones: list[dict]) -> str:
+        suyas = [c for c in canciones if c.get("artista")]
         hechos = list(dict.fromkeys(h for c in suyas for h in c.get("hechos_artista", [])))
         lineas = [f"- {h}" for h in hechos] + [i.ESPECIAL_HECHOS.format(len(suyas), plan["artista"], ", ".join(f"\"{c['titulo']}\"" for c in suyas))]
         if any(c.get("gusta") for c in suyas):
@@ -687,7 +579,7 @@ class Productor:
         hecha = reales.letra_hecha(self.cfg, x["sha"]) if x.get("sha") else None
         x["letra"] = reales.texto_de(hecha) or reales.letra_lrclib(self.cfg, x["artista"], x["titulo"], x["duracion"])
         log.info("Canción real (%s): %s - %s%s", x["fuente"]["tipo"], x["artista"], x["titulo"], "" if x["letra"] else ", sin letra")
-        return x | {"genero": programador.REAL, "idioma": self.cfg.i.CODIGO, "actual": False}
+        return x | {"genero": programador.REAL, "actual": False}
 
     def _buscar_youtube(self, m: guionista.Modelo, lib: list[dict], claves: set[str], nombres: set[str],
                     favoritos: list[str] = ()) -> dict | None:
@@ -769,7 +661,7 @@ class Productor:
 
     def trabajos_musica(self, con_coletillas: bool) -> list[dict]:
         return [{"salida": str(self._ruta(b, f"cancion{i}.mp3")), "estilo": x["estilo"], "letra": x["letra"],
-                 "duracion": x["duracion"], "idioma": x.get("idioma", self.cfg.i.CODIGO)} for b in self._turno("escrito") for i, x in enumerate(b["guion"]["canciones"])
+                 "duracion": x["duracion"], "idioma": x.get("idioma", "en")} for b in self._turno("escrito") for i, x in enumerate(b["guion"]["canciones"])
                 if x["genero"] != programador.REAL and not self._ruta(b, f"cancion{i}.json").exists()] + (
             self._trabajos_coletilla(coletillas.trabajo_musica, "musica.mp3") if con_coletillas else [])
 
@@ -799,29 +691,24 @@ class Productor:
         anterior = anterior and anterior["titulo"]
         for b in self._turno("musicado"):
             g = b["guion"]
-            if g.get("rehablar") or self._ya_sono(b):  # antes hay que escribirla otra vez, o ya no hace falta
-                continue
-            # Si lo que suena antes ya no es lo que se comentaba, fuera el comentario. Lo que vuelve a la cola ya está en ella.
-            if g.get("republicar"):
-                pass
-            elif b["plan"]["molde"] != "peticion" and g["anterior"] != anterior:
+            # Si lo que suena antes ya no es lo que se comentaba, fuera el comentario.
+            if b["plan"]["molde"] != "peticion" and g["anterior"] != anterior:
                 resto = [t for t in g["turnos"] if t["parte"] != "salida"]
                 if len(resto) != len(g["turnos"]):
                     log.info("Bloque %s: sin comentar la canción anterior, que ya no es «%s»", b["id"], g["anterior"])
                     g["turnos"], g["anterior"] = resto, anterior
                     self._guarda(b, "musicado")
                     self._ruta(b, "charla.json").unlink(missing_ok=True)
-            if b["plan"]["molde"] != "peticion" and not g.get("republicar"):
+            if b["plan"]["molde"] != "peticion":
                 anterior = g["canciones"][-1]["titulo"]
             if not self._ruta(b, "charla.json").exists():
+                i = self._idioma(b)
                 trabajos.append({"salida": str(self._ruta(b, "charla.wav")), "turnos": g["turnos"],
-                                 "idioma": self.cfg.i.CODIGO, "tomas": 3, "rango": 1.08, "minimo": self.cfg.i.MINIMO})
+                                 "idioma": i.CODIGO, "tomas": 3, "rango": 1.08, "minimo": i.MINIMO})
         return trabajos + self._trabajos_coletilla(coletillas.trabajo_voz, "voz.wav")
 
     def voz_hecha(self):
         for b in self._turno("musicado"):
-            if b["guion"].get("rehablar"):
-                continue
             try:
                 b["guion"]["charla_medida"] = audio.medir(self._ruta(b, "charla.wav"), "locucion")
                 if not self._ruta(b, "charla.json").exists():
@@ -840,19 +727,14 @@ class Productor:
             dur, gan = g["charla_medida"]
             voces = list(dict.fromkeys(t["voz"] for t in g["turnos"]))
             nombres = [v.title() for v in voces]
-            quien = nombres[0] if len(nombres) == 1 else f"{', '.join(nombres[:-1])} {self.cfg.i.Y} {nombres[-1]}"
-            titulo = f"{quien}: {self.cfg.i.TITULO_PETICION}" if b["plan"].get("peticion") and not nota else f"{quien}: {nota['titulo']}" if nota else (
-                f"{quien}: {b['plan']['asunto']}" if b["plan"]["asunto"] else f"{quien}, {self.cfg.i.TITULO_SUELTO}")
+            i = self._idioma(b)
+            quien = nombres[0] if len(nombres) == 1 else f"{', '.join(nombres[:-1])} {i.Y} {nombres[-1]}"
+            titulo = f"{quien}: {i.TITULO_PETICION}" if b["plan"].get("peticion") and not nota else f"{quien}: {nota['titulo']}" if nota else (
+                f"{quien}: {b['plan']['asunto']}" if b["plan"]["asunto"] else f"{quien}, {i.TITULO_SUELTO}")
             f = self._ruta(b, "charla.wav")
             info = {"subtitulos": subs(f.with_suffix(".json")), "voces": voces, "fuentes": fuentes, "bloque": b["id"],
                     "turnos": g["turnos"], "material": g["material"], "peticion": b["plan"]["molde"] == "peticion",
-                    "idioma": g.get("habla", self.cfg.i.CODIGO)}
-            if g.pop("republicar", None):
-                # Ya estaba en la cola, con sus canciones: solo cambia la voz, en el mismo sitio.
-                if self.alm.reemplazar(f"{b['id']}-charla", audio.a_mp3(f), titulo, dur, gan, info):
-                    log.info("Bloque %s: charla cambiada en la cola", b["id"])
-                self._guarda(b, "publicado")
-                continue
+                    "idioma": i.CODIGO}
             self.alm.anadir(audio.a_mp3(f), "locucion", titulo, dur, gan, info, caduca, pid=f"{b['id']}-charla")
             for i, x in enumerate(g["canciones"]):
                 f = self._ruta(b, x["archivo"])
@@ -867,7 +749,7 @@ class Productor:
             if b["plan"]["molde"] == "peticion":
                 self.alm.adelantar([f"{b['id']}-charla"] + [f"{b['id']}-c{i}" for i in range(len(g["canciones"]))])
             self._guarda(b, "publicado")
-            log.info("Bloque %s en la cola (%s)", b["id"], self.cfg.idioma)
+            log.info("Bloque %s en la cola", b["id"])
         self._publicar_coletillas()
         self.recoger()
 
@@ -901,30 +783,23 @@ class Productor:
 
 
 class Director:
-    """Hace trabajar a las emisoras con una sola GPU: cada modelo se carga una vez para todas."""
+    """Hace pasar los bloques por la GPU, fase a fase: cada modelo se carga una vez por lote."""
 
-    def __init__(self, productores: list[Productor], parar: threading.Event | None = None):
-        self.productores, self.parar = productores, parar or threading.Event()
-        self.cfg = productores[0].cfg
-        self.taller = productores[0].taller
-        self.activos = list(productores)
+    def __init__(self, p: Productor, parar: threading.Event | None = None):
+        self.p, self.parar = p, parar or threading.Event()
+        self.cfg, self.taller = p.cfg, p.taller
         self.urgente = False  # haciendo solo una petición; lo demás espera
         self.cortada = False  # la fase se ha dejado a medias porque ha llegado una petición
         self.con_molde = False
-        self.restan: dict[Productor, int] = {}
+        self.restan = 0  # bloques nuevos que una petición ha dejado sin escribir
         self.gpu = gpu.Turnos(self.cfg.gpuswap, self.parar)
-        for p in productores:
-            p.hay_prisa = self.hay_prisa
+        p.hay_prisa = self.hay_prisa
 
     def hay_prisa(self) -> bool:
         """Ha llegado una petición mientras se hacía otra cosa, o GPU Swap necesita la GPU para algo más urgente."""
         if self.gpu.cortada():
             return True
-        return not self.urgente and not self.con_molde and any(p.peticiones.siguiente() for p in self.productores)
-
-    def _por_turno(self) -> list[Productor]:
-        """Primero, la que menos tiene en cola."""
-        return sorted(self.activos, key=lambda p: p.minutos())
+        return not self.urgente and not self.con_molde and bool(self.p.peticiones.siguiente())
 
     def _trabajar(self, trabajos: list[dict], f, *args):
         """Lanza un trabajo en la GPU; si llega una petición, se le pide que pare al acabar lo que tiene entre manos."""
@@ -978,36 +853,31 @@ class Director:
             yield c.puerto_llm, None
 
     # -- Fases
-    def escribir(self, cuantos: dict[Productor, int], molde: str | None = None):
-        ps = [p for p in self._por_turno() if p.hay_que_escribir(cuantos.get(p, 0))]
-        if not ps:
+    def escribir(self, n: int, molde: str | None = None):
+        p = self.p
+        if not p.hay_que_escribir(n):
             return
-        frescas = {p: p.frescas(cuantos.get(p, 0)) for p in ps}
-        self.restan = {}
+        frescas = p.frescas(n)
+        self.restan = 0
         hay = self._en_llama_swap()
-        with self.gpu.turno([self._recurso_llm(hay)], 120 * len(ps), "escribir"), self._llm(hay) as (base, modelo):
-            for p in ps:
-                n = cuantos.get(p, 0)
-                if self.hay_prisa():
-                    self.restan[p] = n
-                    self.cortada = True
-                    continue
-                m = guionista.Modelo(base, self.parar, p.cfg.i, ajustes.leer(p.cfg)["tono"], modelo, self.gpu.cortada)
-                try:
-                    if r := p.escribir(m, n, molde, frescas[p]):
-                        self.restan[p] = r
-                except gpu.GpuCortada:  # a mitad de un bloque: se queda «planeado» y se sigue luego
-                    self.restan[p] = n
-                self.cortada = self.cortada or self.hay_prisa()
+        with self.gpu.turno([self._recurso_llm(hay)], 120, "escribir"), self._llm(hay) as (base, modelo):
+            if self.hay_prisa():
+                self.restan, self.cortada = n, True
+                return
+            m = guionista.Modelo(base, self.parar, p.cfg.i, ajustes.leer(p.cfg)["tono"], modelo, self.gpu.cortada)
+            try:
+                self.restan = p.escribir(m, n, molde, frescas)
+            except gpu.GpuCortada:  # a mitad de un bloque: se queda «planeado» y se sigue luego
+                self.restan = n
+            self.cortada = self.cortada or self.hay_prisa()
 
     def musicar(self):
-        ps = [p for p in self._por_turno() if p._turno("escrito")]
-        if not ps:
+        p = self.p
+        if not p._turno("escrito"):
             return
         c = self.cfg
-        for p in ps:
-            p.preparar_reales()
-        if trabajos := [x for p in ps for x in p.trabajos_letras()]:
+        p.preparar_reales()
+        if trabajos := p.trabajos_letras():
             f = self.taller / "letras.json"
             t = time.perf_counter()
             with self.gpu.turno(["letras"], 60 * len(trabajos), "letras"):
@@ -1016,10 +886,9 @@ class Director:
             log.info("Letras: %d canciones reales en %.0f s", len(trabajos), time.perf_counter() - t)
             if self.cortada:
                 return
-        for p in ps:
-            p.preparar_reales(final=True)
+        p.preparar_reales(final=True)
         for intento in range(2):
-            trabajos = [x for p in ps for x in p.trabajos_musica(not intento)]
+            trabajos = p.trabajos_musica(not intento)
             if not trabajos:
                 break
             f = self.taller / "ace.json"
@@ -1030,15 +899,14 @@ class Director:
             log.info("Música: %d piezas en %.0f s", len(trabajos), time.perf_counter() - t)
             if self.cortada:
                 return
-        for p in ps:
-            p.musica_hecha()
+        p.musica_hecha()
 
     def locutar(self):
-        ps = [p for p in self._por_turno() if p._turno("musicado")]
-        if not ps:
+        p = self.p
+        if not p._turno("musicado"):
             return
         c = self.cfg
-        if trabajos := [x for p in ps for x in p.trabajos_voz()]:
+        if trabajos := p.trabajos_voz():
             f = self.taller / "libra.json"
             t = time.perf_counter()
             with self.gpu.turno(["libra"], 35 * len(trabajos), "voz"):
@@ -1047,56 +915,39 @@ class Director:
             if self.cortada:
                 return
             log.info("Voz: %d piezas en %.0f s", len(trabajos), time.perf_counter() - t)
-        for p in ps:
-            p.voz_hecha()
+        p.voz_hecha()
 
     def publicar(self):
-        for p in self._por_turno():
-            p.publicar()
+        self.p.publicar()
         self.recoger()
 
     def recoger(self):
-        """El espacio es de todas: si se pasan del tope, cada una cede lo que le toca."""
-        for p in self.productores:
-            p.recoger()
-        tope = ajustes.leer(self.cfg)["tope_gb"] * 10**9
-        ocupa = {p: p.alm.ocupado() for p in self.productores}
-        total = sum(ocupa.values())
-        for p, b in ocupa.items():
-            n, bytes_ = p.alm.limpiar(int(b * tope / total) if total > tope else tope)
-            if n:
-                log.info("Espacio (%s): borrado el audio de %d piezas (%.0f MB)", p.cfg.idioma, n, bytes_ / 1e6)
+        """Lo que sobra del taller y, si se pasa del tope de espacio, el audio de lo más viejo."""
+        self.p.recoger()
+        n, bytes_ = self.p.alm.limpiar(ajustes.leer(self.cfg)["tope_gb"] * 10**9)
+        if n:
+            log.info("Espacio: borrado el audio de %d piezas (%.0f MB)", n, bytes_ / 1e6)
 
     # -- Bucle
-    def _con_peticion(self) -> Productor | None:
-        """La emisora con una petición a medias o, si no, la que tiene la más antigua."""
-        if medias := [p for p in self.productores if p.peticion_a_medias()]:
-            return medias[0]
-        esperan = [(x["creada"], k) for k, p in enumerate(self.productores) if (x := p.peticiones.siguiente())]
-        return self.productores[min(esperan)[1]] if esperan else None
-
     def atender(self):
         """Las peticiones, de una en una y por orden de llegada, de principio a fin."""
+        p = self.p
         self.cortada, self.urgente = False, True
         try:
-            while p := self._con_peticion():
-                medias = p.peticion_a_medias()
+            while (medias := p.peticion_a_medias()) or p.peticiones.siguiente():
                 log.info("Petición a medias" if medias else "Hay una petición: va antes que lo demás")
-                p.al_dia()
-                self.activos, p.urgente = [p], True
-                self.escribir({} if medias else {p: 1})
+                p.urgente = True
+                self.escribir(0 if medias else 1)
                 self.musicar()
                 self.locutar()
                 self.publicar()
                 p.urgente = False
         finally:
-            self.urgente, self.activos = False, list(self.productores)
-            for p in self.productores:
-                p.urgente = False
+            self.urgente = p.urgente = False
 
-    def lote(self, cuantos: dict[Productor, int], molde: str | None = None):
+    def lote(self, n: int, molde: str | None = None):
         self.con_molde = bool(molde)
-        self._fase(lambda: self.escribir(cuantos, molde), lambda: self.escribir(dict(self.restan)))
+        self._fase(lambda: self.escribir(n, molde), lambda: self.escribir(self.restan))
         self._fase(self.musicar, self.musicar)
         self._fase(self.locutar, self.locutar)
         self.publicar()
@@ -1106,31 +957,19 @@ class Director:
         """Una fase del lote; las peticiones que lleguen se hacen enteras antes de seguir con ella."""
         if not self.con_molde:
             self.atender()
-        self.al_dia()
         hacer()
         while self.cortada:
-            resto = dict(self.restan)
+            resto = self.restan
             self.atender()
             self.restan = resto
             seguir()
 
-    def al_dia(self):
-        """Antes de cada fase: si han cambiado los locutores de Mix, que no se grabe nada en el idioma de antes."""
-        for p in self.productores:
-            p.al_dia()
-
-    def reparto(self) -> dict[Productor, int]:
-        """Cuántos bloques hacen falta en cada emisora. Solo van juntas si las dos andan cortas: si no, la que se oye esperaría el doble."""
-        minutos = {p: p.minutos() for p in self.productores}
-        # Mix empieza antes: sus lotes tardan más (bajar canciones y sacarles la letra).
-        umbral = {p: self.cfg.cola_minima + (10 if p.real else 0) for p in self.productores}
-        van = [p for p, m in minutos.items() if m < umbral[p]]
-        if not van:
-            return {}
+    def reparto(self) -> int:
+        """Cuántos bloques hacen falta. Se empieza con margen: los lotes tardan (bajar canciones y sacarles la letra)."""
+        if self.p.minutos() >= self.cfg.cola_minima + 10:
+            return 0
         # Si no hay ni qué repetir, un solo bloque, para que suene algo cuanto antes.
-        if vacias := [p for p in van if not p.alm.hay_algo()]:
-            return {p: 1 for p in vacias}
-        return {p: self.cfg.bloques_por_lote if len(van) == 1 else max(1, self.cfg.bloques_por_lote - 1) for p in van}
+        return self.cfg.bloques_por_lote if self.p.alm.hay_algo() else 1
 
     def producir(self):
         espera = 15
@@ -1140,19 +979,17 @@ class Director:
             log.exception("No se ha podido limpiar")
         while not self.parar.is_set():
             try:
-                self.al_dia()
-                if any(p.a_medias() for p in self.productores):
+                if self.p.a_medias():
                     log.info("Sigo con lo que quedó a medias")
-                    self.lote({})
-                elif any(p.peticiones.siguiente() for p in self.productores):
+                    self.lote(0)
+                elif self.p.peticiones.siguiente():
                     self.con_molde = False
                     self.atender()
-                elif cuantos := self.reparto():
+                elif n := self.reparto():
                     t = time.perf_counter()
-                    log.info("En cola: %s. Preparo un lote", ", ".join(f"{p.cfg.idioma} {p.minutos():.0f} min" for p in self.productores))
-                    self.lote(cuantos)
-                    log.info("Lote listo en %.1f minutos; en cola: %s", (time.perf_counter() - t) / 60,
-                             ", ".join(f"{p.cfg.idioma} {p.minutos():.0f} min" for p in self.productores))
+                    log.info("En cola: %.0f min. Preparo un lote", self.p.minutos())
+                    self.lote(n)
+                    log.info("Lote listo en %.1f minutos; en cola: %.0f min", (time.perf_counter() - t) / 60, self.p.minutos())
                 espera = 15
             except gpu.GpuCortada:
                 log.info("GPU: cortado por algo más urgente; sigo cuando vuelva a haber turno")

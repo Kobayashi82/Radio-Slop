@@ -5,7 +5,7 @@
 **Una emisora de radio hecha entera por IA, en tu propio PC.**
 
 Locutores que comentan noticias, discuten tonterías y presentan canciones. Lo que dicen, lo que suena<br>
-y cómo suena lo hacen modelos en local. Tres emisoras: **ES**, **EN** y **Mix**, desde una web o su app de Android.
+y cómo suena lo hacen modelos en local. Se oye desde una web o su app de Android.
 
 **Español** · [English](README.en.md)
 
@@ -13,22 +13,19 @@ y cómo suena lo hacen modelos en local. Tres emisoras: **ES**, **EN** y **Mix**
 
 </div>
 
-## Las emisoras
+## La emisora
 
-| Emisora | Locutores | Música |
-| --- | --- | --- |
-| **ES** | En español | Canciones hechas por IA, con letra en español |
-| **EN** | En inglés | Canciones hechas por IA, con letra en inglés |
-| **Mix** | En inglés o en español (se elige en la web) | Canciones de verdad: las de tus carpetas y otras parecidas que busca en YouTube, con alguna de IA entre medias |
-
-Cada una tiene su cola, su historial, sus votos y sus ajustes. En la web se cambia con el selector junto al título, o directamente en `/es`, `/en` y `/mix`. En Mix, las peticiones también pueden pedir una canción o un artista de verdad, y la letra de tus canciones sale sincronizada.
+Suenan canciones de verdad: las de tus carpetas y otras parecidas que busca en YouTube, con alguna hecha por IA entre
+medias (el porcentaje se elige en la web). Los locutores hablan en inglés o en español, según elijas en los ajustes; el
+cambio se nota a partir del siguiente bloque. Las peticiones pueden pedir un tema, una noticia, una canción nueva o una
+canción o un artista de verdad, y la letra de tus canciones sale sincronizada.
 
 ## Qué hace
 
 - **Guion y letras:** Qwen4 35B A3B en [Strata](https://github.com/Niko1221/Strata), a través de Llama-Swap; si no hay Llama-Swap, Bonsai 2.5 27B (llama.cpp)
 - **Música:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
 - **Voces:** [Libra TTS](https://github.com/ekambrar100/Libra-TTS)
-- **Letra sincronizada de tus canciones (Mix):** RoFormer, Whisper y MMS (`letras/`)
+- **Letra sincronizada de tus canciones:** RoFormer, Whisper y MMS (`letras/`)
 
 Directo con subtítulos, letra, historial, peticiones, votos y ajustes de
 temas, medios y estilos. Los detalles, en [cómo funciona](docs/DISENO.md).
@@ -38,8 +35,8 @@ temas, medios y estilos. Los detalles, en [cómo funciona](docs/DISENO.md).
 Está hecha para Windows y una GPU NVIDIA de 12 GB: la radio carga los modelos de uno en uno, así que no necesita más.
 Los modelos no van en el repositorio y hay que bajarlos aparte: unos 20 GB, más sus entornos de Python.
 
-**1. Programas.** [uv](https://docs.astral.sh/uv/), [ffmpeg](https://ffmpeg.org/) en el PATH y, para Mix,
-[Node.js](https://nodejs.org/) en el PATH (yt-dlp lo usa para YouTube). Luego, en la carpeta del repositorio:
+**1. Programas.** [uv](https://docs.astral.sh/uv/), [ffmpeg](https://ffmpeg.org/) y
+[Node.js](https://nodejs.org/) en el PATH (yt-dlp usa Node.js para YouTube). Luego, en la carpeta del repositorio:
 
 ```
 uv sync
@@ -72,7 +69,7 @@ uv venv --python 3.11 data\tts\env-libra
 uvx --from huggingface_hub hf download Ekam/Libra-TTS --local-dir data\tts\models\libra
 ```
 
-**5. Letras de tus canciones (solo Mix).** En la carpeta `letras`, `uv sync` (instala torch para CUDA 13, unos 3,5 GB).
+**5. Letras de tus canciones.** En la carpeta `letras`, `uv sync` (instala torch para CUDA 13, unos 3,5 GB).
 Sus modelos se bajan solos la primera vez que hacen falta: el separador de voz RoFormer en `data\letras\modelos`
 (600 MB), Whisper large-v3-turbo (1,6 GB) y MMS de torchaudio (1,2 GB) en la caché del usuario.
 
@@ -83,10 +80,10 @@ Sus modelos se bajan solos la primera vez que hacen falta: el separador de voz R
 host = "0.0.0.0"                       # para oírla desde otros equipos de casa
 bonsai = 'D:\modelos\bonsai'           # la carpeta del paso 2
 ace = 'D:\modelos\ACE-Step-1.5'        # la del paso 3
-contacto_wikipedia = "tu@correo"       # Wikipedia pide un contacto; sin él no se consulta (Mix pierde las fichas de artistas)
+contacto_wikipedia = "tu@correo"       # Wikipedia pide un contacto; sin él no se consulta (se pierden las fichas de artistas)
 ```
 
-Las carpetas de música de Mix se añaden desde los ajustes de la web.
+Las carpetas de música se añaden desde los ajustes de la web.
 
 ## Usarla
 

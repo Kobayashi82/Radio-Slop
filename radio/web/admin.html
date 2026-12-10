@@ -19,16 +19,16 @@
 <main><h1>Requests</h1><div id="lista"></div></main>
 <script>
 const el = (t, x, c) => { const e = document.createElement(t); e.textContent = x; if (c) e.className = c; return e; };
-async function pon(id, estado, l) {
-  await fetch('/api/peticiones/' + id + '?l=' + l, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Radio': '1' }, body: JSON.stringify({ estado }) });
+async function pon(id, estado) {
+  await fetch('/api/peticiones/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Radio': '1' }, body: JSON.stringify({ estado }) });
   carga();
 }
 async function carga() {
   const l = await (await fetch('/api/peticiones')).json();
   document.getElementById('lista').replaceChildren(...(l.length ? l.map((p) => {
     const d = el('div', '', 'p' + (['pendiente', 'aprobada'].includes(p.estado) ? '' : ' hecha'));
-    d.append(el('p', p.tema), el('small', [p.idioma.toUpperCase(), { pendiente: 'pending', aprobada: 'waiting', usada: 'done', rechazada: 'rejected', fallida: 'failed' }[p.estado], p.genero === '@charla' ? 'talk' : p.genero, p.apodo && 'by ' + p.apodo, new Date(p.creada * 1000).toLocaleString('en-GB')].filter(Boolean).join(' · ')), el('br', ''));
-    const b = (t, e, c) => { const x = el('button', t, c); x.onclick = () => pon(p.id, e, p.idioma); d.append(x); };
+    d.append(el('p', p.tema), el('small', [{ pendiente: 'pending', aprobada: 'waiting', usada: 'done', rechazada: 'rejected', fallida: 'failed' }[p.estado], p.genero === '@charla' ? 'talk' : p.genero, p.apodo && 'by ' + p.apodo, new Date(p.creada * 1000).toLocaleString('en-GB')].filter(Boolean).join(' · ')), el('br', ''));
+    const b = (t, e, c) => { const x = el('button', t, c); x.onclick = () => pon(p.id, e); d.append(x); };
     if (p.estado !== 'aprobada' && p.estado !== 'usada') b('Approve', 'aprobada', 'si');
     if (p.estado === 'pendiente' || p.estado === 'aprobada') b('Reject', 'rechazada');
     return d;

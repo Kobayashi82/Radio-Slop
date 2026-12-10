@@ -2,12 +2,13 @@
 import json
 import re
 
+from . import idiomas
 from .config import Config
 from .programador import GENEROS, MOVIDOS
 
 def nombre(cfg: Config, estilo: str, web: bool = False) -> str:
-    """Cómo se llama un estilo en el idioma de la emisora (o en el de su página, que en Mix puede ser otro)."""
-    return (cfg.web if web else cfg.i).NOMBRES.get(estilo, estilo)
+    """Cómo se llama un estilo en el idioma de los locutores (o en el de la página, que siempre es inglés)."""
+    return (idiomas.en if web else cfg.i).NOMBRES.get(estilo, estilo)
 
 
 def mayuscula(t: str) -> str:
@@ -49,13 +50,13 @@ def _pct(x, defecto: int) -> int:
     return int(min(100, max(0, x))) if isinstance(x, (int, float)) and x == x else defecto
 
 
-TONOS = ("normal", "picante", "crudo")  # de qué tono son las charlas, las noticias y las letras de cada emisora
-REAL = {"carpetas": [], "pct_ia": 15, "pct_youtube": 40, "voces": "en"}  # solo en las emisoras de música real
+TONOS = ("normal", "picante", "crudo")  # de qué tono son las charlas, las noticias y las letras
+REAL = {"carpetas": [], "pct_ia": 15, "pct_youtube": 40, "voces": "en"}  # la música real y el idioma de los locutores
 
 
-def _voces(cfg: Config, x) -> str:
-    """El idioma de los locutores, si la emisora deja elegirlo."""
-    return x if x in getattr(cfg.web, "VOCES", {}) else REAL["voces"]
+def _voces(x) -> str:
+    """El idioma de los locutores."""
+    return x if x in idiomas.TODOS else REAL["voces"]
 
 
 def leer(cfg: Config) -> dict:
@@ -70,7 +71,7 @@ def leer(cfg: Config) -> dict:
             "estilos": [g["nombre"] for g in GENEROS if g["nombre"] in d["estilos"]] if "estilos" in d else [
                 g["nombre"] for g in GENEROS if g["activo"]], "propios": _propios(d.get("propios", [])), "tope_gb": _tope(d.get("tope_gb")),
             "carpetas": _carpetas(d.get("carpetas")), "pct_ia": _pct(d.get("pct_ia"), REAL["pct_ia"]),
-            "pct_youtube": _pct(d.get("pct_youtube"), REAL["pct_youtube"]), "voces": _voces(cfg, d.get("voces")),
+            "pct_youtube": _pct(d.get("pct_youtube"), REAL["pct_youtube"]), "voces": _voces(d.get("voces")),
             "tono": d.get("tono") if d.get("tono") in TONOS else "normal"}
 
 
@@ -99,14 +100,14 @@ def estilos(cfg: Config) -> list[dict]:
 def guardar(cfg: Config, d: dict) -> dict:
     if not isinstance(d, dict) or not all(isinstance(d.get(k), list) for k in ("temas", "sin_medios", "estilos", "propios")):
         raise ValueError
-    # Los medios apagados de otro idioma de los locutores (Mix) se guardan para cuando se vuelva a él.
+    # Los medios apagados de otro idioma de los locutores se guardan para cuando se vuelva a él.
     otros = [m for m in leer(cfg)["sin_medios"] if m not in cfg.i.FUENTES]
     limpio = {"temas": [t for t in cfg.i.ASUNTOS if t in d["temas"]], "mis_temas": _mis_temas(d.get("mis_temas")),
               "sin_medios": [m for m in cfg.i.FUENTES if m in d["sin_medios"]] + otros, "mis_medios": _mis_medios(d.get("mis_medios")),
               "estilos": [g["nombre"] for g in GENEROS if g["nombre"] in d["estilos"]], "propios": _propios(d["propios"]),
               "tope_gb": _tope(d.get("tope_gb")), "carpetas": _carpetas(d.get("carpetas")),
               "pct_ia": _pct(d.get("pct_ia"), REAL["pct_ia"]), "pct_youtube": _pct(d.get("pct_youtube"), REAL["pct_youtube"]),
-              "voces": _voces(cfg, d.get("voces", leer(cfg)["voces"])),
+              "voces": _voces(d.get("voces", leer(cfg)["voces"])),
               "tono": d["tono"] if d.get("tono") in TONOS else leer(cfg)["tono"]}
     if not (limpio["temas"] or limpio["mis_temas"]) or not (limpio["estilos"] or limpio["propios"]):
         raise ValueError
@@ -118,7 +119,6 @@ def guardar(cfg: Config, d: dict) -> dict:
 
 
 def poner_tope(cfg: Config, tope):
-    """El espacio es de todas las emisoras: se guarda igual en cada una."""
     a = leer(cfg)
     if a["tope_gb"] != _tope(tope):
         guardar(cfg, {**a, "tope_gb": tope})
@@ -129,11 +129,10 @@ def para_web(cfg: Config) -> dict:
 
     def grupo(g):
         return "instrumental" if g["instrumental"] else "lively" if g["nombre"] in MOVIDOS else "calm"
-    # Los nombres, en el idioma de la página; los medios, los del idioma en que hablan (Mix puede hablar otro).
-    return {"temas": [{"id": t, "nombre": v[0], "activo": t in a["temas"]} for t, v in cfg.web.ASUNTOS.items() if t in cfg.i.ASUNTOS],
+    # Los nombres, en el idioma de la página (inglés); los medios, los del idioma en que hablan.
+    return {"temas": [{"id": t, "nombre": v[0], "activo": t in a["temas"]} for t, v in idiomas.en.ASUNTOS.items() if t in cfg.i.ASUNTOS],
             "medios": [{"id": m, "nombre": m, "activo": m not in a["sin_medios"], "temas": t.split()} for m, (_, t) in cfg.i.FUENTES.items()],
             "estilos": sorted(({"id": g["nombre"], "nombre": mayuscula(nombre(cfg, g["nombre"], True)), "activo": g["nombre"] in a["estilos"],
-                                "grupo": grupo(g)} for g in GENEROS), key=lambda x: list(cfg.web.GRUPOS).index(x["grupo"])),
-            "grupos": cfg.web.GRUPOS,
-            **{k: a[k] for k in ("propios", "mis_temas", "mis_medios", "tope_gb", "tono")},
-            **({k: a[k] for k in REAL} | {"real": True} if getattr(cfg.i, "MUSICA_REAL", False) else {"real": False})}
+                                "grupo": grupo(g)} for g in GENEROS), key=lambda x: list(idiomas.en.GRUPOS).index(x["grupo"])),
+            "grupos": idiomas.en.GRUPOS,
+            **{k: a[k] for k in ("propios", "mis_temas", "mis_medios", "tope_gb", "tono", *REAL)}}

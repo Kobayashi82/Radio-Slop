@@ -1,4 +1,4 @@
-"""Web pública de todas las emisoras: página, audio y estado. El parámetro «l» dice cuál; sin él, la inglesa."""
+"""Web pública de la emisora: página, audio y estado. (Las apps y páginas viejas aún mandan «l», la emisora que oían: se ignora.)"""
 import asyncio
 import ipaddress
 import json
@@ -10,9 +10,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 
-from . import ajustes, audio, casa, idiomas, ogg, reales
+from . import ajustes, audio, casa, ogg, reales
 from .almacen import Almacen, slug
 from .config import Config
 from .emisor import Emisor
@@ -74,26 +74,22 @@ def llegada(cola: list[dict], tipo: str, queda: float, lista: float) -> float:
 
 
 def crear(cfg: Config) -> FastAPI:
-    todas = {x.idioma: Emisora(x) for x in cfg.emisoras()}
-
-    def de(l: str) -> Emisora:
-        return todas.get(l) or todas.get("mix") or todas["en"]  # sin elegir, Mix
+    e = Emisora(cfg)
+    emisor, almacen, peticiones = e.emisor, e.almacen, e.peticiones
 
     @asynccontextmanager
     async def vida(_app):
-        for e in todas.values():
-            e.emisor.arrancar(asyncio.get_running_loop())
+        emisor.arrancar(asyncio.get_running_loop())
         yield
-        await asyncio.gather(*(asyncio.to_thread(e.emisor.detener) for e in todas.values()))
-        for e in todas.values():
-            e.peticiones.cerrar()
-            e.almacen.cerrar()
+        await asyncio.to_thread(emisor.detener)
+        peticiones.cerrar()
+        almacen.cerrar()
 
     app = FastAPI(title="Radio Slop", lifespan=vida, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.emisoras = todas
+    app.state.emisora = e
 
-    def emitir(c: str, formato: str, l: str, desde: float | None = None, absoluto: bool = False):
-        c, emisor = c[:40], de(l).emisor
+    def emitir(c: str, formato: str, desde: float | None = None, absoluto: bool = False):
+        c = c[:40]
 
         async def flujo():
             # Se entra al empezar a enviar: si el cliente se va antes, no queda un oyente fantasma.
@@ -125,16 +121,15 @@ def crear(cfg: Config) -> FastAPI:
             "Cache-Control": "no-store", "X-Accel-Buffering": "no", "icy-name": "Radio Slop"})
 
     @app.get("/stream.mp3")
-    async def stream_mp3(c: str = "", l: str = ""):
-        return emitir(c, "mp3", l)
+    async def stream_mp3(c: str = ""):
+        return emitir(c, "mp3")
 
     @app.get("/stream.opus")
-    async def stream_opus(c: str = "", l: str = "", desde: float | None = None, abs: int = 0):
-        return emitir(c, "opus", l, desde, bool(abs))
+    async def stream_opus(c: str = "", desde: float | None = None, abs: int = 0):
+        return emitir(c, "opus", desde, bool(abs))
 
     @app.get("/api/estado")
-    def estado(c: str = "", l: str = ""):
-        emisor, almacen = de(l).emisor, de(l).almacen
+    def estado(c: str = ""):
         return {
             "pausada": emisor.pausada, "vacia": emisor.actual is None and not almacen.cola(),
             "base": emisor.conexiones.get(c[:40]),  # instante de la emisión en que empezó a oír este navegador
@@ -144,17 +139,14 @@ def crear(cfg: Config) -> FastAPI:
         }
 
     @app.get("/api/cola")
-    def cola(l: str = ""):
+    def cola():
         """Lo que viene y lo que se está preparando."""
-        e = de(l)
         haciendo = []
         try:
-            db = sqlite3.connect(f"file:{e.cfg.datos / 'radio.db'}?mode=ro", uri=True, timeout=2)
+            db = sqlite3.connect(f"file:{cfg.datos / 'radio.db'}?mode=ro", uri=True, timeout=2)
             for bid, estado, plan, guion in db.execute("SELECT id, estado, plan, guion FROM bloques WHERE estado IN "
                                                   "('planeado','escrito','musicado','locutado') ORDER BY n"):
                 plan, guion = json.loads(plan), json.loads(guion)
-                if guion.get("republicar") and not e.almacen.en_cola(f"{bid}-charla"):  # se rehacía, pero ya ha sonado
-                    continue
                 tema = (plan.get("noticia") or {}).get("titulo") or plan.get("asunto") or (plan.get("peticion") or {}).get("tema", "")
                 canciones = [{"titulo": c["titulo"] + (f" · {c['artista']}" if c.get("artista") else ""),
                               "origen": {"youtube": "yt", "biblioteca": "lib"}.get((c.get("fuente") or {}).get("tipo", ""), "ai")}
@@ -164,17 +156,17 @@ def crear(cfg: Config) -> FastAPI:
             db.close()
         except sqlite3.Error:
             pass
-        esperan = [{"tema": p["tema"], "apodo": p["apodo"]} for p in e.peticiones.lista() if p["estado"] in ("pendiente", "aprobada")]
-        return {"cola": [publica(p) for p in e.almacen.cola()], "haciendo": haciendo, "peticiones": esperan}
+        esperan = [{"tema": p["tema"], "apodo": p["apodo"]} for p in peticiones.lista() if p["estado"] in ("pendiente", "aprobada")]
+        return {"cola": [publica(p) for p in almacen.cola()], "haciendo": haciendo, "peticiones": esperan}
 
     @app.get("/api/historial")
-    def historial(l: str = ""):
+    def historial():
         return [{**publica(h), "inicio": h["inicio"], "repeticion": bool(h["repeticion"]), "pagina": h["estado"] in ("emitida", "archivada")}
-                for h in de(l).almacen.historial(30)]
+                for h in almacen.historial(30)]
 
     @app.get("/api/generos")
-    def generos(l: str = ""):
-        return sorted(({"id": g["nombre"], "nombre": ajustes.mayuscula(ajustes.nombre(de(l).cfg, g["nombre"], True))} for g in GENEROS), key=lambda x: x["nombre"])
+    def generos():
+        return sorted(({"id": g["nombre"], "nombre": ajustes.mayuscula(ajustes.nombre(cfg, g["nombre"], True))} for g in GENEROS), key=lambda x: x["nombre"])
 
     def ip_de(r: Request) -> str:
         ip = r.client.host if r.client else "?"
@@ -216,7 +208,7 @@ def crear(cfg: Config) -> FastAPI:
         if not de_casa(r):
             raise HTTPException(403)
         d = await cuerpo_json(r)
-        if type(d.get("valor")) is not int or not any(e.almacen.votar(str(d.get("id")), d["valor"]) for e in todas.values()):
+        if type(d.get("valor")) is not int or not almacen.votar(str(d.get("id")), d["valor"]):
             raise HTTPException(400)
         if d["valor"] > 0:
             asyncio.get_running_loop().run_in_executor(None, descubierta, str(d.get("id")))
@@ -224,19 +216,17 @@ def crear(cfg: Config) -> FastAPI:
 
     def descubierta(pid: str):
         """Lo de YouTube que gusta se queda: a la primera carpeta de música, en Descubiertas."""
-        for e in todas.values():
-            p = e.almacen.emitida(pid) or next((x for x in e.almacen.cola() if x["id"] == pid), None)
-            if not p:
-                continue
-            info = json.loads(p["info"])
-            carpetas = ajustes.leer(e.cfg).get("carpetas") if getattr(e.cfg.web, "MUSICA_REAL", False) else None
-            if info.get("fuente") == "youtube" and carpetas and p["estado"] != "archivada":
-                try:
-                    reales.guardar_descubierta(e.almacen.ruta_audio(p), Path(carpetas[0]) / "Descubiertas", info.get("artista", ""),
-                                               p["titulo"], info.get("subtitulos", []))
-                except Exception as ex:
-                    log.warning("No se ha podido guardar «%s»: %r", p["titulo"], ex)
+        p = almacen.emitida(pid) or next((x for x in almacen.cola() if x["id"] == pid), None)
+        if not p:
             return
+        info = json.loads(p["info"])
+        carpetas = ajustes.leer(cfg)["carpetas"]
+        if info.get("fuente") == "youtube" and carpetas and p["estado"] != "archivada":
+            try:
+                reales.guardar_descubierta(almacen.ruta_audio(p), Path(carpetas[0]) / "Descubiertas", info.get("artista", ""),
+                                           p["titulo"], info.get("subtitulos", []))
+            except Exception as ex:
+                log.warning("No se ha podido guardar «%s»: %r", p["titulo"], ex)
 
     @app.get("/api/radio")
     def quien_soy(r: Request, reto: str = ""):
@@ -260,42 +250,39 @@ def crear(cfg: Config) -> FastAPI:
         return FileResponse(f, media_type="application/vnd.android.package-archive", filename="RadioSlop.apk")
 
     @app.get("/api/ajustes")
-    def ajustes_ver(r: Request, l: str = ""):
+    def ajustes_ver(r: Request):
         casa = de_casa(r)
-        return {**ajustes.para_web(de(l).cfg), "editable": casa, "ocupado": sum(e.almacen.ocupado() for e in todas.values()) if casa else 0}
+        return {**ajustes.para_web(cfg), "editable": casa, "ocupado": almacen.ocupado() if casa else 0}
 
     @app.post("/api/ajustes")
-    async def ajustes_poner(r: Request, l: str = ""):
+    async def ajustes_poner(r: Request):
         if not de_casa(r):
             raise HTTPException(403)
         try:
-            nuevo = ajustes.guardar(de(l).cfg, await cuerpo_json(r))
-            for e in todas.values():
-                ajustes.poner_tope(e.cfg, nuevo["tope_gb"])
+            ajustes.guardar(cfg, await cuerpo_json(r))
         except ValueError:
             raise HTTPException(400) from None
-        return ajustes.para_web(de(l).cfg)
+        return ajustes.para_web(cfg)
 
     @app.post("/api/peticion")
-    async def peticion(r: Request, l: str = ""):
+    async def peticion(r: Request):
         d, ip = await cuerpo_json(r), ip_de(r)
         try:
-            pid = await asyncio.to_thread(de(l).peticiones.nueva, ip, d.get("tema", ""), d.get("genero", ""), d.get("apodo", ""))
+            pid = await asyncio.to_thread(peticiones.nueva, ip, d.get("tema", ""), d.get("genero", ""), d.get("apodo", ""))
         except Rechazo as e:
-            return JSONResponse({"error": de(l).cfg.i.RECHAZOS[str(e)]}, status_code=400)
+            return JSONResponse({"error": cfg.i.RECHAZOS[str(e)]}, status_code=400)
         return {"ok": True, "id": pid}
 
     @app.get("/api/peticion/mia")
-    def la_mia(r: Request, l: str = ""):
+    def la_mia(r: Request):
         """La última petición de quien pregunta (por su dirección): la web la sigue aunque se haya enviado desde otra página."""
-        if (pid := de(l).peticiones.de(ip_de(r))) is None:
+        if (pid := peticiones.de(ip_de(r))) is None:
             raise HTTPException(404)
         return {"id": pid}
 
     @app.get("/api/peticion/{pid}")
-    def como_va(pid: int, l: str = ""):
+    def como_va(pid: int):
         # Solo en qué punto está: lo que escribió cada cual no se enseña.
-        emisor, almacen, peticiones = de(l).emisor, de(l).almacen, de(l).peticiones
         e = peticiones.estado(pid)
         if not e:
             raise HTTPException(404)
@@ -303,7 +290,7 @@ def crear(cfg: Config) -> FastAPI:
         queda = max(0.0, ahora["inicio"] + ahora["duracion"] - emisor.escritas / audio.SR) if ahora else 0.0
         # Lo que aún no está hecho: lo que suelen tardar las últimas, menos lo que lleva, más las de delante. Cuando esté
         # hecha no suena enseguida: se cuela detrás de una canción, así que se mira la cola tal como irá sonando.
-        prod = produccion(de(l))
+        prod = produccion()
         tipo = ahora["pieza"]["tipo"] if ahora else ""
         falta = lambda delante: round(llegada(almacen.cola(), tipo, queda, max(60.0, prod - (time.time() - e["creada"])) + delante * prod) / 60)  # noqa: E731
         if e["estado"] in ("pendiente", "aprobada"):
@@ -323,39 +310,38 @@ def crear(cfg: Config) -> FastAPI:
             return {"estado": "sonada"}
         return {"estado": "preparando", "bloques": almacen.hueco()[0], "minutos": falta(0)}
 
-    def produccion(e) -> float:
+    def produccion() -> float:
         """Lo que suele tardar una petición en estar en la cola (la mediana de las últimas), en segundos."""
         t = []
-        for p in e.peticiones.usadas():
-            b = e.almacen.bloque_de_peticion(p["id"])
-            if b and (x := e.almacen.pieza(f"{b}-charla")):
+        for p in peticiones.usadas():
+            b = almacen.bloque_de_peticion(p["id"])
+            if b and (x := almacen.pieza(f"{b}-charla")):
                 t.append(x["creada"] - p["creada"])
         return statistics.median(t) if t else 360.0
 
     # Solo lo que ya ha sonado: lo que está en cola no se puede oír antes.
-    def ya_emitida(pid: str) -> tuple[dict, Emisora]:
-        for e in todas.values():
-            if p := e.almacen.emitida(pid):
-                return p, e
+    def ya_emitida(pid: str) -> dict:
+        if p := almacen.emitida(pid):
+            return p
         raise HTTPException(404)
 
     @app.get("/api/pieza/{pid}")
     def pieza(pid: str):
-        p, e = ya_emitida(pid)
+        p = ya_emitida(pid)
         info = json.loads(p["info"])
-        return {**publica(p), "idioma": e.cfg.idioma, "audio": p["estado"] == "emitida", "letra": info.get("letra", ""), "genero": ajustes.nombre(e.cfg, info.get("genero", ""), True),
-                "subtitulos": info.get("subtitulos", []), "voto": e.almacen.voto(p["id"])}
+        return {**publica(p), "audio": p["estado"] == "emitida", "letra": info.get("letra", ""), "genero": ajustes.nombre(cfg, info.get("genero", ""), True),
+                "subtitulos": info.get("subtitulos", []), "voto": almacen.voto(p["id"])}
 
     @app.post("/api/presente")
-    def presente(l: str = ""):
+    def presente():
         """La web escucha una repetición: la emisora sigue como si la oyera."""
-        de(l).emisor.presente()
+        emisor.presente()
         return {"ok": True}
 
     @app.get("/audio/{pid}")
     def archivo(pid: str, descargar: bool = False):
-        p, e = ya_emitida(pid)
-        ruta = e.almacen.ruta_audio(p)
+        p = ya_emitida(pid)
+        ruta = almacen.ruta_audio(p)
         if not ruta.exists():
             raise HTTPException(404)
         tipo = {".mp3": "audio/mpeg", ".wav": "audio/wav"}.get(ruta.suffix, "application/octet-stream")
@@ -374,18 +360,23 @@ def crear(cfg: Config) -> FastAPI:
         return FileResponse(WEB / "icono.png", headers={"Cache-Control": "max-age=86400"})
 
     @app.get("/")
+    def portada():
+        return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+
     @app.get("/en")
     @app.get("/es")
     @app.get("/mix")
-    def portada():
-        return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+    def antiguas():
+        """Las direcciones de cuando había tres emisoras."""
+        return RedirectResponse("/", status_code=301)
 
     return app
 
 
 def crear_admin(cfg: Config) -> FastAPI:
     """Aprobar peticiones. Sin contraseña: solo escucha en este PC."""
-    todas = {x.idioma: Peticiones(x.datos) for x in cfg.emisoras() if x.datos.mkdir(parents=True, exist_ok=True) is None}
+    cfg.datos.mkdir(parents=True, exist_ok=True)
+    peticiones = Peticiones(cfg.datos)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     buenos = {f"{h}:{cfg.puerto_admin}" for h in ("127.0.0.1", "localhost", cfg.host_admin)}
 
@@ -402,12 +393,12 @@ def crear_admin(cfg: Config) -> FastAPI:
 
     @app.get("/api/peticiones")
     def lista():
-        return sorted(({**p, "idioma": l} for l, x in todas.items() for p in x.lista()), key=lambda p: -p["creada"])
+        return sorted(peticiones.lista(), key=lambda p: -p["creada"])
 
     @app.post("/api/peticiones/{pid}")
-    async def poner(pid: int, r: Request, l: str = "en"):
+    async def poner(pid: int, r: Request):
         estado = (await r.json()).get("estado")
-        if estado not in ("aprobada", "rechazada") or l not in idiomas.TODOS or not todas[l].poner(pid, estado):
+        if estado not in ("aprobada", "rechazada") or not peticiones.poner(pid, estado):
             raise HTTPException(400)
         return {"ok": True}
 

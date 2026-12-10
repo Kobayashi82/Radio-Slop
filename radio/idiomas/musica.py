@@ -1,15 +1,8 @@
-"""Mix: los locutores de la emisora inglesa con música real (las carpetas del usuario y YouTube) y algo de IA.
-
-Habla inglés: todo lo del idioma es lo de en.py. CODIGO es el idioma; EMISORA, la emisora.
-"""
-from .en import *  # noqa: F401,F403
-
-EMISORA = "mix"
-MUSICA_REAL = True
+"""Encargos sobre música real (carpetas del oyente y YouTube). Van en inglés sea cual sea el idioma de los locutores."""
 
 
 def sugerir(artistas, estilos, evitar):
-    """Canciones reales para Mix, a partir de lo que tiene el oyente."""
+    """Canciones reales, a partir de lo que tiene el oyente."""
     return ("You are the music curator of a small indie radio station. You only name songs that really exist and that you know well.",
             f"The listener's own music includes: {', '.join(artistas)}.\nThe station's sound: {', '.join(estilos)}.\n"
             f"Suggest 10 real, existing songs this listener would love but probably does not have yet: by OTHER artists (at most 2 by "

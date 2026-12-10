@@ -1,4 +1,4 @@
-"""Canciones reales para la emisora Mix: las de las carpetas del usuario y las de YouTube.
+"""Canciones reales: las de las carpetas del usuario y las de YouTube.
 
 La letra sincronizada la saca el subproyecto letras/ (data/letras/hechas/<sha>.json); aquí solo se lee.
 """

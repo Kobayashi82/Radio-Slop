@@ -1,7 +1,7 @@
 """Configuración: valores por defecto, que config.toml (si existe) puede cambiar."""
 import json
 import tomllib
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 from . import idiomas
@@ -53,25 +53,11 @@ class Config:
     # Letra sincronizada de canciones reales (subproyecto letras/, con su propio entorno).
     letras: Path = RAIZ / "letras"
     letras_datos: Path = RAIZ / "data/letras"
-    idioma: str = "en"
 
     @property
     def i(self):
-        """El paquete del idioma de esta emisora. En Mix, el de los locutores elegidos en la web."""
-        x = idiomas.cargar(self.idioma)
-        return x.VOCES.get(_voces(self.datos / "ajustes.json"), x) if hasattr(x, "VOCES") else x
-
-    @property
-    def web(self):
-        """El de la página, que no cambia con los locutores."""
-        return idiomas.cargar(self.idioma)
-
-    def emisora(self, idioma: str) -> "Config":
-        """La misma configuración para otra emisora. La inglesa usa la carpeta de datos tal cual; las demás, una propia dentro."""
-        return replace(self, idioma=idioma, datos=self.datos if idioma == "en" else self.datos / idioma)
-
-    def emisoras(self) -> list["Config"]:
-        return [self.emisora(x) for x in idiomas.TODOS]
+        """El paquete del idioma en que hablan ahora los locutores (lo elegido en la web)."""
+        return idiomas.TODOS.get(_voces(self.datos / "ajustes.json"), idiomas.en)
 
 
 _leidas: dict[Path, tuple[float, str]] = {}

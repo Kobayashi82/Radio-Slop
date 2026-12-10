@@ -128,7 +128,7 @@ def falso_ejecutar(fallan=()):
 
 
 def sigue(p):
-    d = Director([p])
+    d = Director(p)
     d.musicar()
     d.locutar()
     d.publicar()
@@ -165,7 +165,7 @@ def test_parar_y_seguir_por_donde_iba(pro, monkeypatch):
     monkeypatch.setattr("radio.productor.ejecutar", corta)
     bloque(pro, None, "Una")
     with pytest.raises(InterruptedError):
-        Director([pro]).musicar()
+        Director(pro).musicar()
     otro = Productor(pro.cfg, threading.Event())
     assert otro.a_medias() and otro._en("escrito")
     monkeypatch.setattr("radio.productor.ejecutar", falso_ejecutar())
@@ -227,7 +227,7 @@ def test_una_peticion_corta_el_lote_y_se_publica_antes(pro, monkeypatch, fase, s
             f.write_text(json.dumps(trabajos[:1]), encoding="utf-8")  # solo le da tiempo a uno
         return hecho(cmd, *a, **k)
 
-    d = Director([pro])
+    d = Director(pro)
 
     def escribir(cuantos, molde=None):
         if cuantos and pro.urgente:
@@ -246,7 +246,7 @@ def test_una_peticion_corta_el_lote_y_se_publica_antes(pro, monkeypatch, fase, s
     monkeypatch.setattr(pro, "_guarda", apunta)
     bloque(pro, None, "Una")
     bloque(pro, "Una", "Dos")
-    d.lote({})
+    d.lote(0)
     assert publicados == ["b-Pedida", "b-Una", "b-Dos"]
     assert sueltos == ["radio-slop"]  # lote acabado: la GPU se suelta
     assert not pro.a_medias() and len(pro.alm.cola()) == 6
@@ -414,63 +414,30 @@ def test_peticion_con_estilo_elegido_dice_ese():
     assert "upbeat" in en.hechos_peticion("D", {**p, "elegido": "", "estilo": "upbeat pop"}, True)
 
 
-def test_mix_cambia_el_idioma_de_los_locutores(tmp_path, monkeypatch):
+def test_cambiar_el_idioma_de_los_locutores_no_toca_lo_hecho(tmp_path, monkeypatch):
     from radio import ajustes
-    from radio.idiomas import mix, mix_es
-    p = Productor(Config(datos=tmp_path / "data").emisora("mix"))
+    from radio.idiomas import es
+    p = Productor(Config(datos=tmp_path / "data"))
     monkeypatch.setattr("radio.audio.a_mp3", lambda f: f)
     monkeypatch.setattr("radio.audio.medir", lambda f, t: (100.0, 0.0) if f.exists() else (_ for _ in ()).throw(OSError()))
     monkeypatch.setattr("radio.productor.ejecutar", falso_ejecutar())
-    monkeypatch.setattr("radio.productor.guionista.charla", lambda m, plan, *a: [turno("Hola", voz=plan["voces"][0])])
-    monkeypatch.setattr("radio.productor.guionista.traducir", lambda m, t: "algo, en español")
     try:
-        assert p.cfg.i is mix and ajustes.leer(p.cfg)["voces"] == "en"
+        assert p.cfg.i is en and ajustes.leer(p.cfg)["voces"] == "en"
         bloque(p, None, "Una")
         sigue(p)
-        bloque(p, "Una", "Dos")
-        antes = [x["id"] for x in p.alm.cola()]
+        antes = [(x["id"], x["titulo"], x["audio"]) for x in p.alm.cola()]
         ajustes.guardar(p.cfg, {**ajustes.leer(p.cfg), "voces": "es"})
-        assert p.cfg.i is mix_es and p.cfg.web is mix
+        assert p.cfg.i is es
         # La página sigue en inglés; los medios, los del idioma en que hablan.
         web = ajustes.para_web(p.cfg)
         assert web["voces"] == "es" and "Video games" in [t["nombre"] for t in web["temas"]]
-        assert {m["id"] for m in web["medios"]} == set(mix_es.FUENTES)
-        p.al_dia()
-        b1, b2 = p._bloques("ORDER BY n")
-        assert b1["estado"] == "musicado" and b1["guion"]["republicar"] and b2["estado"] == "escrito" and b2["guion"]["rehablar"]
-        p.al_dia()  # no se marca dos veces
-        p.escribir(None, 0)
-        sigue(p)
-        cola = p.alm.cola()
-        # La charla vieja, en su sitio y con la otra voz; las canciones, las mismas.
-        assert [x["id"] for x in cola][:2] == antes and [x["tipo"] for x in cola] == ["locucion", "cancion", "locucion", "cancion"]
-        for c in (x for x in cola if x["tipo"] == "locucion"):
-            info = json.loads(c["info"])
-            assert info["idioma"] == "es" and info["voces"] == ["aliya"] and c["titulo"].startswith("Aliya")
-        assert all(b["estado"] == "publicado" and "rehablar" not in b["guion"] for b in p._bloques(""))
-        assert all(b["plan"]["asunto"] == "algo, en español" for b in p._bloques(""))
+        assert {m["id"] for m in web["medios"]} == set(es.FUENTES)
+        # Lo que ya está en la cola se queda como está: no hay nada que rehacer.
+        assert not p.hay_que_escribir(0) and [(x["id"], x["titulo"], x["audio"]) for x in p.alm.cola()] == antes
         # Las canciones de IA, casi siempre en inglés.
-        lenguas = [p._lengua() for _ in range(300)]
+        lenguas = [p._lengua(es) for _ in range(300)]
         assert 0.6 < lenguas.count("en") / 300 < 0.95 and set(lenguas) == {"en", "es"}
-    finally:
-        p.alm.cerrar()
-        p.db.close()
-
-
-def test_mix_no_rehace_una_charla_que_ya_ha_sonado(tmp_path, monkeypatch):
-    from radio import ajustes
-    p = Productor(Config(datos=tmp_path / "data").emisora("mix"))
-    monkeypatch.setattr("radio.audio.a_mp3", lambda f: f)
-    monkeypatch.setattr("radio.audio.medir", lambda f, t: (100.0, 0.0) if f.exists() else (_ for _ in ()).throw(OSError()))
-    monkeypatch.setattr("radio.productor.ejecutar", falso_ejecutar())
-    try:
-        bloque(p, None, "Una")
-        sigue(p)
-        ajustes.guardar(p.cfg, {**ajustes.leer(p.cfg), "voces": "es"})
-        p.al_dia()
-        assert p._bloques("")[0]["estado"] == "musicado"
-        p.alm.empezar(p.alm.cola()[0], False)  # suena la de antes mientras se rehacía
-        assert not p._por_rehablar() and p._bloques("")[0]["estado"] == "publicado"
+        assert {p._lengua(en) for _ in range(50)} == {"en"}
     finally:
         p.alm.cerrar()
         p.db.close()

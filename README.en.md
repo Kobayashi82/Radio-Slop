@@ -5,7 +5,7 @@
 **A radio station made entirely by AI, on your own PC.**
 
 Hosts who comment on the news, argue about nonsense and introduce songs. What they say, what plays<br>
-and how it sounds is made by local models. Three stations: **ES**, **EN** and **Mix**, from a web page or its Android app.
+and how it sounds is made by local models. You listen from a web page or its Android app.
 
 [Español](README.md) · **English**
 
@@ -13,22 +13,19 @@ and how it sounds is made by local models. Three stations: **ES**, **EN** and **
 
 </div>
 
-## The stations
+## The station
 
-| Station | Hosts | Music |
-| --- | --- | --- |
-| **ES** | In Spanish | AI-made songs, with Spanish lyrics |
-| **EN** | In English | AI-made songs, with English lyrics |
-| **Mix** | In English or Spanish (chosen on the web page) | Real songs: the ones in your folders and similar ones it finds on YouTube, with some AI ones in between |
-
-Each one has its own queue, history, votes and settings. On the web page you switch with the selector next to the title, or go straight to `/es`, `/en` and `/mix`. On Mix, requests can also ask for a real song or artist, and your songs' lyrics show up synced.
+Real songs play: the ones in your folders and similar ones it finds on YouTube, with some AI-made ones in between (the
+share is set on the web page). The hosts speak English or Spanish, as you choose in the settings; the change shows from
+the next block on. Requests can ask for a topic, some news, a new song, or a real song or artist, and your songs' lyrics
+show up synced.
 
 ## Features
 
 - **Script and lyrics:** Qwen4 35B A3B on [Strata](https://github.com/Niko1221/Strata), through Llama-Swap; without Llama-Swap, Bonsai 2.5 27B (llama.cpp)
 - **Music:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
 - **Voices:** [Libra TTS](https://github.com/ekambrar100/Libra-TTS)
-- **Synced lyrics of your songs (Mix):** RoFormer, Whisper and MMS (`letras/`)
+- **Synced lyrics of your songs:** RoFormer, Whisper and MMS (`letras/`)
 
 Live with subtitles, lyrics, history, requests, votes and settings for topics, media and styles. The details (in Spanish) are in [how it works](docs/DISENO.md).
 
@@ -36,7 +33,7 @@ Live with subtitles, lyrics, history, requests, votes and settings for topics, m
 
 It's made for Windows and a 12 GB NVIDIA GPU: the station loads the models one at a time, so it doesn't need more. The models aren't in the repository and have to be downloaded separately: about 20 GB, plus their Python environments.
 
-**1. Programs.** [uv](https://docs.astral.sh/uv/), [ffmpeg](https://ffmpeg.org/) on the PATH and, for Mix, [Node.js](https://nodejs.org/) on the PATH (yt-dlp uses it for YouTube). Then, in the repository folder:
+**1. Programs.** [uv](https://docs.astral.sh/uv/), [ffmpeg](https://ffmpeg.org/) on the PATH and [Node.js](https://nodejs.org/) on the PATH (yt-dlp uses it for YouTube). Then, in the repository folder:
 
 ```
 uv sync
@@ -58,7 +55,7 @@ uv venv --python 3.11 data\tts\env-libra
 uvx --from huggingface_hub hf download Ekam/Libra-TTS --local-dir data\tts\models\libra
 ```
 
-**5. Lyrics of your songs (Mix only).** In the `letras` folder, `uv sync` (installs torch for CUDA 13, about 3.5 GB). Its models download by themselves the first time they're needed: the RoFormer vocal separator in `data\letras\modelos` (600 MB), Whisper large-v3-turbo (1.6 GB) and torchaudio's MMS (1.2 GB) in the user cache.
+**5. Lyrics of your songs.** In the `letras` folder, `uv sync` (installs torch for CUDA 13, about 3.5 GB). Its models download by themselves the first time they're needed: the RoFormer vocal separator in `data\letras\modelos` (600 MB), Whisper large-v3-turbo (1.6 GB) and torchaudio's MMS (1.2 GB) in the user cache.
 
 **6. `config.toml`.** In the repository root, with the Bonsai and ACE-Step paths and whatever you want to change from [radio/config.py](radio/config.py):
 
@@ -66,10 +63,10 @@ uvx --from huggingface_hub hf download Ekam/Libra-TTS --local-dir data\tts\model
 host = "0.0.0.0"                       # to listen from other computers at home
 bonsai = 'D:\models\bonsai'            # the folder from step 2
 ace = 'D:\models\ACE-Step-1.5'         # the one from step 3
-contacto_wikipedia = "you@mail"        # Wikipedia asks for a contact; without it, it isn't queried (Mix loses the artist cards)
+contacto_wikipedia = "you@mail"        # Wikipedia asks for a contact; without it, it isn't queried (the artist cards are lost)
 ```
 
-Mix's music folders are added from the web settings.
+The music folders are added from the web settings.
 
 ## Usage
 

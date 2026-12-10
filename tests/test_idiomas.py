@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from radio import guionista, idiomas, programador, servidor
+from radio import guionista, programador, servidor
 from radio.config import Config
 from radio.idiomas import en, es
 from radio.productor import Director, Productor
@@ -34,57 +34,56 @@ def test_cada_idioma_revisa_lo_suyo():
     assert programador.planear([], [], random.Random(1), "debate", idi=es)["voces"] == ["aliya", "jon"]
 
 
-def test_la_web_no_mezcla_emisoras(tmp_path, monkeypatch):
+def test_una_sola_emisora_en_la_web(tmp_path, monkeypatch):
+    """Las apps y páginas viejas mandan «l» (la emisora que oían): se ignora."""
     monkeypatch.setattr(servidor.Emisor, "arrancar", lambda *a: None)
     monkeypatch.setattr(servidor.Emisor, "detener", lambda *a: None)
     f = tmp_path / "x.mp3"
     f.write_bytes(b"x")
     with TestClient(servidor.crear(Config(datos=tmp_path / "d", proxies=("testclient",)))) as c:
-        for l in ("en", "es"):
-            a = c.app.state.emisoras[l].almacen
-            a.anadir(f, "cancion", f"de {l}", 60, pid=f"c-{l}", info={"genero": "classic rock"})
-            a.empezar(a.cola()[0], False)
-            a.terminar(1)
-            assert [h["titulo"] for h in c.get("/api/historial", params={"l": l}).json()] == [f"de {l}"]
-            assert c.get(f"/api/pieza/c-{l}").json()["idioma"] == l and c.get("/" + l).status_code == 200
-        assert c.get("/api/pieza/c-es").json()["genero"] == "rock clásico"
+        a = c.app.state.emisora.almacen
+        a.anadir(f, "cancion", "una", 60, pid="c1", info={"genero": "classic rock"})
+        a.empezar(a.cola()[0], False)
+        a.terminar(1)
+        for l in ("", "en", "es", "mix"):
+            assert [h["titulo"] for h in c.get("/api/historial", params={"l": l}).json()] == ["una"]
+        assert c.get("/api/pieza/c1").json()["genero"] == "classic rock"
+        assert "idioma" not in c.get("/api/pieza/c1").json()
+        r = c.get("/mix", follow_redirects=False)
+        assert r.status_code == 301 and r.headers["location"] == "/" and c.get("/").status_code == 200
         casa = {"x-forwarded-for": "192.168.1.9"}
-        assert c.post("/api/voto", json={"id": "c-es", "valor": 1}, headers=casa).json() == {"ok": True}
-        assert c.app.state.emisoras["es"].almacen.voto("c-es") == 1 and c.app.state.emisoras["en"].almacen.voto("c-es") == 0
-        r = c.post("/api/peticion", params={"l": "es"}, json={"tema": "x"}, headers=casa)
-        assert r.json()["error"] == es.RECHAZOS["corto"]
-        c.post("/api/peticion", params={"l": "es"}, json={"tema": "las croquetas"}, headers=casa)
-        assert c.app.state.emisoras["es"].peticiones.siguiente() and not c.app.state.emisoras["en"].peticiones.siguiente()
-        c.post("/api/ajustes", params={"l": "es"}, json={"temas": ["food"], "sin_medios": [], "estilos": ["rumba"], "propios": [], "tope_gb": 33}, headers=casa)
-        ver = [c.get("/api/ajustes", params={"l": l}).json() for l in ("en", "es")]
-        assert [x["tope_gb"] for x in ver] == [33, 33] and [len([e for e in x["estilos"] if e["activo"]]) for x in ver] == [len([g for g in programador.GENEROS if g["activo"]]), 1]
+        assert c.post("/api/voto", json={"id": "c1", "valor": 1}, headers=casa).json() == {"ok": True} and a.voto("c1") == 1
+        assert c.post("/api/peticion", json={"tema": "x"}, headers=casa).json()["error"] == en.RECHAZOS["corto"]
+        # Los locutores en español: los mensajes, en su idioma; la página sigue en inglés.
+        ver = c.post("/api/ajustes", json={"temas": ["games"], "sin_medios": [], "estilos": ["rumba"], "propios": [], "tope_gb": 33, "voces": "es"}, headers=casa).json()
+        assert ver["voces"] == "es" and ver["tope_gb"] == 33 and [e["nombre"] for e in ver["estilos"] if e["activo"]] == ["Rumba"]
+        assert c.post("/api/peticion", params={"l": "en"}, json={"tema": "x"}, headers=casa).json()["error"] == es.RECHAZOS["corto"]
+        c.post("/api/peticion", json={"tema": "las croquetas"}, headers=casa)
+        assert c.app.state.emisora.peticiones.siguiente()
 
 
 @pytest.fixture
-def dos(tmp_path, monkeypatch):
-    ps = [Productor(c) for c in Config(datos=tmp_path / "d").emisoras()[:2]]  # en y es
-    yield ps
-    for p in ps:
-        p.alm.cerrar()
-        p.db.close()
+def pro(tmp_path):
+    p = Productor(Config(datos=tmp_path / "d"))
+    yield p
+    p.alm.cerrar()
+    p.db.close()
 
 
-def test_reparto(dos, monkeypatch):
-    d, (a, b) = Director(dos), dos
-    minutos, algo = {a: 20, b: 40}, {a: True, b: True}
-    for p in dos:
-        monkeypatch.setattr(p, "minutos", lambda p=p: minutos[p])
-        monkeypatch.setattr(p.alm, "hay_algo", lambda p=p: algo[p])
-    assert d.reparto() == {}
-    minutos[a] = 10
-    assert d.reparto() == {a: 4}  # a la otra le sobra
-    minutos[b] = 12
-    assert d.reparto() == {a: 3, b: 3}  # cortas las dos: juntas
-    minutos[b], algo[b] = 0, False
-    assert d.reparto() == {b: 1}  # sin nada que emitir: lo primero
+def test_reparto(pro, monkeypatch):
+    d, minutos, algo = Director(pro), [40], [True]
+    monkeypatch.setattr(pro, "minutos", lambda: minutos[0])
+    monkeypatch.setattr(pro.alm, "hay_algo", lambda: algo[0])
+    assert d.reparto() == 0
+    minutos[0] = 20  # se empieza con margen
+    assert d.reparto() == 4
+    minutos[0], algo[0] = 0, False
+    assert d.reparto() == 1  # sin nada que emitir: lo primero
 
 
-def test_un_solo_trabajo_de_gpu_para_las_dos(dos, monkeypatch):
+def test_lo_escrito_en_un_idioma_sale_en_ese_aunque_cambien_los_locutores(pro, monkeypatch):
+    """El cambio de idioma se nota a partir del siguiente bloque: lo escrito antes se locuta y se titula como estaba."""
+    from radio import ajustes
     lanzados = []
 
     def ejecutar(cmd, cwd, reg, lim, parar, env=None, vigilar=None):
@@ -97,43 +96,42 @@ def test_un_solo_trabajo_de_gpu_para_las_dos(dos, monkeypatch):
     monkeypatch.setattr("radio.productor.ejecutar", ejecutar)
     monkeypatch.setattr("radio.audio.a_mp3", lambda f: f)
     monkeypatch.setattr("radio.audio.medir", lambda f, t: (100.0, 0.0))
-    for p in dos:
-        guion = {"anterior": None, "material": "", "turnos": [{"voz": "jon", "texto": "Hola", "parte": "cuerpo"}], "canciones": [
-            {"titulo": "T", "letra": "l", "estilo": "e", "genero": "ska", "duracion": 100, "actual": False, "idioma": p.cfg.idioma}]}
-        plan = {"molde": "debate", "noticia": None, "asunto": "x", "generos": ["ska"], "temas": ["x"], "duraciones": [100], "voces": ["jon"]}
-        p.db.execute("INSERT INTO bloques(id,estado,plan,guion,creado) VALUES (?,'escrito',?,?,0)", (p.cfg.idioma, json.dumps(plan), json.dumps(guion)))
-    d = Director(dos)
-    d.lote({})
-    assert lanzados == [("ace", ["en", "es"]), ("libra", ["en", "es"])]
-    assert [len(p.alm.cola()) for p in dos] == [2, 2] and not any(p.a_medias() for p in dos)
+    for k, habla in enumerate(("es", "en")):
+        guion = {"anterior": None, "material": "", "turnos": [{"voz": "jon", "texto": "Hola", "parte": "cuerpo"}, {"voz": "aliya", "texto": "Hola", "parte": "cuerpo"}],
+                 "habla": habla, "canciones": [{"titulo": f"T{k}", "letra": "l", "estilo": "e", "genero": "ska", "duracion": 100, "actual": False, "idioma": "en"}]}
+        plan = {"molde": "debate", "noticia": None, "asunto": "x", "generos": ["ska"], "temas": ["x"], "duraciones": [100], "voces": ["jon"], "habla": habla}
+        pro.db.execute("INSERT INTO bloques(id,estado,plan,guion,creado) VALUES (?,'escrito',?,?,0)", (f"b{k}", json.dumps(plan), json.dumps(guion)))
+    ajustes.guardar(pro.cfg, {**ajustes.leer(pro.cfg), "voces": "en"})  # se cambia a inglés con el primero ya escrito
+    Director(pro).lote(0)
+    assert lanzados == [("ace", ["en", "en"]), ("libra", ["es", "en"])]
+    charlas = [p for p in pro.alm.cola() if p["tipo"] == "locucion"]
+    assert [p["titulo"] for p in charlas] == ["Jon y Aliya: x", f"Jon {en.Y} Aliya: x"]
+    assert [json.loads(p["info"])["idioma"] for p in charlas] == ["es", "en"] and not pro.a_medias()
 
 
-def test_peticiones_de_las_dos_por_orden(dos, monkeypatch):
-    d, (a, b) = Director(dos), dos
-    uno, dos_ = b.peticiones.nueva("x", "croquetas de bacalao"), a.peticiones.nueva("x", "a cat on the moon")
-    a.peticiones._db.execute("UPDATE peticiones SET creada=creada+5")
+def test_peticiones_por_orden(pro, monkeypatch):
+    d = Director(pro)
+    pro.peticiones.nueva("x", "croquetas de bacalao")
+    pro.peticiones.nueva("x", "a cat on the moon")
     hechas = []
 
-    def escribir(cuantos, molde=None):
-        (p, n), = cuantos.items()
-        assert d.activos == [p] and p.urgente and n == 1
-        hechas.append(p.cfg.idioma)
-        p.peticiones.poner(p.peticiones.siguiente()["id"], "usada")
+    def escribir(n, molde=None):
+        assert pro.urgente and n == 1
+        x = pro.peticiones.siguiente()
+        hechas.append(x["tema"])
+        pro.peticiones.poner(x["id"], "usada")
     monkeypatch.setattr(d, "escribir", escribir)
     assert d.hay_prisa()
     d.atender()
-    assert hechas == ["es", "en"] and d.activos == dos and not d.hay_prisa() and idiomas.cargar("es") is es
+    assert hechas == ["croquetas de bacalao", "a cat on the moon"] and not pro.urgente and not d.hay_prisa()
 
 
-def test_tono_de_cada_emisora_y_en_los_encargos(tmp_path):
+def test_tono_y_en_los_encargos(tmp_path):
     from radio import ajustes
-    cfg = Config(datos=tmp_path / "d", letras_datos=tmp_path / "l")
-    a, b = cfg.emisora("en"), cfg.emisora("es")
+    a = Config(datos=tmp_path / "d", letras_datos=tmp_path / "l")
     assert ajustes.leer(a)["tono"] == "normal"
-    nuevo = ajustes.guardar(a, {**ajustes.leer(a), "tono": "crudo", "tope_gb": 30})
-    for x in (a, b):  # lo que hace la web al guardar: el espacio es común; el tono, de cada una
-        ajustes.poner_tope(x, nuevo["tope_gb"])
-    assert ajustes.para_web(a)["tono"] == "crudo" and ajustes.leer(b)["tono"] == "normal" and ajustes.leer(b)["tope_gb"] == 30
+    ajustes.guardar(a, {**ajustes.leer(a), "tono": "crudo", "tope_gb": 30})
+    assert ajustes.para_web(a)["tono"] == "crudo" and ajustes.leer(a)["tope_gb"] == 30
     assert ajustes.guardar(a, {**ajustes.leer(a), "tono": "otro"})["tono"] == "crudo"  # lo que no existe no cambia nada
 
     class M:

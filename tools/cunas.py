@@ -1,4 +1,4 @@
-"""Muestras de coletillas, hechas igual que en la emisora: uv run python -m tools.cunas [cuántas] [idioma]
+"""Muestras de coletillas, hechas igual que en la emisora: uv run python -m tools.cunas [cuántas]  (en el idioma de los locutores)
 
 Deja data/cunas-candidatas/<fecha>/ con una página para oírlas. No lanzarlo con el productor generando: los modelos no caben
 juntos en la GPU.
@@ -18,7 +18,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     azar, parar = random.Random(), threading.Event()
-    c = config.cargar().emisora(sys.argv[2] if len(sys.argv) > 2 else "en")
+    c = config.cargar()
     (c.datos / "logs").mkdir(parents=True, exist_ok=True)
     d = c.datos / "cunas-candidatas" / time.strftime("%Y%m%d-%H%M")
     d.mkdir(parents=True)

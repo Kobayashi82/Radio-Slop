@@ -80,27 +80,6 @@ class Almacen:
                  json.dumps(info or {}, ensure_ascii=False), ahora, caduca))
         return pid
 
-    def reemplazar(self, pid: str, audio: Path, titulo: str, duracion: float, ganancia: float, info: dict) -> bool:
-        """Otro audio para una pieza que aún espera en la cola, sin moverla de su sitio (Mix: los locutores han cambiado de
-        idioma). Si ya ha empezado a sonar, se queda como estaba. El audio viejo no se borra: puede estar abriéndose ya."""
-        with self._lock:
-            p = self._una("SELECT * FROM piezas WHERE id=? AND estado='lista'", pid)
-            if not p:
-                return False
-            carpeta = self.datos / p["carpeta"]
-            nombre = f"audio-{uuid.uuid4().hex[:6]}{Path(audio).suffix.lower()}"
-            shutil.copy2(audio, carpeta / nombre)
-            if not self._db.execute("UPDATE piezas SET titulo=?, audio=?, duracion=?, ganancia=?, info=? WHERE id=? AND estado='lista'", (
-                    titulo, nombre, duracion, ganancia, json.dumps(info, ensure_ascii=False), pid)).rowcount:
-                (carpeta / nombre).unlink(missing_ok=True)
-                return False
-            try:
-                ficha = json.loads((carpeta / "info.json").read_text(encoding="utf-8"))
-                self._escribir_ficha(carpeta, {**ficha, **info, "titulo": titulo, "duracion": duracion})
-            except (OSError, ValueError):
-                pass
-            return True
-
     def claves_recientes(self, n: int = 300) -> set[str]:
         """Claves (sha o yt:id) de las canciones reales emitidas hace poco o en cola."""
         filas = self._filas("SELECT json_extract(p.info,'$.clave') k FROM emisiones e JOIN piezas p ON p.id=e.pieza "

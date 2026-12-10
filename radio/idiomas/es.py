@@ -1,4 +1,4 @@
-"""Todo lo propio de la emisora en español: locutores, temas, medios, filtros y lo que se le pide al modelo."""
+"""Todo lo propio de los locutores en español: locutores, temas, medios, filtros y lo que se le pide al modelo."""
 import re
 
 from . import en
@@ -511,3 +511,8 @@ def nota_coletillas(grupo):
                        "sin sentido, menos de 3.\n\n" + "\n".join(f"s{n}: {x}" for n, x in enumerate(grupo)))
 COLETILLA_MALA = re.compile(r"slop|oyentes|[.]com", re.I)
 COLETILLA_NOTA = 3
+
+CANCIONES = "en"  # el idioma de las canciones de IA: como la música real, casi siempre en inglés
+PROPIAS = 0.2  # de ellas, las que salen en español
+
+from .musica import canciones_de, pide_real, por_letra, sugerir  # noqa: E402,F401  (encargos internos, en inglés)

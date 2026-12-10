@@ -3,12 +3,17 @@
 El código decide y el modelo de lenguaje escribe. Nada se genera en directo: solo se emite lo que ya está terminado en
 disco.
 
-Hay tres emisoras con el mismo código y el mismo servidor: **EN** y **ES**, con canciones hechas por IA, y **Mix**, con música
-real (las carpetas del usuario y lo que busca en YouTube, `radio/reales.py`) y algo de IA, con los locutores en inglés o en
-español. Cada una tiene su cola, su historial, sus votos y sus ajustes, y se pausa por su cuenta; el tope de espacio es común.
-Lo propio de cada idioma está en `radio/idiomas/` (`en.py`, `es.py`; Mix en `mix.py`, con las voces de `mix_es.py` cuando
-habla en español): locutores, temas, medios, filtros y todo lo que se le pide al modelo. La web y la app pasan de una a otra
-con el selector del título, y `/en`, `/es` y `/mix` llevan a cada una.
+Hay una sola emisora, con música real (las carpetas del usuario y lo que busca en YouTube, `radio/reales.py`) y algo
+de IA. Hasta el 10-dic hubo tres (EN y ES, solo con canciones de IA, y Mix); quedó Mix, ya sin ese nombre. Los
+locutores hablan en inglés o en español, según se elija en los ajustes de la web: lo propio de cada idioma está en
+`radio/idiomas/` (`en.py`, `es.py`): locutores, temas, medios, filtros y todo lo que se le pide al modelo; los encargos
+sobre música real, en `musica.py`, van siempre en inglés. Las canciones de IA salen en inglés (con locutores en español,
+una de cada cinco en español).
+
+Cada bloque habla en el idioma que tenían los locutores al planearlo: si se cambia en la web, se nota a partir del
+siguiente bloque; lo que ya está escrito o en la cola sale como está, sin traducir ni volver a locutar nada. La página
+está siempre en inglés. `/en`, `/es` y `/mix` (las direcciones de antes) llevan a `/`; el parámetro `l` que aún mandan la
+app y las páginas viejas se ignora.
 
 ## Partes
 
@@ -16,7 +21,7 @@ con el selector del título, y `/en`, `/es` y `/mix` llevan a cada una.
 |---|---|---|
 | Emisor | `radio/emisor.py` | Encadena piezas con fundidos y las reparte a todos los oyentes a la vez |
 | Servidor | `radio/servidor.py` | La web pública, el audio y, en otro puerto, la lista de peticiones |
-| Productor | `radio/productor.py` | Llena las colas; el director reparte la GPU entre las emisoras |
+| Productor | `radio/productor.py` | Llena la cola; el director pasa los bloques por la GPU, fase a fase |
 | Programador | `radio/programador.py` | Elige el tipo de bloque, los estilos, los temas y el giro de la charla |
 | Guionista | `radio/guionista.py` | Lo que escribe el modelo y su revisión por código |
 | Noticias | `radio/noticias.py` | Lee RSS, descarta lo vetado y lo repetido, y busca lo que se pide |
@@ -34,7 +39,7 @@ Los modelos no caben juntos en una GPU de 12 GB, así que se trabaja por lotes c
 3. Libra genera las voces y se cierra.
 
 **La GPU se comparte con Echo y Anyone por GPU Swap** (`E:\ProjectAI\GPU Swap`, puerto 8095; `radio/gpu.py`). Cada fase
-pide un turno de fondo: escribir (`qwen4`), letras de Mix (`letras`), música (`acestep`) y voz (`libra`). El modelo es la
+pide un turno de fondo: escribir (`qwen4`), letras de las canciones reales (`letras`), música (`acestep`) y voz (`libra`). El modelo es la
 entrada compartida de Llama-Swap `strata-qwen4-35b-a3b-shared:nothink`: Qwen4 en Strata, que atiende una petición cada
 vez. Radio Slop manda `presence_penalty` 0 en cada petición y repite hasta dos veces una que falle con un 5xx suelto.
 Desde el cambio, las charlas piden dos o tres turnos algo más largos (menos de 40 palabras) y el resto reacciones de una
@@ -47,7 +52,7 @@ Slop avisa a GPU Swap (`/suelto`): descarga lo que siga cargado (Qwen4, si tras 
 echaran) si nadie más lo ha usado en los últimos 10 min. `radio/gpuswap_cliente.py` es una copia de `src/gpuswap/cliente.py` de GPU
 Swap: si cambia, se copia.
 
-Un lote de cuatro bloques tarda entre 6 y 9 minutos. Si a una emisora le falta cola y a la otra también, el lote es para las dos: cada modelo se carga una vez.
+Un lote de cuatro bloques tarda entre 6 y 9 minutos y empieza cuando quedan menos de 25 minutos en cola (bajar canciones y sacarles la letra lleva su rato).
 Las peticiones de cualquiera van por delante, por orden de llegada. Cada bloque avanza por estados (`planeado`, `escrito`, `musicado`,
 `locutado`, `publicado`) y cada paso queda en disco: al volver de una parada sigue por donde iba. Si falla la primera
 canción de un bloque, se descarta el bloque entero, porque la charla la presenta.
@@ -118,13 +123,14 @@ ajustes solo se aceptan desde la red local.
 Todo lo generado está en `data/`, que no se sube a Git:
 
 ```
-data/                            la emisora inglesa; la española y Mix, igual, en data/es/ y data/mix/
+data/                            la emisora (data/retiradas/: lo de las antiguas EN y ES)
 data/cola/                       lo terminado y aún no emitido
 data/emision/2026-12-02/
   212700_locucion_nina-jon/      audio e info.json; la hora es la de emisión
 data/taller/                     copias de trabajo, se borran al publicar
 data/ajustes.json                lo elegido en la web
 data/radio.db                    cola, historial, bloques, peticiones y votos
+data/biblioteca.json             índice de las carpetas de música
 data/tts/                        Libra: entorno y modelo
 ```
 

@@ -79,6 +79,12 @@ public class RadioService extends Service {
         return r == null ? -1 : r.instante();
     }
 
+    /** La radio ha pasado a lo siguiente: se vuelve a entrar, sin lo que quedaba en el colchón, para oírlo ya. */
+    static void saltar() {
+        Reproductor r = actual;
+        if (quiero && r != null) r.para(); // el bucle vuelve a conectar
+    }
+
     static boolean quiere() {
         return quiero;
     }

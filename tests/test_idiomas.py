@@ -133,6 +133,10 @@ def test_tono_y_en_los_encargos(tmp_path):
     ajustes.guardar(a, {**ajustes.leer(a), "tono": "crudo", "tope_gb": 30})
     assert ajustes.para_web(a)["tono"] == "crudo" and ajustes.leer(a)["tope_gb"] == 30
     assert ajustes.guardar(a, {**ajustes.leer(a), "tono": "otro"})["tono"] == "crudo"  # lo que no existe no cambia nada
+    assert ajustes.leer(a)["noticias"] and ajustes.leer(a)["charlas"]  # de serie, hablan de todo
+    ajustes.guardar(a, {**ajustes.leer(a), "noticias": False})
+    assert not ajustes.para_web(a)["noticias"] and ajustes.leer(a)["charlas"]
+    assert not ajustes.guardar(a, {**ajustes.leer(a), "noticias": "no"})["noticias"]  # lo que no es sí/no no cambia nada
 
     class M:
         i, tono = en, "crudo"

@@ -1,5 +1,5 @@
 """Cuándo suena una petición: no al estar hecha, sino detrás de una canción."""
-from radio.servidor import llegada
+from radio.servidor import hasta_lote, llegada
 
 C = lambda d: {"tipo": "cancion", "duracion": d}  # noqa: E731
 H = lambda d: {"tipo": "locucion", "duracion": d}  # noqa: E731
@@ -20,3 +20,10 @@ def test_si_suena_una_charla_va_tras_la_siguiente_cancion():
 
 def test_con_la_cola_vacia_suena_al_estar_hecha():
     assert llegada([], "cancion", 10, 150) == 150
+
+
+def test_cuando_empieza_el_siguiente_lote():
+    cola = [C(200), H(60), C(180)]  # 440 s en cola
+    assert hasta_lote(cola, 50, 500) == 0  # ya por debajo: enseguida
+    assert hasta_lote(cola, 50, 300) == 50  # al acabar lo que suena, la cola baja a 240
+    assert hasta_lote(cola, 50, 200) == 250  # y luego tras la canción, a 180

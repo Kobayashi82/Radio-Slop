@@ -75,6 +75,16 @@ def test_planes_variados(semilla):
         pasado.insert(0, plan)
 
 
+@pytest.mark.parametrize("noticias,charlas,moldes", [(False, True, {"debate", "pensamiento", "enlace"}),
+                                                     (True, False, {"noticia", "enlace"}), (False, False, {"enlace"})])
+def test_sin_noticias_o_sin_charlas(noticias, charlas, moldes):
+    azar, pasado = random.Random(3), []
+    for _ in range(30):
+        plan = programador.planear(pasado, [NOTA], azar, noticias=noticias, charlas=charlas)
+        assert plan["molde"] in moldes and (plan["noticia"] is not None) == (plan["molde"] == "noticia")
+        pasado.insert(0, plan)
+
+
 def test_rss_filtra_y_limpia():
     def item(t, c):
         return (f"<item><title>{t}</title><link>http://x/{len(t)}</link><pubDate>Wed, 02 Dec 2026 15:36:00 +0100</pubDate>"

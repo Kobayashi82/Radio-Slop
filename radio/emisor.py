@@ -118,6 +118,8 @@ class Emisor:
         # Recién arrancada y sin nadie, espera ya en pausa.
         self._sin_oyentes_desde = time.monotonic() - cfg.pausa_sin_oyentes - 1
         self._presente_hasta = 0.0  # alguien en la web escuchando una repetición: cuenta como oyente
+        self._salto = threading.Event()  # el oyente ha pedido pasar a lo siguiente
+        self.saltada: float | None = None  # instante de la emisión en que empieza lo siguiente, tras el último salto
         self._hilos: list[threading.Thread] = []
         self._bucle: asyncio.AbstractEventLoop | None = None
 
@@ -144,6 +146,14 @@ class Emisor:
             self._oyentes.add(cola)
             self._hay_oyentes.set()
         return cola
+
+    def saltar(self) -> bool:
+        """Pasa a lo siguiente. Lo hace el hilo de la emisión; luego dice en saltada desde qué instante suena."""
+        if self.pausada or self.actual is None:
+            return False
+        self.saltada = None
+        self._salto.set()
+        return True
 
     def presente(self, segundos: float = 25):
         """Quien escucha una repetición en la web sigue con la emisora: que no se pare por él."""
@@ -366,6 +376,7 @@ class Emisor:
         cargando: threading.Thread | None = None
         caja: list[Pista | None] = []
         pausa = 0  # muestras de silencio entre dos voces
+        adelanto, salto = 0, 0.0  # trozos por escribir de golpe tras un salto, e instante en que empieza lo siguiente
         avisado = False
         if self.actual is None and (p := self._retomar()):
             self._estrenar(p)
@@ -378,7 +389,7 @@ class Emisor:
 
             # La siguiente se va cargando en otro hilo, con tiempo de sobra.
             act = self.actual
-            if proxima is None and cargando is None and (act is None or act.quedan < audio.SR * 20):
+            if proxima is None and cargando is None and (act is None or act.quedan < audio.SR * 20 or self._salto.is_set()):
                 caja = []
                 cargando = threading.Thread(target=lambda c=caja: c.append(self._cargar()), daemon=True)
                 cargando.start()
@@ -390,6 +401,19 @@ class Emisor:
                 elif proxima:
                     avisado = False
 
+            if self._salto.is_set() and act is None:
+                self._salto.clear()  # no hay nada que saltar
+            elif self._salto.is_set() and proxima is not None:
+                # Se apaga en un momento y entra la siguiente. Quien escucha va COLCHON segundos por detrás: se escribe de
+                # golpe ese rato de la siguiente, y al volver a entrar (la web y la app lo hacen solas) la oye ya.
+                f = min(act.quedan, audio.SR // 3)
+                act.datos, act.fundido, act.entrada = act.datos[:act.pos + f], f, 0
+                saliente, pausa = act, 0
+                self._estrenar(proxima)
+                act, proxima = proxima, None
+                self._salto.clear()
+                adelanto, salto = int(COLCHON / 0.1), self.escritas / audio.SR
+                log.info("Saltada por el oyente")
             if act is not None and act.quedan == 0:
                 self.almacen.terminar(act.emision)
                 self.actual = act = None
@@ -425,6 +449,11 @@ class Emisor:
             if time.monotonic() - guardado > 5:
                 self._guardar()
                 guardado = time.monotonic()
+            if adelanto:  # tras un salto: estos trozos van de golpe, sin esperar al reloj
+                adelanto -= 1
+                if not adelanto:
+                    self.saltada = salto
+                continue
             reloj += 0.1
             espera = reloj - time.monotonic()
             if espera > 0:

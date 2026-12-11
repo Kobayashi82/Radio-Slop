@@ -52,6 +52,12 @@ def _pct(x, defecto: int) -> int:
 
 TONOS = ("normal", "picante", "crudo")  # de qué tono son las charlas, las noticias y las letras
 REAL = {"carpetas": [], "pct_ia": 15, "pct_youtube": 40, "voces": "en"}  # la música real y el idioma de los locutores
+# De qué hablan los locutores: noticias, y charlas de otros temas. Sin ninguna, solo comentan las canciones y las presentan.
+HABLAN = {"noticias": True, "charlas": True}
+
+
+def _si(x, defecto: bool) -> bool:
+    return x if isinstance(x, bool) else defecto
 
 
 def _voces(x) -> str:
@@ -72,7 +78,8 @@ def leer(cfg: Config) -> dict:
                 g["nombre"] for g in GENEROS if g["activo"]], "propios": _propios(d.get("propios", [])), "tope_gb": _tope(d.get("tope_gb")),
             "carpetas": _carpetas(d.get("carpetas")), "pct_ia": _pct(d.get("pct_ia"), REAL["pct_ia"]),
             "pct_youtube": _pct(d.get("pct_youtube"), REAL["pct_youtube"]), "voces": _voces(d.get("voces")),
-            "tono": d.get("tono") if d.get("tono") in TONOS else "normal"}
+            "tono": d.get("tono") if d.get("tono") in TONOS else "normal",
+            **{k: _si(d.get(k), v) for k, v in HABLAN.items()}}
 
 
 def medios(cfg: Config) -> dict[str, str]:
@@ -108,7 +115,8 @@ def guardar(cfg: Config, d: dict) -> dict:
               "tope_gb": _tope(d.get("tope_gb")), "carpetas": _carpetas(d.get("carpetas")),
               "pct_ia": _pct(d.get("pct_ia"), REAL["pct_ia"]), "pct_youtube": _pct(d.get("pct_youtube"), REAL["pct_youtube"]),
               "voces": _voces(d.get("voces", leer(cfg)["voces"])),
-              "tono": d["tono"] if d.get("tono") in TONOS else leer(cfg)["tono"]}
+              "tono": d["tono"] if d.get("tono") in TONOS else leer(cfg)["tono"],
+              **{k: _si(d.get(k), leer(cfg)[k]) for k in HABLAN}}
     if not (limpio["temas"] or limpio["mis_temas"]) or not (limpio["estilos"] or limpio["propios"]):
         raise ValueError
     cfg.datos.mkdir(parents=True, exist_ok=True)
@@ -135,4 +143,4 @@ def para_web(cfg: Config) -> dict:
             "estilos": sorted(({"id": g["nombre"], "nombre": mayuscula(nombre(cfg, g["nombre"], True)), "activo": g["nombre"] in a["estilos"],
                                 "grupo": grupo(g)} for g in GENEROS), key=lambda x: list(idiomas.en.GRUPOS).index(x["grupo"])),
             "grupos": idiomas.en.GRUPOS,
-            **{k: a[k] for k in ("propios", "mis_temas", "mis_medios", "tope_gb", "tono", *REAL)}}
+            **{k: a[k] for k in ("propios", "mis_temas", "mis_medios", "tope_gb", "tono", *REAL, *HABLAN)}}

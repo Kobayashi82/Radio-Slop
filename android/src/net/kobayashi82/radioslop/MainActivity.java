@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private ConnectivityManager.NetworkCallback cambios;
     private String base = "";
     private boolean arrancado, visible, pedida;
+    private View marco; // la web mientras se pregunta la dirección: Cancel (o atrás) vuelve a ella tal cual
 
     @Override
     protected void onCreate(Bundle b) {
@@ -87,6 +88,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (marco != null) { vuelve(); return; }
         if (web != null && web.canGoBack() && !suya(web.getUrl(), "/")) web.goBack(); else moveTaskToBack(true);
     }
 
@@ -130,6 +132,8 @@ public class MainActivity extends Activity {
             if (!u.equals(red.publica())) red.publica(u);
             RadioService.base = "";
             arrancado = false;
+            marco = null;
+            if (web != null) { web.destroy(); web = null; base = ""; }
             muestra();
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -138,8 +142,25 @@ public class MainActivity extends Activity {
         caja.addView(s);
         caja.addView(e);
         caja.addView(b, lp);
+        // Desde los ajustes: la web sigue ahí debajo, y se puede volver sin cambiar nada.
+        if (web != null) {
+            Button c = new Button(this);
+            c.setText("Cancel");
+            c.setTextColor(0xfff5ecdf);
+            c.setBackgroundTintList(ColorStateList.valueOf(0xff2a241d));
+            c.setOnClickListener(v -> vuelve());
+            LinearLayout.LayoutParams lc = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lc.topMargin = p / 4;
+            caja.addView(c, lc);
+            marco = (View) web.getParent();
+        }
         setContentView(caja);
-        if (web != null) { web.destroy(); web = null; base = ""; }
+    }
+
+    private void vuelve() {
+        View m = marco;
+        marco = null;
+        if (m != null) setContentView(m);
     }
 
     // -- Web
@@ -246,5 +267,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface public double instante() { return RadioService.instante(); }
         @JavascriptInterface public String bandas() { return RadioService.bandas(); }
         @JavascriptInterface public void direccion() { hilo.post(MainActivity.this::pregunta); }
+        @JavascriptInterface public void saltar() { RadioService.saltar(); }
     }
 }

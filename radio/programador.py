@@ -146,20 +146,26 @@ def elegir(opciones: list, usados: list, azar: random.Random, ventana: int):
 
 def planear(pasado: list[dict], candidatas: list[dict], azar: random.Random, forzado: str | None = None,
             peticion: dict | None = None, temas_libres: list[str] | None = None, vivos_libres: list[str] | None = None,
-            debates: list[str] | None = None, estilos: list[dict] | None = None, idi=en, reales: float = 0.0) -> dict:
+            debates: list[str] | None = None, estilos: list[dict] | None = None, idi=en, reales: float = 0.0,
+            noticias: bool = True, charlas: bool = True) -> dict:
     """pasado: planes anteriores, del más nuevo al más viejo. candidatas: noticias aptas y sin usar.
-    reales: probabilidad de que cada canción sea una real: va como género REAL, sin tema."""
+    reales: probabilidad de que cada canción sea una real: va como género REAL, sin tema.
+    noticias, charlas: si se habla de noticias y de otros temas; sin ninguno, solo enlaces (comentar y presentar canciones)."""
     pesos = dict(MOLDES)
-    if not candidatas:
+    if not candidatas or not noticias:
         pesos["noticia"] = 0
+    if not charlas:
+        pesos["debate"] = pesos["pensamiento"] = 0
     # Puede haber dos noticias seguidas; lo demás no se repite.
     if pasado and pasado[0]["molde"] in ("debate", "pensamiento", "enlace"):
         pesos[pasado[0]["molde"]] = 0
     if len(pasado) > 1 and pasado[0]["molde"] == pasado[1]["molde"] == "noticia":
         pesos["noticia"] = 0
+    if not any(pesos.values()):  # solo quedan enlaces, y el anterior también lo era
+        pesos["enlace"] = 1
     molde = forzado or azar.choices(list(pesos), list(pesos.values()))[0]
     if molde == "noticia" and not candidatas:
-        molde = "debate"
+        molde = "debate" if charlas else "enlace"
     if peticion:
         molde = "peticion"
     generos = [g for p in pasado for g in p["generos"]]

@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from . import ajustes, audio, casa, ogg, reales
 from .almacen import Almacen, slug
 from .config import Config
-from .emisor import Emisor
+from .emisor import COLCHON, Emisor
 from .peticiones import Peticiones, Rechazo
 from .programador import GENEROS
 
@@ -71,6 +71,21 @@ def llegada(cola: list[dict], tipo: str, queda: float, lista: float) -> float:
             return fin
         return next((f for tp2, f in tramos[k + 1:] if tp2 == "cancion"), tramos[-1][1])
     return lista
+
+
+def hasta_lote(cola: list[dict], queda: float, umbral: float) -> float:
+    """Segundos hasta que la cola baje de «umbral» (entonces el productor prepara otro lote). La cola baja de golpe
+    cada vez que una pieza empieza a sonar: la primera, cuando acaba lo que suena (dentro de «queda»)."""
+    q = sum(p["duracion"] for p in cola)
+    if q < umbral:
+        return 0.0
+    t = queda
+    for p in cola:
+        q -= p["duracion"]
+        if q < umbral:
+            return t
+        t += p["duracion"]
+    return t
 
 
 def crear(cfg: Config) -> FastAPI:
@@ -157,7 +172,13 @@ def crear(cfg: Config) -> FastAPI:
         except sqlite3.Error:
             pass
         esperan = [{"tema": p["tema"], "apodo": p["apodo"]} for p in peticiones.lista() if p["estado"] in ("pendiente", "aprobada")]
-        return {"cola": [publica(p) for p in almacen.cola()], "haciendo": haciendo, "peticiones": esperan}
+        en_cola = almacen.cola()
+        # Cuánto hay hecho y cuándo empieza el siguiente lote (el productor lo hace al bajar de cola_minima + 10 min).
+        ahora = next(iter(list(emisor.linea)[-1:]), None)
+        queda = max(0.0, ahora["inicio"] + ahora["duracion"] - emisor.escritas / audio.SR) if ahora else 0.0
+        return {"cola": [publica(p) for p in en_cola], "haciendo": haciendo, "peticiones": esperan,
+                "total": round(sum(p["duracion"] for p in en_cola)),
+                "lote": round(hasta_lote(en_cola, queda, (cfg.cola_minima + 10) * 60))}
 
     @app.get("/api/historial")
     def historial():
@@ -202,6 +223,27 @@ def crear(cfg: Config) -> FastAPI:
         except ValueError:
             raise HTTPException(400) from None
         return d
+
+    @app.post("/api/saltar")
+    async def saltar(r: Request):
+        """Pasa a lo siguiente. Responde cuando ya está escrito el colchón de lo siguiente: al volver a entrar, se oye."""
+        if not de_casa(r):
+            raise HTTPException(403)
+        await cuerpo_json(r)
+        if not emisor.saltar():
+            raise HTTPException(409)
+        for _ in range(150):  # cargar lo siguiente puede tardar unos segundos
+            if emisor.saltada is not None:
+                break
+            await asyncio.sleep(0.1)
+        else:
+            raise HTTPException(409)
+        # Y que los codificadores lo hayan sacado ya.
+        for _ in range(30):
+            if all(c.reciente and c.reciente[-1][1] >= emisor.saltada + COLCHON - 0.5 for c in emisor.canales.values()):
+                break
+            await asyncio.sleep(0.1)
+        return {"ok": True}
 
     @app.post("/api/voto")
     async def voto(r: Request):

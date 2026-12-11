@@ -90,10 +90,11 @@ class Productor:
         estilos = [{**g, "gusto": gusto.get(g["nombre"], 1)} for g in ajustes.estilos(self.cfg)]
         usados = [t for p in pasado for t in p["temas"]] + [p["asunto"] for p in pasado]
         libres = [[x for x in l if x not in usados] for l in (self.temas, self.vivos, self.debates)]
-        reales_ = 1 - ajustes.leer(self.cfg)["pct_ia"] / 100
+        a = ajustes.leer(self.cfg)
+        reales_ = 1 - a["pct_ia"] / 100
         if self._mucha_ia(pasado, 100 * (1 - reales_)):
             reales_ = 1.0
-        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, i, reales_)
+        plan = programador.planear(pasado, candidatas, self.azar, molde, pet, *libres, estilos, i, reales_, a["noticias"], a["charlas"])
         if not pet and not molde and (esp := self._especial(pasado, i)):
             plan |= esp
         elif not pet and not molde and (res := self._resumen(i)):
@@ -114,6 +115,8 @@ class Productor:
         return bool(cuantos > 0 or self._turno("planeado"))
 
     def frescas(self, cuantos: int) -> list[dict]:
+        if not ajustes.leer(self.cfg)["noticias"]:
+            return []
         return noticias.descargar(ajustes.medios(self.cfg)) if cuantos and not self.urgente else []
 
     def escribir(self, m: guionista.Modelo, cuantos: int, molde: str | None = None, frescas: list[dict] = ()) -> int:
@@ -136,7 +139,8 @@ class Productor:
                 ejemplos, mios = self.azar.sample, [v for k, v in asuntos.items() if k.startswith("own")]
                 self.temas = guionista.ocurrencias(m, i.SITUACIONES, ejemplos(i.TEMAS, 8), viejos)
                 self.vivos = guionista.ocurrencias(m, i.SITUACIONES_VIVAS, ejemplos(i.TEMAS_VIVOS, 8), viejos)
-                self.debates = guionista.ocurrencias(m, i.DISCUSIONES + (i.ALGUNAS_SOBRE.format(", ".join(mios)) if mios else ""), ejemplos(i.DEBATES, 6), viejos)
+                if ajustes.leer(self.cfg)["charlas"]:
+                    self.debates = guionista.ocurrencias(m, i.DISCUSIONES + (i.ALGUNAS_SOBRE.format(", ".join(mios)) if mios else ""), ejemplos(i.DEBATES, 6), viejos)
             except InterruptedError:
                 raise
             except Exception as e:

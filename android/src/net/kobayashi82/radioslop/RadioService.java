@@ -68,6 +68,7 @@ public class RadioService extends Service {
     private WifiManager.WifiLock wifi;
     private ConnectivityManager.NetworkCallback cambios;
     private static volatile boolean quiero;
+    private static volatile boolean saltando; // volviendo a entrar tras saltar: se sigue viendo como sonando
     private boolean porLlamada;
     private volatile Thread bucle;
     private volatile String titulo = "Radio Slop";
@@ -82,7 +83,9 @@ public class RadioService extends Service {
     /** La radio ha pasado a lo siguiente: se vuelve a entrar, sin lo que quedaba en el colchón, para oírlo ya. */
     static void saltar() {
         Reproductor r = actual;
-        if (quiero && r != null) r.para(); // el bucle vuelve a conectar
+        if (!quiero || r == null) return;
+        saltando = true; // no es un corte: ni «reconectando» ni espera
+        r.para(); // el bucle vuelve a conectar
     }
 
     static boolean quiere() {
@@ -194,6 +197,7 @@ public class RadioService extends Service {
 
     private void suelta() {
         quiero = false;
+        saltando = false;
         Reproductor r = actual;
         if (r != null) r.para();
         Thread t = bucle;
@@ -230,6 +234,7 @@ public class RadioService extends Service {
                 if (!quiero || bucle != yo) { r.para(); break; }
                 r.suena(new Reproductor.Aviso() {
                     @Override public void empieza() {
+                        saltando = false;
                         pinta("sonando");
                         new Thread(() -> reloj(r, l)).start();
                     }
@@ -243,12 +248,13 @@ public class RadioService extends Service {
                     break;
                 }
             } catch (IOException e) {
+                saltando = false; // si falla de verdad, que se vea
                 fallos++;
             }
             if (!quiero || bucle != yo) break;
             pinta("cortada");
             try {
-                Thread.sleep(Math.min(20_000, 800L * (1 + fallos)));
+                Thread.sleep(saltando ? 50 : Math.min(20_000, 800L * (1 + fallos)));
             } catch (InterruptedException e) {
                 break;
             }
@@ -334,6 +340,7 @@ public class RadioService extends Service {
     }
 
     private void pinta(String e) {
+        if (saltando && (e.equals("conectando") || e.equals("cortada"))) e = "sonando";
         estado = e;
         hilo.post(() -> {
             boolean va = quiero;

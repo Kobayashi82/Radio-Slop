@@ -207,6 +207,7 @@ let repe = null, presencia = 0;
 const guarda = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 let cliente = '', reintento = 0, analizador = null, ctx = null, linea = [], base = null, reloj = 0, recibido = 0, pausada = true, actual = null, ultimo = -1, quieto0 = 0, dormida = false, muda0 = 0;
 // Opus gasta menos de la mitad; si el navegador no puede con él, MP3.
+let saltando = false;  // volviendo a entrar tras saltar: no es un corte, no se avisa de nada
 let sono = false, opus = /probably|maybe/.test(audio.canPlayType('audio/ogg; codecs=opus'));
 const MUTE_MAX = 10 * 60e3;
 
@@ -254,7 +255,7 @@ async function conecta() {
   cliente = Math.random().toString(36).slice(2) + Date.now().toString(36);
   base = null; ultimo = -1; quieto0 = performance.now();
   audio.src = (opus ? '/stream.opus?c=' : '/stream.mp3?c=') + cliente;
-  $('estado').textContent = T.conectando;
+  if (!saltando) $('estado').textContent = T.conectando;
   try { await audio.play(); }
   catch (e) {
     if (e.name !== 'NotAllowedError') return;
@@ -263,9 +264,9 @@ async function conecta() {
   }
   pinta();
 }
-function otraVez() { if (dormida) return; clearTimeout(reintento); $('estado').textContent = T.cortada; reintento = setTimeout(conecta, 2500); }
-audio.onplaying = () => { sono = true; $('estado').textContent = ''; pinta(); estado(); if (!audio.muted) ondas(); };
-audio.onwaiting = () => { $('estado').textContent = T.cargando; };
+function otraVez() { if (dormida || saltando) return; clearTimeout(reintento); $('estado').textContent = T.cortada; reintento = setTimeout(conecta, 2500); }
+audio.onplaying = () => { sono = true; saltando = false; $('estado').textContent = ''; pinta(); estado(); if (!audio.muted) ondas(); };
+audio.onwaiting = () => { if (!saltando) $('estado').textContent = T.cargando; };
 audio.onended = otraVez;
 audio.onerror = () => { const e = audio.error?.code; if (e === 3 || (e === 4 && !sono)) opus = false; otraVez(); };
 // Auriculares, teclas o el sistema pueden pausarla: se vuelve al directo.
@@ -412,7 +413,13 @@ $('salta').onclick = async () => {
   $('salta').disabled = true;
   try {
     const r = await fetch('/api/saltar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    if (r.ok) { if (app) app.saltar?.(); else if (!dormida && !audio.paused) conecta(); }
+    if (r.ok) {
+      if (app) app.saltar?.();
+      else if (!dormida && !audio.paused) {
+        saltando = true; conecta();
+        setTimeout(() => { if (saltando) { saltando = false; if (audio.paused || audio.readyState < 3) otraVez(); } }, 8000);  // si no vuelve, como un corte
+      }
+    }
   } catch {}
   $('salta').disabled = false;
 };

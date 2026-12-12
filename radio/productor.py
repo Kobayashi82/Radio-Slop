@@ -14,6 +14,7 @@ import logging
 import random
 import shutil
 import sqlite3
+import subprocess
 import threading
 import time
 import uuid
@@ -829,13 +830,29 @@ class Director:
             self.cortada = alto.exists() or cortada_gpu
             alto.unlink(missing_ok=True)
 
-    def _en_llama_swap(self) -> bool:
-        c = self.cfg
+    def _modelos_llama_swap(self) -> set[str] | None:
+        """Los modelos de Llama-Swap, o None si no responde."""
         try:
-            r = httpx.get(f"{c.llama_swap}/v1/models", timeout=3)
-            return c.modelo_llm in {m["id"] for m in r.json()["data"]}
+            r = httpx.get(f"{self.cfg.llama_swap}/v1/models", timeout=3)
+            return {m["id"] for m in r.json()["data"]}
         except (httpx.HTTPError, ValueError, KeyError):
-            return False
+            return None
+
+    def _en_llama_swap(self) -> bool:
+        """Si Llama-Swap está cerrado, se arranca (como hacen Echo y Anyone); el Bonsai propio queda para cuando no
+        arranca o no tiene el modelo."""
+        c = self.cfg
+        modelos = self._modelos_llama_swap()
+        if modelos is None and c.llama_swap_arranque.exists():
+            log.info("Llama-Swap no responde: lo arranco (%s)", c.llama_swap_arranque)
+            subprocess.Popen(["wscript.exe", str(c.llama_swap_arranque)], cwd=str(c.llama_swap_arranque.parent))
+            fin = time.monotonic() + 60
+            while modelos is None and time.monotonic() < fin and not self.parar.is_set():
+                time.sleep(1)
+                modelos = self._modelos_llama_swap()
+            if modelos is None:
+                log.warning("Llama-Swap no arrancó en 60 s")
+        return modelos is not None and c.modelo_llm in modelos
 
     def _recurso_llm(self, hay: bool) -> str:
         """Cómo llama GPU Swap al modelo que va a escribir: «qwen4» (Strata) o «bonsai» (el resto, y el propio)."""

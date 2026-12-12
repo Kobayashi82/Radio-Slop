@@ -44,6 +44,7 @@ class Config:
     # Desde el 9-dic, Qwen4 35B A3B en Strata, compartido con Echo y Anyone por Llama-Swap (atiende una petición cada
     # vez); GPU Swap reparte la GPU. Si Llama-Swap no está en marcha, el llama-server propio de arriba (Bonsai).
     llama_swap: str = "http://127.0.0.1:8082"
+    llama_swap_arranque: Path = Path(r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs")  # si está cerrado, se arranca
     modelo_llm: str = "strata-qwen4-35b-a3b-shared:nothink"
     gpuswap: str = "http://127.0.0.1:8095"
     ace: Path = Path(r"E:\ProjectAI\ACE Step\ACE Step")

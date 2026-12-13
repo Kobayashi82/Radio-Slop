@@ -178,6 +178,19 @@ class Almacen:
             self._db.execute("COMMIT")
             return True
 
+    def delante(self, ids: list[str], viejas: set[str]):
+        """Pone unas piezas justo antes de las viejas, cada grupo en su orden; lo demás (peticiones), antes que ellas."""
+        with self._lock:
+            cola = self.cola()
+            atras = [p for p in cola if p["id"] in viejas]
+            if atras and atras[0]["tipo"] != "cancion":  # ya no va detrás de la canción que comentaba
+                self._sin_comentario(atras[0])
+            orden = [p for p in cola if p["id"] not in viejas and p["id"] not in ids] + [p for p in cola if p["id"] in ids] + atras
+            self._db.execute("BEGIN")
+            for p, n in zip(orden, sorted(p["orden"] for p in cola)):
+                self._db.execute("UPDATE piezas SET orden=? WHERE id=?", (n, p["id"]))
+            self._db.execute("COMMIT")
+
     def _sin_comentario(self, p: dict):
         """Quita del principio de una charla lo que dice de la canción anterior."""
         info = json.loads(p["info"])

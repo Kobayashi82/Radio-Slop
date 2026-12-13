@@ -56,6 +56,7 @@ class Productor:
         self.debates: list[str] = []
         self.taller = cfg.datos / "taller"
         self.urgente = False  # haciendo solo peticiones; lo demás espera
+        self.rapido = False  # el primer bloque de una cola nueva: sin coletillas, que suene cuanto antes
         self.hay_prisa = lambda: False  # ha llegado una petición; lo pone el director
 
     # -- Bloques en la base de datos
@@ -170,7 +171,7 @@ class Productor:
                 raise
             except Exception as e:
                 self._falla(b, f"texto: {e!r}")
-        if cuantos and not self.urgente:
+        if cuantos and not self.urgente and not self.rapido:
             self._idear_coletillas(m)
         return 0
 
@@ -196,8 +197,8 @@ class Productor:
             log.warning("Sin coletillas: %r", e)
 
     def _coletillas(self) -> list:
-        """Carpetas de las que están a medias; con una petición entre manos, ninguna."""
-        return [] if self.urgente else sorted(f.parent for f in (self.taller / "coletillas").glob("*/plan.json"))
+        """Carpetas de las que están a medias; con una petición entre manos (o con prisa), ninguna."""
+        return [] if self.urgente or self.rapido else sorted(f.parent for f in (self.taller / "coletillas").glob("*/plan.json"))
 
     def _trabajos_coletilla(self, trabajo, nombre: str) -> list[dict]:
         return [trabajo(json.loads((d / "plan.json").read_text(encoding="utf-8")), d / nombre) for d in self._coletillas()
@@ -980,7 +981,7 @@ class Director:
         self._fase(self.musicar, self.musicar)
         self._fase(self.locutar, self.locutar)
         self.publicar()
-        rehacer.acabar(self.cfg.datos, self.p.alm)
+        rehacer.acabar(self.cfg.datos, self.p.alm, self.cfg.cola_minima + 10)
         self.gpu.suelto()
 
     def _fase(self, hacer, seguir):
@@ -1016,8 +1017,12 @@ class Director:
                     self.con_molde = False
                     self.atender()
                 elif rehacer.pendiente(self.cfg.datos):
-                    log.info("El oyente quiere una cola nueva: preparo un lote")
-                    self.lote(self.cfg.bloques_por_lote)
+                    self.p.rapido = rehacer.primero(self.cfg.datos)
+                    log.info("El oyente quiere una cola nueva: %s", "un bloque, cuanto antes" if self.p.rapido else "el resto")
+                    try:
+                        self.lote(1 if self.p.rapido else self.cfg.bloques_por_lote)
+                    finally:
+                        self.p.rapido = False
                 elif n := self.reparto():
                     t = time.perf_counter()
                     log.info("En cola: %.0f min. Preparo un lote", self.p.minutos())

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, ogg
+from . import audio, ogg, rehacer
 from .almacen import Almacen
 from .config import Config
 
@@ -378,6 +378,7 @@ class Emisor:
         pausa = 0  # muestras de silencio entre dos voces
         adelanto, salto = 0, 0.0  # trozos por escribir de golpe tras un salto, e instante en que empieza lo siguiente
         avisado = False
+        solo = False  # el salto no lo ha pedido nadie en la web: sin escribir nada de golpe, que nadie va a volver a entrar
         if self.actual is None and (p := self._retomar()):
             self._estrenar(p)
         guardado = time.monotonic()
@@ -385,6 +386,7 @@ class Emisor:
         while not self._parar.is_set():
             if self._esperar_oyentes():
                 reloj = time.monotonic() - ADELANTO
+                guardado = 0.0  # tras la pausa puede haber una cola nueva esperando
                 continue
 
             # La siguiente se va cargando en otro hilo, con tiempo de sobra.
@@ -412,8 +414,10 @@ class Emisor:
                 self._estrenar(proxima)
                 act, proxima = proxima, None
                 self._salto.clear()
-                adelanto, salto = int(COLCHON / 0.1), self.escritas / audio.SR
-                log.info("Saltada por el oyente")
+                if not solo:
+                    adelanto, salto = int(COLCHON / 0.1), self.escritas / audio.SR
+                log.info("Salto a la cola nueva" if solo else "Saltada por el oyente")
+                solo = False
             if act is not None and act.quedan == 0:
                 self.almacen.terminar(act.emision)
                 self.actual = act = None
@@ -451,6 +455,11 @@ class Emisor:
                 guardado = time.monotonic()
                 if proxima is not None and proxima.emision == NUEVA and self.almacen.descartada(proxima.pieza["id"]):
                     proxima = None  # la quitaron de la cola (rehacer.py) con ella ya cargada
+                if rehacer.toca_saltar(self.cfg.datos):  # lo cargado es de la cola de antes: que vuelva a mirar
+                    proxima, cargando = None, None
+                    solo = act is not None and not self._salto.is_set()
+                    if solo:
+                        self._salto.set()
             if adelanto:  # tras un salto: estos trozos van de golpe, sin esperar al reloj
                 adelanto -= 1
                 if not adelanto:

@@ -30,11 +30,11 @@ def main():
     ruta = lambda i, x: d / f"{i:02}-{x}"  # noqa: E731
     for nombre, trabajos, orden, cwd, env in (
             ("ace", [coletillas.trabajo_musica(p, ruta(i, "fondo.mp3")) for i, p in enumerate(planes, 1)],
-             [c.ace / ".venv/Scripts/python.exe", c.trabajos / "ace.py"], c.ace, {}),
+             *c.orden_musica(d / "ace.json"), {}),
             ("libra", [coletillas.trabajo_voz(p, ruta(i, "voz.wav")) for i, p in enumerate(planes, 1)],
-             [c.libra_python, c.trabajos / "libra.py", c.libra_modelo], c.datos, {"HF_HUB_OFFLINE": "1"})):
+             [c.libra_python, c.trabajos / "libra.py", c.libra_modelo, d / "libra.json"], c.datos, {"HF_HUB_OFFLINE": "1"})):
         (f := d / f"{nombre}.json").write_text(json.dumps(trabajos), encoding="utf-8")
-        ejecutar([*orden, f], cwd, c.datos / f"logs/cunas-{nombre}.log", 900, parar, env)
+        ejecutar(orden, cwd, c.datos / f"logs/cunas-{nombre}.log", 900, parar, env)
     html = ""
     for i, p in enumerate(planes, 1):
         coletillas.montar(ruta(i, "voz.wav"), ruta(i, "fondo.mp3"), ruta(i, "coletilla.mp3"))

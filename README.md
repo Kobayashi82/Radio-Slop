@@ -23,9 +23,9 @@ canción o un artista de verdad, y la letra de tus canciones sale sincronizada.
 ## Qué hace
 
 - **Guion y letras:** Qwen4 35B A3B en [Strata](https://github.com/Niko1221/Strata), a través de Llama-Swap; si no hay Llama-Swap, Bonsai 2.5 27B (llama.cpp)
-- **Música:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
+- **Música:** [ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) o, si prefieres más velocidad, [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
 - **Voces:** [Libra TTS](https://github.com/ekambrar100/Libra-TTS)
-- **Letra sincronizada de tus canciones:** RoFormer, Whisper y MMS (`letras/`)
+- **Letra sincronizada:** RoFormer, Whisper y MMS (`letras/`)
 
 Directo con subtítulos, letra, historial, peticiones, votos y ajustes de
 temas, medios y estilos. Los detalles, en [cómo funciona](docs/DISENO.md).
@@ -54,11 +54,25 @@ dentro de una carpeta para Bonsai. El modelo, `Ternary-Bonsai-2.5-27B-PTQ1_0-mtp
 <bonsai>\models\Bonsai 2.5 27B\Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf
 ```
 
-**3. ACE-Step 1.5 (música).** Instálalo según [su README](https://github.com/ACE-Step/ACE-Step-1.5), con su `.venv`
+**3. ACE Music v1 Flash (música).** Baja `acemusic-windows-amd64.zip` de sus
+[releases](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases) y descomprime `acemusic.exe` en una carpeta. En
+PowerShell, desde esa carpeta, instala su entorno y los modelos que tocan a tu gráfica (unos 9 GB, más 4 GB de entorno):
+
+```powershell
+$env:ACEMUSIC_RUNTIME_DIR = "$PWD\runtime"
+.\acemusic.exe setup --models "$PWD\models"
+.\acemusic.exe download --models "$PWD\models"
+```
+
+La radio lo arranca y lo cierra sola. Sus pesos tienen [licencia propia](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE):
+léela antes de abrir la radio al público.
+
+*Con ACE-Step 1.5 en su lugar* (hace una canción en la cuarta parte de tiempo), instálalo según
+[su README](https://github.com/ACE-Step/ACE-Step-1.5), con su `.venv`
 de uv. Usa el DiT `acestep-v15-turbo` y el LM `acestep-5Hz-lm-1.7B` (con el VAE y el embedding que bajan con ellos,
 unos 10 GB), en su carpeta `checkpoints`. El LM va con el motor `vllm` de ACE-Step, que en Windows necesita
 triton-windows y flash-attn en su entorno; sin ellos, pon la variable de entorno `RADIO_LM=pt` antes de arrancar la radio
-(va más lento, pero va).
+(va más lento, pero va). Y en `config.toml`, `musica = "acestep"`.
 
 **4. Libra TTS (voces).** En `data\tts\` del repositorio: un entorno de Python 3.11 en `data\tts\env-libra` con Libra
 instalado según [su README](https://github.com/ekambrar100/Libra-TTS) (torch para CUDA), y el modelo de
@@ -69,17 +83,17 @@ uv venv --python 3.11 data\tts\env-libra
 uvx --from huggingface_hub hf download Ekam/Libra-TTS --local-dir data\tts\models\libra
 ```
 
-**5. Letras de tus canciones.** En la carpeta `letras`, `uv sync` (instala torch para CUDA 13, unos 3,5 GB).
+**5. Letras sincronizadas.** Las de tus canciones y las de ACE Music. En la carpeta `letras`, `uv sync` (instala torch para CUDA 13, unos 3,5 GB).
 Sus modelos se bajan solos la primera vez que hacen falta: el separador de voz RoFormer en `data\letras\modelos`
 (600 MB), Whisper large-v3-turbo (1,6 GB) y MMS de torchaudio (1,2 GB) en la caché del usuario.
 
-**6. `config.toml`.** En la raíz del repositorio, con las rutas de Bonsai y ACE-Step y lo que quieras cambiar de
+**6. `config.toml`.** En la raíz del repositorio, con las rutas de Bonsai y ACE Music y lo que quieras cambiar de
 [radio/config.py](radio/config.py):
 
 ```toml
 host = "0.0.0.0"                       # para oírla desde otros equipos de casa
 bonsai = 'D:\modelos\bonsai'           # la carpeta del paso 2
-ace = 'D:\modelos\ACE-Step-1.5'        # la del paso 3
+acemusic = 'D:\modelos\ACE Music'     # la del paso 3
 contacto_wikipedia = "tu@correo"       # Wikipedia pide un contacto; sin él no se consulta (se pierden las fichas de artistas)
 ```
 

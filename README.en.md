@@ -23,7 +23,7 @@ show up synced.
 ## Features
 
 - **Script and lyrics:** Qwen4 35B A3B on [Strata](https://github.com/Niko1221/Strata), through Llama-Swap; without Llama-Swap, Bonsai 2.5 27B (llama.cpp)
-- **Music:** [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
+- **Music:** [ACE Music v1 Flash](https://github.com/ACE-Music/ACE-Music-V1-Flash) or, if you prefer speed, [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5)
 - **Voices:** [Libra TTS](https://github.com/ekambrar100/Libra-TTS)
 - **Synced lyrics of your songs:** RoFormer, Whisper and MMS (`letras/`)
 
@@ -46,7 +46,17 @@ uv sync
 <bonsai>\models\Bonsai 2.5 27B\Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf
 ```
 
-**3. ACE-Step 1.5 (music).** Install it following [its README](https://github.com/ACE-Step/ACE-Step-1.5), with its uv `.venv`. It uses the `acestep-v15-turbo` DiT and the `acestep-5Hz-lm-1.7B` LM (with the VAE and embedding that come with them, about 10 GB), in its `checkpoints` folder. The LM runs on ACE-Step's `vllm` engine, which on Windows needs triton-windows and flash-attn in its environment; without them, set the environment variable `RADIO_LM=pt` before starting the station (slower, but it works).
+**3. ACE Music v1 Flash (music).** Download `acemusic-windows-amd64.zip` from its [releases](https://github.com/ACE-Music/ACE-Music-V1-Flash/releases) and extract `acemusic.exe` into a folder. In PowerShell, from that folder, install its environment and the models that suit your card (about 9 GB, plus 4 GB for the environment):
+
+```powershell
+$env:ACEMUSIC_RUNTIME_DIR = "$PWD\runtime"
+.\acemusic.exe setup --models "$PWD\models"
+.\acemusic.exe download --models "$PWD\models"
+```
+
+The station starts and closes it by itself. Its weights have [their own licence](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE): read it before opening the station to the public.
+
+*With ACE-Step 1.5 instead* (it makes a song in a quarter of the time), install it following [its README](https://github.com/ACE-Step/ACE-Step-1.5), with its uv `.venv`. It uses the `acestep-v15-turbo` DiT and the `acestep-5Hz-lm-1.7B` LM (with the VAE and embedding that come with them, about 10 GB), in its `checkpoints` folder. The LM runs on ACE-Step's `vllm` engine, which on Windows needs triton-windows and flash-attn in its environment; without them, set the environment variable `RADIO_LM=pt` before starting the station (slower, but it works). And in `config.toml`, `musica = "acestep"`.
 
 **4. Libra TTS (voices).** In the repository's `data\tts\`: a Python 3.11 environment in `data\tts\env-libra` with Libra installed following [its README](https://github.com/ekambrar100/Libra-TTS) (torch for CUDA), and the [Ekam/Libra-TTS](https://huggingface.co/Ekam/Libra-TTS) model (1 GB) in `data\tts\models\libra`:
 
@@ -55,14 +65,14 @@ uv venv --python 3.11 data\tts\env-libra
 uvx --from huggingface_hub hf download Ekam/Libra-TTS --local-dir data\tts\models\libra
 ```
 
-**5. Lyrics of your songs.** In the `letras` folder, `uv sync` (installs torch for CUDA 13, about 3.5 GB). Its models download by themselves the first time they're needed: the RoFormer vocal separator in `data\letras\modelos` (600 MB), Whisper large-v3-turbo (1.6 GB) and torchaudio's MMS (1.2 GB) in the user cache.
+**5. Synced lyrics.** Those of your songs and those of ACE Music. In the `letras` folder, `uv sync` (installs torch for CUDA 13, about 3.5 GB). Its models download by themselves the first time they're needed: the RoFormer vocal separator in `data\letras\modelos` (600 MB), Whisper large-v3-turbo (1.6 GB) and torchaudio's MMS (1.2 GB) in the user cache.
 
-**6. `config.toml`.** In the repository root, with the Bonsai and ACE-Step paths and whatever you want to change from [radio/config.py](radio/config.py):
+**6. `config.toml`.** In the repository root, with the Bonsai and ACE Music paths and whatever you want to change from [radio/config.py](radio/config.py):
 
 ```toml
 host = "0.0.0.0"                       # to listen from other computers at home
 bonsai = 'D:\models\bonsai'            # the folder from step 2
-ace = 'D:\models\ACE-Step-1.5'         # the one from step 3
+acemusic = 'D:\models\ACE Music'      # the one from step 3
 contacto_wikipedia = "you@mail"        # Wikipedia asks for a contact; without it, it isn't queried (the artist cards are lost)
 ```
 

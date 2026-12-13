@@ -35,11 +35,14 @@ app y las páginas viejas se ignora.
 Los modelos no caben juntos en una GPU de 12 GB, así que se trabaja por lotes cuando quedan menos de 15 minutos en cola:
 
 1. El modelo de texto (Qwen4 35B A3B en Strata desde el 9-dic; antes Bonsai) escribe letras, charlas y la dirección de cada voz.
-2. ACE-Step genera las canciones y se cierra.
+2. ACE Music v1 Flash genera las canciones y se cierra (`radio/trabajos/acemusic.py`). Cada una lleva antes su partitura
+   (melodía y acordes), salvo lo instrumental. No da los tiempos de la letra: con la GPU ya libre los saca
+   `letras/alinear.py`, con el mismo método que las canciones reales. Si el oyente tiene ACE Music abierto, se usa ese.
+   Con `musica = "acestep"` en `config.toml` las hace ACE-Step 1.5: unas cuatro veces más rápido.
 3. Libra genera las voces y se cierra.
 
 **La GPU se comparte con Echo y Anyone por GPU Swap** (`E:\ProjectAI\GPU Swap`, puerto 8095; `radio/gpu.py`). Cada fase
-pide un turno de fondo: escribir (`qwen4`), letras de las canciones reales (`letras`), música (`acestep`) y voz (`libra`). El modelo es la
+pide un turno de fondo: escribir (`qwen4`), letras de las canciones reales (`letras`), música (`acemusic` o `acestep`) y voz (`libra`). El modelo es la
 entrada compartida de Llama-Swap `strata-qwen4-35b-a3b-shared:nothink`: Qwen4 en Strata, que atiende una petición cada
 vez. Radio Slop manda `presence_penalty` 0 en cada petición y repite hasta dos veces una que falle con un 5xx suelto.
 Desde el cambio, las charlas piden dos o tres turnos algo más largos (menos de 40 palabras) y el resto reacciones de una

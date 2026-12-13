@@ -228,7 +228,7 @@ def test_una_peticion_corta_el_lote_y_se_publica_antes(pro, monkeypatch, fase, s
     hecho, pedida = falso_ejecutar(), []
 
     def ejecutar(cmd, *a, vigilar, **k):
-        if fase == ("musica" if "ace.py" in str(cmd[1]) else "voz") and not pedida:
+        if fase == ("musica" if "ace" in Path(cmd[1]).stem else "voz") and not pedida:
             pedida.append(pro.peticiones.nueva("x", "cats on the moon"))
             vigilar()
             f = Path(cmd[-1])

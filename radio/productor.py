@@ -914,9 +914,11 @@ class Director:
                 break
             f = self.taller / "ace.json"
             t = time.perf_counter()
-            with self.gpu.turno(["acestep"], 45 + 15 * len(trabajos), "música"):
-                self._trabajar(trabajos, f, [c.ace / ".venv/Scripts/python.exe", c.trabajos / "ace.py", f], c.ace,
-                               c.datos / "logs/ace.log", 150 + 90 * len(trabajos), self.parar)
+            orden, carpeta = c.orden_musica(f)
+            # ACE Music: un minuto de carga, 25-60 s por canción y los tiempos de la letra; la primera vez compila (3 min).
+            fijo, cada, tope = (45, 15, 150 + 90 * len(trabajos)) if c.musica == "acestep" else (100, 60, 480 + 180 * len(trabajos))
+            with self.gpu.turno([c.musica], fijo + cada * len(trabajos), "música"):
+                self._trabajar(trabajos, f, orden, carpeta, c.datos / f"logs/{c.musica}.log", tope, self.parar)
             log.info("Música: %d piezas en %.0f s", len(trabajos), time.perf_counter() - t)
             if self.cortada:
                 return

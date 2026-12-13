@@ -1,5 +1,6 @@
 """Configuración: valores por defecto, que config.toml (si existe) puede cambiar."""
 import json
+import sys
 import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -47,6 +48,9 @@ class Config:
     llama_swap_arranque: Path = Path(r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs")  # si está cerrado, se arranca
     modelo_llm: str = "strata-qwen4-35b-a3b-shared:nothink"
     gpuswap: str = "http://127.0.0.1:8095"
+    # Quién hace las canciones: "acemusic" (ACE Music v1 Flash, desde el 13-dic) o "acestep" (ACE-Step 1.5, más rápido).
+    musica: str = "acemusic"
+    acemusic: Path = Path(r"E:\ProjectAI\ACE Music\ACE Music")
     ace: Path = Path(r"E:\ProjectAI\ACE Step\ACE Step")
     libra_python: Path = RAIZ / "data/tts/env-libra/Scripts/python.exe"
     libra_modelo: Path = RAIZ / "data/tts/models/libra"
@@ -54,6 +58,12 @@ class Config:
     # Letra sincronizada de canciones reales (subproyecto letras/, con su propio entorno).
     letras: Path = RAIZ / "letras"
     letras_datos: Path = RAIZ / "data/letras"
+
+    def orden_musica(self, f: Path) -> tuple[list, Path]:
+        """Cómo se lanza el trabajo de música con la lista f, y en qué carpeta."""
+        if self.musica == "acestep":
+            return [self.ace / ".venv/Scripts/python.exe", self.trabajos / "ace.py", f], self.ace
+        return [sys.executable, self.trabajos / "acemusic.py", self.acemusic, self.datos / "acemusic", self.letras, f], self.datos
 
     @property
     def i(self):
@@ -82,6 +92,8 @@ def cargar(ruta: Path = RAIZ / "config.toml") -> Config:
     validos = {f.name for f in fields(Config)}
     if sobran := set(datos) - validos:
         raise ValueError(f"config.toml: claves desconocidas: {', '.join(sorted(sobran))}")
+    if datos.get("musica", "acemusic") not in ("acemusic", "acestep"):
+        raise ValueError("config.toml: musica tiene que ser «acemusic» o «acestep»")
     for f in fields(Config):
         if f.type is Path and f.name in datos:
             datos[f.name] = Path(datos[f.name])

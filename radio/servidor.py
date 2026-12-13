@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 
-from . import ajustes, audio, casa, ogg, reales
+from . import ajustes, audio, casa, ogg, reales, rehacer
 from .almacen import Almacen, slug
 from .config import Config
 from .emisor import COLCHON, Emisor
@@ -176,7 +176,7 @@ def crear(cfg: Config) -> FastAPI:
         # Cuánto hay hecho y cuándo empieza el siguiente lote (el productor lo hace al bajar de cola_minima + 10 min).
         ahora = next(iter(list(emisor.linea)[-1:]), None)
         queda = max(0.0, ahora["inicio"] + ahora["duracion"] - emisor.escritas / audio.SR) if ahora else 0.0
-        return {"cola": [publica(p) for p in en_cola], "haciendo": haciendo, "peticiones": esperan,
+        return {"rehaciendo": rehacer.pendiente(cfg.datos), "cola": [publica(p) for p in en_cola], "haciendo": haciendo, "peticiones": esperan,
                 "total": round(sum(p["duracion"] for p in en_cola)),
                 "lote": round(hasta_lote(en_cola, queda, (cfg.cola_minima + 10) * 60))}
 
@@ -245,6 +245,15 @@ def crear(cfg: Config) -> FastAPI:
             await asyncio.sleep(0.1)
         return {"ok": True}
 
+    @app.post("/api/rehacer")
+    async def rehacer_cola(r: Request):
+        """Un lote nuevo ya; lo que hay en la cola suena hasta que esté listo. Pedirlo dos veces es lo mismo que una."""
+        if not de_casa(r):
+            raise HTTPException(403)
+        await cuerpo_json(r)
+        await asyncio.to_thread(rehacer.pedir, cfg.datos, almacen)
+        return {"ok": True}
+
     @app.post("/api/voto")
     async def voto(r: Request):
         if not de_casa(r):
@@ -294,7 +303,8 @@ def crear(cfg: Config) -> FastAPI:
     @app.get("/api/ajustes")
     def ajustes_ver(r: Request):
         casa = de_casa(r)
-        return {**ajustes.para_web(cfg), "editable": casa, "ocupado": almacen.ocupado() if casa else 0}
+        return {**ajustes.para_web(cfg), "editable": casa, "ocupado": almacen.ocupado() if casa else 0,
+                "rehaciendo": rehacer.pendiente(cfg.datos)}
 
     @app.post("/api/ajustes")
     async def ajustes_poner(r: Request):

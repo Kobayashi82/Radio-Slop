@@ -449,6 +449,8 @@ class Emisor:
             if time.monotonic() - guardado > 5:
                 self._guardar()
                 guardado = time.monotonic()
+                if proxima is not None and proxima.emision == NUEVA and self.almacen.descartada(proxima.pieza["id"]):
+                    proxima = None  # la quitaron de la cola (rehacer.py) con ella ya cargada
             if adelanto:  # tras un salto: estos trozos van de golpe, sin esperar al reloj
                 adelanto -= 1
                 if not adelanto:

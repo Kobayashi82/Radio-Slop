@@ -41,6 +41,10 @@ Los modelos no caben juntos en una GPU de 12 GB, así que se trabaja por lotes c
    Con `musica = "acestep"` en `config.toml` las hace ACE-Step 1.5: unas cuatro veces más rápido.
 3. Libra genera las voces y se cierra.
 
+En los ajustes de la web (*Queue → Make a new batch now*) se puede pedir un lote sin esperar (`radio/rehacer.py`). Lo que
+hay en la cola sigue sonando y se quita cuando lo nuevo está listo; las peticiones se quedan. Si no sale ningún bloque, la
+cola no se toca.
+
 **La GPU se comparte con Echo y Anyone por GPU Swap** (`E:\ProjectAI\GPU Swap`, puerto 8095; `radio/gpu.py`). Cada fase
 pide un turno de fondo: escribir (`qwen4`), letras de las canciones reales (`letras`), música (`acemusic` o `acestep`) y voz (`libra`). El modelo es la
 entrada compartida de Llama-Swap `strata-qwen4-35b-a3b-shared:nothink`: Qwen4 en Strata, que atiende una petición cada

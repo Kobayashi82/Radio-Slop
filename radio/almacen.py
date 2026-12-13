@@ -124,6 +124,9 @@ class Almacen:
     def en_cola(self, pid: str) -> bool:
         return bool(self._una("SELECT 1 FROM piezas WHERE id=? AND estado='lista'", pid))
 
+    def descartada(self, pid: str) -> bool:
+        return bool(self._una("SELECT 1 FROM piezas WHERE id=? AND estado='descartada'", pid))
+
     def en_reserva(self) -> list[dict]:
         return self._filas("SELECT * FROM piezas WHERE tipo='cuna' AND estado='reserva' ORDER BY orden")
 

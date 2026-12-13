@@ -23,7 +23,7 @@ from pathlib import Path
 
 import httpx
 
-from . import ajustes, audio, coletillas, enciclopedia, gpu, guionista, idiomas, noticias, programador, reales
+from . import ajustes, audio, coletillas, enciclopedia, gpu, guionista, idiomas, noticias, programador, reales, rehacer
 from .almacen import Almacen
 from .config import Config
 from .peticiones import Peticiones
@@ -219,6 +219,12 @@ class Productor:
                 log.warning("Coletilla %s descartada: %r", d.name, e)
             shutil.rmtree(d, ignore_errors=True)
 
+    def _ultima(self) -> dict | None:
+        """La última canción que sonará antes de lo nuevo. Si la cola se va a cambiar entera, lo que hay no cuenta."""
+        if not (fuera := rehacer.sobran(self.cfg.datos)):
+            return self.alm.ultima_cancion()
+        return next((p for p in reversed(self.alm.cola()) if p["tipo"] == "cancion" and p["id"] not in fuera), None)
+
     def _cancion_anterior(self, b: dict) -> dict | None:
         """La última canción antes de este bloque: la del bloque anterior o, si no hay, la de la cola o la emisión."""
         previos = self._bloques("WHERE n<? AND estado IN ('escrito','musicado','locutado') "
@@ -228,7 +234,7 @@ class Productor:
             return {"titulo": x["titulo"], "letra": x["letra"], "estilo": x["estilo"],
                     **{k: x[k] for k in ("artista", "hechos") if x.get(k)}}
         # Con la cola vacía suenan repeticiones al azar: no se sabe qué habrá justo antes.
-        p = self.alm.ultima_cancion() if self.alm.cola() else None
+        p = self._ultima() if self.alm.cola() else None
         info = p and json.loads(p["info"])
         return p and {"titulo": p["titulo"], "letra": info.get("letra", ""), "estilo": info.get("estilo", ""),
                       **({"artista": info["artista"]} if info.get("artista") else {})}
@@ -692,7 +698,7 @@ class Productor:
 
     def trabajos_voz(self) -> list[dict]:
         trabajos = []
-        anterior = self.alm.ultima_cancion()
+        anterior = self._ultima()
         anterior = anterior and anterior["titulo"]
         for b in self._turno("musicado"):
             g = b["guion"]
@@ -974,6 +980,7 @@ class Director:
         self._fase(self.musicar, self.musicar)
         self._fase(self.locutar, self.locutar)
         self.publicar()
+        rehacer.acabar(self.cfg.datos, self.p.alm)
         self.gpu.suelto()
 
     def _fase(self, hacer, seguir):
@@ -1008,6 +1015,9 @@ class Director:
                 elif self.p.peticiones.siguiente():
                     self.con_molde = False
                     self.atender()
+                elif rehacer.pendiente(self.cfg.datos):
+                    log.info("El oyente quiere una cola nueva: preparo un lote")
+                    self.lote(self.cfg.bloques_por_lote)
                 elif n := self.reparto():
                     t = time.perf_counter()
                     log.info("En cola: %.0f min. Preparo un lote", self.p.minutos())

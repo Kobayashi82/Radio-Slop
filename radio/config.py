@@ -8,6 +8,7 @@ from pathlib import Path
 from . import idiomas
 
 RAIZ = Path(__file__).resolve().parent.parent
+KLAB = RAIZ.parent.parent  # la carpeta de K-Lab: la radio está en Audio\Radio Slop; los motores y ACE, al lado
 
 
 @dataclass
@@ -39,19 +40,19 @@ class Config:
     # Producción: con menos minutos en cola que estos, se prepara otro lote.
     cola_minima: float = 15
     bloques_por_lote: int = 4
-    bonsai: Path = Path(r"E:\ProjectAI\LLM\Llama-CPP (Bonsai)")
+    bonsai: Path = KLAB / "Motores/Llama-CPP (Bonsai)"
     bonsai_modelo: str = "models/Bonsai 2.5 27B/Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf"
     puerto_llm: int = 8190  # el llama-server propio, solo si Llama-Swap no está en marcha
     # Desde el 9-dic, Qwen4 35B A3B en Strata, compartido con Echo y Anyone por Llama-Swap (atiende una petición cada
     # vez); GPU Swap reparte la GPU. Si Llama-Swap no está en marcha, el llama-server propio de arriba (Bonsai).
     llama_swap: str = "http://127.0.0.1:8082"
-    llama_swap_arranque: Path = Path(r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs")  # si está cerrado, se arranca
+    llama_swap_arranque: Path = KLAB / "Motores/Llama-Swap/Llama-Swap.vbs"  # si está cerrado, se arranca
     modelo_llm: str = "strata-qwen4-35b-a3b-shared:nothink"
     gpuswap: str = "http://127.0.0.1:8095"
     # Quién hace las canciones: "acemusic" (ACE Music v1 Flash, desde el 13-dic) o "acestep" (ACE-Step 1.5, más rápido).
     musica: str = "acemusic"
-    acemusic: Path = Path(r"E:\ProjectAI\ACE Music\ACE Music")
-    ace: Path = Path(r"E:\ProjectAI\ACE Step\ACE Step")
+    acemusic: Path = KLAB / "Audio/ACE Music/ACE Music"
+    ace: Path = KLAB / "Audio/ACE Step/ACE Step"
     libra_python: Path = RAIZ / "data/tts/env-libra/Scripts/python.exe"
     libra_modelo: Path = RAIZ / "data/tts/models/libra"
     trabajos: Path = RAIZ / "radio/trabajos"

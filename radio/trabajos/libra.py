@@ -1,6 +1,6 @@
-"""Locuciones y diálogos con Libra. Se ejecuta con el Python del entorno de Libra:
+"""Locuciones y diálogos con Libra, que está en el servicio de voz de K-Lab (compartida con Echo):
 
-    <env-libra>/Scripts/python.exe libra.py <modelo> trabajos.json
+    python libra.py <dirección de K-Lab> trabajos.json
 
 trabajos.json: [{"salida": ".../voz.wav", "turnos": [{"voz": "maya", "estilo": "wry", "ritmo": "fast",
 "pausa": -0.1, "texto": "<laugh> Vale."}]}]
@@ -8,9 +8,12 @@ pausa: segundos desde que acaba el turno anterior; negativa, lo pisa.
 Junto a cada WAV deja un .json con los subtítulos. Lo ya hecho se salta.
 """
 import json
+import subprocess
 import sys
 import time
-from dataclasses import replace
+import urllib.error
+import urllib.request
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +23,49 @@ import prosodia  # noqa: E402
 import subs  # noqa: E402
 
 RMS = 0.07
+KLAB = Path(__file__).resolve().parents[4] / "K-Lab/bin/K-Lab.exe"
+
+
+class Libra:
+    """El Libra de K-Lab, por su API de audio (la de OpenAI, con lo propio de Libra)."""
+    sample_rate = 24000
+
+    def __init__(self, url: str):
+        self.url = url
+        try:
+            self._pedir("load", {"model": "libra"})
+        except urllib.error.HTTPError:
+            raise
+        except OSError:
+            # K-Lab arranca con Windows; si está cerrado, se abre.
+            subprocess.Popen([str(KLAB), "--oculto"], cwd=KLAB.parent)
+            fin = time.monotonic() + 40
+            while True:
+                try:
+                    self._pedir("load", {"model": "libra"})
+                    break
+                except urllib.error.HTTPError:
+                    raise
+                except OSError:
+                    if time.monotonic() > fin:
+                        raise
+                    time.sleep(1)
+
+    def _pedir(self, ruta: str, datos: dict) -> bytes:
+        p = urllib.request.Request(f"{self.url}/v1/audio/{ruta}", json.dumps(datos).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(p, timeout=180) as r:
+            return r.read()
+
+    def synthesize(self, texto: str, **opciones) -> np.ndarray:
+        b = self._pedir("speech", {"input": texto, "response_format": "pcm", **opciones})
+        return np.frombuffer(b, "<i2").astype(np.float32) / 32767
+
+    def save(self, ruta: str, a: np.ndarray):
+        with wave.open(ruta, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(self.sample_rate)
+            w.writeframes((np.clip(a, -1, 1) * 32767).astype("<i2").tobytes())
 
 
 def recortar(a, sr):
@@ -45,7 +91,7 @@ def suavizar(a, sr):
 
 
 def hacer(t, tts, sr):
-    muestreo = replace(tts.cfg.sampling, temperature=float(t.get("temperatura", 0.75)))
+    temperatura = float(t.get("temperatura", 0.75))
     tomas, rango = int(t.get("tomas", 4)), float(t.get("rango", 1.25))
     audios = []
     for i, x in enumerate(t["turnos"]):
@@ -55,7 +101,7 @@ def hacer(t, tts, sr):
             if k >= tomas and any(brusco(a, sr) < 0.12 for a in pruebas):
                 break
             a = tts.synthesize(x["texto"], voice=x["voz"], style=x.get("estilo") or "warm", pace=x.get("ritmo"),
-                               lang=t.get("idioma", "es"), sampling=muestreo, seed=int(t.get("semilla", 3)) + 31 * k,
+                               lang=t.get("idioma", "es"), temperature=temperatura, seed=int(t.get("semilla", 3)) + 31 * k,
                                gap=0.12)
             a = recortar(np.asarray(a, np.float32).squeeze(), sr)
             if len(a) > sr // 10:
@@ -101,9 +147,8 @@ def main():
                 if not Path(t["salida"]).with_suffix(".json").exists()]
     if not trabajos:
         return
-    from libra_tts import LibraTTS
     t0 = time.perf_counter()
-    tts = LibraTTS(sys.argv[1])
+    tts = Libra(sys.argv[1])
     print(f"@carga {time.perf_counter() - t0:.1f}", flush=True)
     fallos = 0
     for t in trabajos:

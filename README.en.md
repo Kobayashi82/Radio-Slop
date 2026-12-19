@@ -58,12 +58,7 @@ The station starts and closes it by itself. Its weights have [their own licence]
 
 *With ACE-Step 1.5 instead* (it makes a song in a quarter of the time), install it following [its README](https://github.com/ACE-Step/ACE-Step-1.5), with its uv `.venv`. It uses the `acestep-v15-turbo` DiT and the `acestep-5Hz-lm-1.7B` LM (with the VAE and embedding that come with them, about 10 GB), in its `checkpoints` folder. The LM runs on ACE-Step's `vllm` engine, which on Windows needs triton-windows and flash-attn in its environment; without them, set the environment variable `RADIO_LM=pt` before starting the station (slower, but it works). And in `config.toml`, `musica = "acestep"`.
 
-**4. Libra TTS (voices).** In the repository's `data\tts\`: a Python 3.11 environment in `data\tts\env-libra` with Libra installed following [its README](https://github.com/ekambrar100/Libra-TTS) (torch for CUDA), and the [Ekam/Libra-TTS](https://huggingface.co/Ekam/Libra-TTS) model (1 GB) in `data\tts\models\libra`:
-
-```
-uv venv --python 3.11 data\tts\env-libra
-uvx --from huggingface_hub hf download Ekam/Libra-TTS --local-dir data\tts\models\libra
-```
+**4. Libra TTS (voices).** It comes from [K-Lab](https://gitea.kobayashi82.net/Kobayashi82/K-Lab)'s voice service (`voz` in `config.toml`, `http://127.0.0.1:8082` by default).
 
 **5. Synced lyrics.** Those of your songs and those of ACE Music. In the `letras` folder, `uv sync` (installs torch for CUDA 13, about 3.5 GB). Its models download by themselves the first time they're needed: the RoFormer vocal separator in `data\letras\modelos` (600 MB), Whisper large-v3-turbo (1.6 GB) and torchaudio's MMS (1.2 GB) in the user cache.
 

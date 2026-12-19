@@ -46,8 +46,8 @@ Primero se hace un solo bloque, sin coletillas, y la emisora salta a él en cuan
 detrás, por si el resto tarda, y se quita cuando el lote está listo. Las peticiones se quedan. Si no sale ningún bloque, la
 cola no se toca.
 
-**La GPU se comparte con Echo y Anyone por GPU Swap** (`E:\ProjectAI\GPU Swap`, puerto 8095; `radio/gpu.py`). Cada fase
-pide un turno de fondo: escribir (`qwen4`), letras de las canciones reales (`letras`), música (`acemusic` o `acestep`) y voz (`libra`). El modelo es la
+**La GPU se comparte con Echo y Anyone por los turnos de K-Lab** (puerto 8095, la API que era de GPU Swap; `radio/gpu.py`). Cada fase
+pide un turno de fondo: escribir (`qwen4`), letras de las canciones reales (`letras`), música (`acemusic` o `acestep`) y voz (`voz`: Libra, en el servicio de voz de K-Lab, que comparte con Echo). El modelo es la
 entrada compartida de Llama-Swap `strata-qwen4-35b-a3b-shared:nothink`: Qwen4 en Strata, que atiende una petición cada
 vez. Radio Slop manda `presence_penalty` 0 en cada petición y repite hasta dos veces una que falle con un 5xx suelto.
 Desde el cambio, las charlas piden dos o tres turnos algo más largos (menos de 40 palabras) y el resto reacciones de una

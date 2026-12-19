@@ -53,8 +53,7 @@ class Config:
     musica: str = "acemusic"
     acemusic: Path = KLAB / "Audio/ACE Music/ACE Music"
     ace: Path = KLAB / "Audio/ACE Step/ACE Step"
-    libra_python: Path = RAIZ / "data/tts/env-libra/Scripts/python.exe"
-    libra_modelo: Path = RAIZ / "data/tts/models/libra"
+    voz: str = "http://127.0.0.1:8082"  # Libra, en el servicio de voz de K-Lab
     trabajos: Path = RAIZ / "radio/trabajos"
     # Letra sincronizada de canciones reales (subproyecto letras/, con su propio entorno).
     letras: Path = RAIZ / "letras"

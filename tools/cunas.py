@@ -32,7 +32,7 @@ def main():
             ("ace", [coletillas.trabajo_musica(p, ruta(i, "fondo.mp3")) for i, p in enumerate(planes, 1)],
              *c.orden_musica(d / "ace.json"), {}),
             ("libra", [coletillas.trabajo_voz(p, ruta(i, "voz.wav")) for i, p in enumerate(planes, 1)],
-             [c.libra_python, c.trabajos / "libra.py", c.libra_modelo, d / "libra.json"], c.datos, {"HF_HUB_OFFLINE": "1"})):
+             [sys.executable, c.trabajos / "libra.py", c.voz, d / "libra.json"], c.datos, {})):
         (f := d / f"{nombre}.json").write_text(json.dumps(trabajos), encoding="utf-8")
         ejecutar(orden, cwd, c.datos / f"logs/cunas-{nombre}.log", 900, parar, env)
     html = ""

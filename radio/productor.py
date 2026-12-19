@@ -15,6 +15,7 @@ import random
 import shutil
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -939,9 +940,9 @@ class Director:
         if trabajos := p.trabajos_voz():
             f = self.taller / "libra.json"
             t = time.perf_counter()
-            with self.gpu.turno(["libra"], 35 * len(trabajos), "voz"):
-                self._trabajar(trabajos, f, [c.libra_python, c.trabajos / "libra.py", c.libra_modelo, f], c.datos,
-                               c.datos / "logs/libra.log", 90 + 90 * len(trabajos), self.parar, {"HF_HUB_OFFLINE": "1"})
+            with self.gpu.turno(["voz"], 35 * len(trabajos), "voz"):
+                self._trabajar(trabajos, f, [sys.executable, c.trabajos / "libra.py", c.voz, f], c.datos,
+                               c.datos / "logs/libra.log", 90 + 90 * len(trabajos), self.parar)
             if self.cortada:
                 return
             log.info("Voz: %d piezas en %.0f s", len(trabajos), time.perf_counter() - t)

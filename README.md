@@ -74,14 +74,7 @@ unos 10 GB), en su carpeta `checkpoints`. El LM va con el motor `vllm` de ACE-St
 triton-windows y flash-attn en su entorno; sin ellos, pon la variable de entorno `RADIO_LM=pt` antes de arrancar la radio
 (va más lento, pero va). Y en `config.toml`, `musica = "acestep"`.
 
-**4. Libra TTS (voces).** En `data\tts\` del repositorio: un entorno de Python 3.11 en `data\tts\env-libra` con Libra
-instalado según [su README](https://github.com/ekambrar100/Libra-TTS) (torch para CUDA), y el modelo de
-[Ekam/Libra-TTS](https://huggingface.co/Ekam/Libra-TTS) (1 GB) en `data\tts\models\libra`:
-
-```
-uv venv --python 3.11 data\tts\env-libra
-uvx --from huggingface_hub hf download Ekam/Libra-TTS --local-dir data\tts\models\libra
-```
+**4. Libra TTS (voces).** La da el servicio de voz de [K-Lab](https://gitea.kobayashi82.net/Kobayashi82/K-Lab) (`voz` en `config.toml`, por defecto `http://127.0.0.1:8082`).
 
 **5. Letras sincronizadas.** Las de tus canciones y las de ACE Music. En la carpeta `letras`, `uv sync` (instala torch para CUDA 13, unos 3,5 GB).
 Sus modelos se bajan solos la primera vez que hacen falta: el separador de voz RoFormer en `data\letras\modelos`

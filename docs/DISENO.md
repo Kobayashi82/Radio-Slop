@@ -139,7 +139,6 @@ data/taller/                     copias de trabajo, se borran al publicar
 data/ajustes.json                lo elegido en la web
 data/radio.db                    cola, historial, bloques, peticiones y votos
 data/biblioteca.json             índice de las carpetas de música
-data/tts/                        Libra: entorno y modelo
 ```
 
 El audio ocupa unos 85 MB por hora. Al pasar del tope (20 GB por defecto) se borra lo más viejo: primero las charlas,
